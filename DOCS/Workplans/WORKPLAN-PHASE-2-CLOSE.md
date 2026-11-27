@@ -602,6 +602,7 @@ Detail added 2026-11-23 (architect, approved by the user).
 - Also, from the 2.10e split (2026-11-18): with `buildCheck: always`, a save during a publish (`409 publish-in-progress`) and a build that fails (`424`, nothing pushed).
 - Also rerun 2.12d step 6 (a save right after a publish, fixed by 2.12d-1) in this run, not as a separate run.
 - **Done when:** the user confirms it, and anything surprising is a task or a phase 3 entry.
+- **Run guide:** `DOCS/Workplans/Proposals/2.12c-ACCEPTANCE-RUN.md` (setup, the two passes, the records).
 
 #### 2.13a Measurements — after 2.12b · `[build]`
 
