@@ -630,6 +630,7 @@ Detail added 2026-11-23 (architect, approved by the user).
   - It has custom remark and rehype plugins (`src/utils/frontmatter`), and its content collections use glob loaders with deep optional metadata schemas: a check for 2.14c.
   - **It is a test repo, made for this run** (user, 2026-11-21): run it as a normal working repo. Point the CMS at its GitHub remote (`git@github.com:alejandromesias/atrowindCMSTest.git`, branch `main`); saves and publishes go to it like a real site. Auth is the machine's SSH key (run guide, section 3). The CMS works in its own clone under `.cms/`, not in `C:UsersalejaDesignWorkCMSProjectatrowindCMSTest`, so after a publish the user's folder is behind origin: say so in the Result; the user pulls when they want.
 - Its new findings update the table in `DOCS/Workplans/Proposals/2.14a-SECOND-SITE.md`.
+- **Run guide:** `DOCS/Workplans/Proposals/2.14a-4-SECOND-SITE-RUN.md` (setup, the two parts, the `documents.json` failure check, the records).
 - **Done when:** the user confirms the run and the table is updated, and the run has checked, on a real built site, a layout that reads `Astro.site` (2.14a-1) and a build that fails without `documents.json` (2.14a-2). Neither was verified on a real site. Also: AstroWind's `schema.json` classifies with no unexpected `unknown` (the 2.14c node kinds); anything it finds becomes a follow-up task (architect, 2026-11-23).
 
 #### 2.13b Documents — after 2.12b
