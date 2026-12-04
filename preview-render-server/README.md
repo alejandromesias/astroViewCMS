@@ -30,9 +30,10 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   - a virtual module with the region components, every image under `src/`,
     the manifest folder and the site's CMS schemas;
   - the build manifests in `.build/<site>/manifest/` (inside the bundle):
-    `bundle.json` (id, commit, protocol version, Astro version, the config's
-    `site`), `documents.json`, `schema.json`, `routes.json`, `images.json`,
-    `build-time.json` and `code-languages.json`.
+    `bundle.json` (the bundle id, `siteCommit` (null outside a git checkout),
+    the protocol and schema versions, the Astro version, the build time, and the
+    Astro config's `site` when it is set), `documents.json`, `schema.json`,
+    `routes.json`, `images.json`, `build-time.json` and `code-languages.json`.
 - `src/manifest/`: the pure parts of the manifests: the static import scan
   (which JSON files build code reads), `documents.json` and `routes.json`
   shaping.
@@ -50,8 +51,10 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
 - `src/serve/`: the front server that `start.ts` puts around the built
   `entry.mjs`: the CSP `frame-ancestors` on every response, the gate (a preview
   token exchanged for the `__Host-preview` cookie, or the internal bearer
-  secret), static files, then the adapter's routes. It refuses to start without
-  `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` unless
+  secret), static files, then the adapter's routes. The gate is on when
+  `PREVIEW_TOKEN_SECRET`, `PREVIEW_INTERNAL_SECRET` and `PREVIEW_SITE` are set;
+  each secret is at least 32 characters and the two must differ, and setting
+  only one of them is an error. With no secret the node refuses to start unless
   `PREVIEW_INSECURE=1`.
 - `src/client/bridge.ts`: `startBridge()`, which runs in the previewed page
   and speaks `postMessage` with any editor. `patch.ts` applies a render to the live page
