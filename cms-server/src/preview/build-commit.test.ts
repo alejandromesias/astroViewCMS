@@ -102,7 +102,10 @@ function fakeRepo(addError?: Error, removeError?: Error): WorktreeLock {
         async worktreeAdd(ref, name) {
           events.push(`add ${ref} ${name}`);
           if (addError !== undefined) throw addError;
-          return path.join(cmsDir, SITE, 'worktrees', name);
+          const worktree = path.join(cmsDir, SITE, 'worktrees', name);
+          // A real worktree holds the site folder: the build child starts in it.
+          await mkdir(path.join(worktree, SITE_DIR), { recursive: true });
+          return worktree;
         },
         async worktreeRemove(name) {
           events.push(`remove ${name}`);
@@ -294,7 +297,7 @@ describe('createBuilder', () => {
           '--bundle-id',
           'b1',
         ],
-        cwd: path.join(root, 'renderer'),
+        cwd: worktreeSite(),
         env: BUILD_ENV,
       },
     ]);
@@ -613,6 +616,35 @@ describe('createBuilder', () => {
     expect(spawned).toHaveLength(1);
     expect(groupKills).toEqual([]);
     expect(kills).toEqual(['SIGKILL']);
+  });
+
+  it('starts a real build in the site folder of the worktree, so a site reads its files by a relative path', async () => {
+    // A stand-in build: it writes its current folder to the file named by its first argument (the site config here).
+    const script = path.join(root, 'renderer', 'src', 'cwd-probe.mjs');
+    await mkdir(path.dirname(script), { recursive: true });
+    await writeFile(
+      script,
+      [
+        "import { writeFileSync } from 'node:fs';",
+        'writeFileSync(process.argv[2], process.cwd());',
+        '',
+      ].join('\n'),
+    );
+    const cwdFile = path.join(root, 'build.cwd');
+    await createBuilder({
+      repo: fakeRepo(),
+      cmsDir,
+      site: SITE,
+      siteDir: SITE_DIR,
+      siteConfig: cwdFile,
+      buildScript: script,
+      parentEnv: process.env,
+      log: recordingLog(),
+      timeoutMs: 20_000,
+    })(JOB);
+    expect(realpathSync(await readFile(cwdFile, 'utf8'))).toBe(
+      realpathSync(worktreeSite()),
+    );
   });
 
   it('kills a real build over the timeout together with the process it started', async () => {
