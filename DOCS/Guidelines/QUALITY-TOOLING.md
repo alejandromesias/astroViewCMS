@@ -417,8 +417,8 @@ computed styles, and the editor-origin check.
   Playwright Chromium build (`npx playwright install chromium`, once per
   machine).
 - **How it works:** a harness page on port 5174 (`origin.ts`) plays the editor.
-  `global-setup.ts` builds `site.config.ts` (the sample site with the harness
-  origin in `editorOrigins`) and starts it on a free port. The harness loads
+  `global-setup.ts` builds `site.config.ts` (the sample site) and starts it on a
+  free port with the harness origin in `PREVIEW_EDITOR_ORIGINS`. The harness loads
   that preview in an iframe and sends it the real protocol messages.
   `commands.ts` holds the custom commands (`previewEval`, `delayRenders`, and
   others) that run in Node with Playwright's API, because the iframe is

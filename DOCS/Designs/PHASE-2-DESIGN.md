@@ -627,11 +627,13 @@ end of phase 2, with their tests moved or rewritten against the new routes.
 | `POST /api/media` | 5.5 |
 | `PUT /api/changes` | 5.3: `200` (with `warnings`, e.g. a missing `public/` image, 5.5), `400`, `409 conflict`, `409 referenced-by`, `409 exists`, `409 file-missing`, `409 publish-in-progress` (a publish is running; nothing is written; 2.10e), `422`, `503 preview-unavailable` |
 | `GET /api/changes` | 5.3 |
-| `POST /api/publish` | 4.2: `200 { commit, overwritten: [...], renamed: [...] }` (`commit: null` and empty lists when nothing differs from upstream), `409 referenced-by`, `422` validation, `424 build-failed`, `502` push failed after retries, `503 build-in-progress` (a rebuild past 120 s), `503 busy` (the repo lock timed out; any write route can answer it), `503 upstream-changed` (a push-race retry found new upstream code while no builder runs with `--bundle`; nothing published, the saves kept; 2.10d review) |
+| `POST /api/publish` | 4.2: `200 { commit, overwritten: [...], renamed: [...] }` (`commit: null` and empty lists when nothing differs from upstream), `409 referenced-by`, `409 publish-in-progress` (another publish is running; nothing is written, 2.10l), `409 remote-moved` (the remote moved while a candidate built; nothing pushed, publish again, 2.10m), `422` validation, `424 build-failed`, `500 publish-failed`, `502` sync failed (`sync-failed`) or push failed (`push-failed`) or rejected after retries (`push-rejected`), `503 build-in-progress` (a rebuild past 120 s), `503 busy` (the repo lock timed out; any write route can answer it), `503 upstream-changed` (a push-race retry found new upstream code while no builder runs with `--bundle`; nothing published, the saves kept; 2.10d review) |
 | `GET /api/overlay` | `{ documents, media }`, the `RenderRequest` type of `preview-contract`: working copy against the current bundle (by revision), plus images the bundle lacks. Media keys: the staging URL and `<media.folder>/<id16>.<format>` |
 | `GET /api/preview-url?path=` | `{ url, origin }`: the iframe URL with a fresh token, and the preview origin; `400 invalid-path` for a path that is not a single-slash site path. Opens a session (warm-up) |
 | `GET /api/status` | 5.6 |
 
+- The as-built route and error tables, generated from `cms-contract`, are in
+  [CMS-SERVER.md](../CMS-SERVER.md); where they differ from the table above, they win.
 - Every request is parsed with Zod; nothing is cast. Errors are
   `{ error: '<code>', message, ... }` with codes the test editor can show.
 - Keys travel as query parameters (D10), and every key-indexed table uses

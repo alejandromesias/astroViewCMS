@@ -12,6 +12,7 @@ and holds the working rules and commands that apply to every phase.
    │
    ├─ Designs/PHASE-2-DESIGN.md   phase design (only where a phase needs one):
    │                              cms-server, single tenant: decisions, contracts, step 2.0
+   ├─ Designs/PHASE-3-DESIGN-PROPOSAL.md   the real editor: a proposal, its decisions open
    │
    └─ Workplans/ (steps and tasks, one per phase)
         WORKPLAN-PHASE-0-1.md     phases 0 and 1: closed 2026-10-31, kept as the record
@@ -19,7 +20,9 @@ and holds the working rules and commands that apply to every phase.
         WORKPLAN-PHASE-2.md       phase 2: the log of waves 1 to 10 (task bodies, Results; frozen)
         Proposals/                the audit's proposals, folded into the close plan
 
- How the code works today        PREVIEW-RENDER-SERVER.md (the renderer, the bridge, the routes)
+ How the code works today        PREVIEW-RENDER-SERVER.md (the renderer, the bridge, the front server, the bundle)
+                                 CMS-SERVER.md (the processes, saves, git model, publish, build check, API)
+ Start cms-server                Guidelines/RUN-CMS-SERVER.md (the quick start: config, git access, what a site must satisfy)
  Rules for code and tests        Guidelines/IMPLEMENTATION-RECOMMENDATIONS.md, Guidelines/TESTING-RECOMMENDATIONS.md
  Quality gates                   Guidelines/QUALITY-TOOLING.md (manual); Historic/QUALITY-TOOLING-PLAN.md (log)
  CI pipeline                     Guidelines/CI-PIPELINE.md (jobs, merge rules, mutation gate)
@@ -45,8 +48,9 @@ first).
 When a phase starts, its items move out of SYSTEM-DESIGN section 12 into its
 design or plan, and section 12 keeps a one-line pointer.
 
-**Current phase: 2** (waves 1 to 11 closed; wave 12 next; the CI setup is done, see CI-PIPELINE.md). Read SYSTEM-DESIGN.md (sections 1 to 6, 9, 11),
-then PHASE-2-DESIGN.md, then WORKPLAN-PHASE-2-CLOSE.md (WORKPLAN-PHASE-2.md is the log). Older code comments say
+**Current phase: 2, in its close** (waves 1 to 13 closed; wave 14 is the close, see WORKPLAN-PHASE-2-CLOSE.md section 7; the CI setup is done, see CI-PIPELINE.md). Read SYSTEM-DESIGN.md (sections 1 to 6, 9, 11),
+then PHASE-2-DESIGN.md, then WORKPLAN-PHASE-2-CLOSE.md (WORKPLAN-PHASE-2.md is the log). To see how the code works today, read
+PREVIEW-RENDER-SERVER.md and CMS-SERVER.md. Phase 3 starts from PHASE-3-DESIGN-PROPOSAL.md. Older code comments say
 "WORKPLAN task 1.x": those tasks are in WORKPLAN-PHASE-0-1.md.
 
 The research that led here (Tina, AstroAdmin, Sveltia, Sitepins) is in the
@@ -180,14 +184,21 @@ only.
 ```sh
 cd astroViewCMS && npm install      # once: workspace install
 cd preview-render-server
-npm run build:sample   # preview build of sample-site, with the editor's data route (~10 s warm)
-npm run start:sample   # http://localhost:4401
+npm run build:sample   # preview build of sample-site (--dev adds /__dev/memory; ~10 s warm)
+npm run start:sample   # http://localhost:4401, no gate (PREVIEW_INSECURE=1): local only
 npm run typecheck
-npm test               # unit tests (1039 on 2026-10-31)
+npm test               # unit tests
 npm run coverage       # unit tests + coverage report, with floors
 npm run test:e2e       # builds into .build/e2e-*, real server, HTTP checks and budgets
 npm run test:browser   # Chromium browser tests (the iframe, the bridge, hydration)
 ```
+
+To run the CMS itself (the editor, saves, publish, the preview node as a child
+process), start `cms-server` from the repo root with `npm start -w cms-server`,
+after writing `cms.config.ts` (copy `cms.config.example.ts`; the config and
+git access are in [RUN-CMS-SERVER.md](Guidelines/RUN-CMS-SERVER.md)). The editor
+opens at the `origins.cms` of that config, for example `http://cms.localhost:4400/`.
+`npm run dev:remote -w cms-server` makes a local bare remote for a first try.
 
 From the repo root, `npm run check` runs every quality gate (`-- --e2e` adds
 the end-to-end and browser suites, `-- --all` adds Stryker; timings in

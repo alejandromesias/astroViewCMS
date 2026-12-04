@@ -1,11 +1,16 @@
 # How the preview render server works (system view)
 
-Covers `preview-render-server/` and `preview-protocol/` as of the end of phase 1
-(2026-10-31). It describes the page-render model: the whole page is rendered
+Covers `preview-render-server/` and `preview-protocol/` as of the end of phase 2
+(2026-12-04): the page-render model of phase 1, plus what phase 2 added around
+it (the front server with its gate, the bundle files, `GET /__preview/config`).
+It describes the page-render model: the whole page is rendered
 in memory with a content overlay, and the bridge patches the result into the
 live page. The decisions behind it are in [SYSTEM-DESIGN.md](Designs/SYSTEM-DESIGN.md)
 (sections 3 and 11, D1 to D16); the tasks that built it are in
-[WORKPLAN-PHASE-0-1.md](Workplans/WORKPLAN-PHASE-0-1.md). The first version, which rendered one component per
+[WORKPLAN-PHASE-0-1.md](Workplans/WORKPLAN-PHASE-0-1.md) and
+[WORKPLAN-PHASE-2.md](Workplans/WORKPLAN-PHASE-2.md). The process that builds,
+starts and supervises this server is described in [CMS-SERVER.md](CMS-SERVER.md).
+The first version, which rendered one component per
 island, is gone; its build, bundling, image and performance findings are kept
 below and marked where they were measured on the old sample.
 
@@ -51,9 +56,12 @@ iframe. We skip all of that.
   page reads them instead of the saved ones.
 - **Region:** an optional `data-preview-region` wrapper around a component. A
   patch hint only: it says where HTML can be swapped, and carries no data (D1).
-- **Bundle:** the preview build, in `.build/<site>/`.
-- **Manifests:** `schema.json`, `routes.json` and `documents.json`, written next
-  to the bundle at build time.
+- **Bundle:** one preview build: `client/`, `server/entry.mjs` and `manifest/`.
+  Built by hand it is in `.build/<site>/`; `cms-server` builds each one into
+  `.cms/<site>/bundles/<bundleId>/`.
+- **Manifests:** the files in the bundle's `manifest/` folder, written at build
+  time: `bundle.json`, `documents.json`, `schema.json`, `routes.json`,
+  `images.json`, `build-time.json` and `code-languages.json` (see "The bundle").
 
 ## The two phases
 
@@ -63,8 +71,8 @@ iframe. We skip all of that.
   sample-site/                          preview-render-server/
   ├─ astro.config.mjs ─────┐            ├─ sites/sample-site.config.ts
   ├─ src/content.config.ts │            │    (where the site is, regions,
-  ├─ src/pages, layouts,   │            │     buildTimeFields, port,
-  │  components            │            │     editorOrigins)
+  ├─ src/pages, layouts,   │            │     buildTimeFields, port)
+  │  components            │            │
   ├─ src/content/**        │            └─ src/build.ts
   └─ src/**/*.png          │                      │
                            ▼                      │
@@ -91,7 +99,8 @@ iframe. We skip all of that.
                                    ▼
               preview-render-server/.build/
               ├─ sample-site/            client/ + server/entry.mjs
-              │    └─ manifest/          schema.json, routes.json, documents.json
+              │    └─ manifest/          bundle.json, documents.json, schema.json, routes.json,
+              │                         images.json, build-time.json, code-languages.json
               ├─ sample-site-regions/    generated wrappers
               └─ e2e-*, browser-*/       temporary, during the test suites
 
@@ -99,16 +108,29 @@ iframe. We skip all of that.
  RUN (npm run start:sample): long-lived
  ─────────────────────────────────────────────────────────────────────────
               ┌─────────────────────────────────────────────────────┐
-  browser ──▶ │ node .build/<site>/server/entry.mjs         :4401   │
+  browser ──▶ │ node src/start.ts --out <bundle>            :4401   │
+              │  front server (src/serve/):                         │
+              │    CSP frame-ancestors on every response            │
+              │    gate: cookie, token exchange, or bearer secret   │
+              │    static files from client/                        │
+              │  then the adapter's handler (server/entry.mjs):     │
               │   GET  /                    prerendered pages       │
-              │   GET  /_astro/*            CSS, JS, images         │
               │   GET  /_image?…            resize on demand        │
+              │   GET  /__preview/config         editor origins,    │
+              │                                  bundle id, protocol│
               │   POST /__preview/render?path=   render with overlay│
               │   POST /__preview/validate       check the overlay  │
               │   POST /__preview/warm           load Markdown + Shiki
               └─────────────────────────────────────────────────────┘
               no Vite · no compiler · no watcher
 ```
+
+A bundle does not run by itself: `src/start.ts` (flags `--out`, `--port`, see
+`src/cli-options.ts`) wraps its `entry.mjs` in the front server. `cms-server`
+starts it as a child process and keeps a pipe open to its stdin; the node exits
+when that pipe closes, so it leaves with `cms-server` even when the parent is
+killed (`src/stdin-exit.ts`; Windows never delivers `SIGTERM` to a killed
+process).
 
 The preview node never writes to the site and keeps no drafts (D4). The media
 upload route, the only run-time writer, was removed in 2.12a; the CMS app
@@ -136,8 +158,9 @@ stages media in phase 2.
 ```
 
 - **Message checks in both directions.** The bridge accepts messages only from
-  `window.parent` and only from the page's own origin or the configured
-  `editorOrigins` (never `'*'`). The editor accepts them only from the iframe.
+  `window.parent` and only from the page's own origin or the editor origins it
+  read from `GET /__preview/config` (never `'*'`). The editor accepts them only
+  from the iframe.
   Both send with an explicit target origin. Each side ignores any message that
   fails its runtime check.
 - **The bridge does the fetch, not the editor.** It runs on the preview's
@@ -151,9 +174,16 @@ stages media in phase 2.
 - **Protocol version.** `preview:ready` and `preview:draft` carry
   `PROTOCOL_VERSION` (2). On a mismatch the bridge reports an error instead of
   guessing (D14).
-- **Editor origins are runtime config.** The integration passes the site's
-  `editorOrigins` to an inline script that starts the bridge. In the product
-  they are node config, not part of the site build.
+- **Editor origins are runtime config.** They are no longer a field of the site
+  config or an argument of the inline script. The node reads them from
+  `PREVIEW_EDITOR_ORIGINS` (a list of bare http(s) origins, separated by spaces
+  or commas) on each request to `GET /__preview/config`, which answers
+  `{ editorOrigins, bundleId, protocolVersion }` with `Cache-Control: no-store`.
+  The bridge fetches it before its first `ready`, attaches its listeners first,
+  and fails closed: if the fetch fails or the JSON is invalid it logs once and
+  answers nobody. The same list builds the CSP `frame-ancestors`, so the header
+  and the bridge agree. `cms-server` also reads `bundleId` from this route to
+  confirm which bundle answers before it counts a node as ready.
 
 ### The patch step (`src/client/patch.ts`)
 
@@ -284,8 +314,76 @@ what the CMS app will call before saving.
 - **Why cross-site requests can't get in:** another origin can't send a JSON or
   image body without a CORS preflight, and these routes never answer one. The
   `Sec-Fetch-Site` check refuses the rest.
+- **`GET /__preview/config`**: `{ editorOrigins, bundleId, protocolVersion }`
+  (see "The live preview loop"); `500` with the reason when
+  `PREVIEW_EDITOR_ORIGINS` or `bundle.json` is invalid.
 - **Preview builds only:** the site's normal `npm run build` is plain static,
   with no routes, no wrappers, no shim and no bridge.
+
+### The front server (`src/serve/`)
+
+`@astrojs/node` cannot add a runtime `frame-ancestors`, so the preview build
+runs the adapter in `mode: 'middleware'` and a small Node server fronts it
+(D14). For each request, in this order:
+
+1. **CSP:** every response carries `Content-Security-Policy: frame-ancestors
+   'self' <PREVIEW_EDITOR_ORIGINS>`.
+2. **Gate** (`gate.ts`): a request with the internal bearer secret is allowed on
+   every path. A `GET` or `HEAD` with a `preview_token` parameter exchanges it:
+   each token must verify (HMAC-SHA256, the right `site`, not expired; a bad one
+   is refused even when a valid cookie is present), then the answer is a
+   relative `303` to the same URL without the token, with `Set-Cookie:
+   __Host-preview=<token>; HttpOnly; Secure; SameSite=None; Partitioned;
+   Path=/; Max-Age=43200` (12 h). Any other request needs a valid
+   `__Host-preview` cookie, or it gets `401`.
+3. **Static files** from the bundle's `client/` (`static.ts`).
+4. **The adapter's handler:** pages, `/_image`, the `/__preview/*` routes.
+
+The gate is on whenever `PREVIEW_TOKEN_SECRET` and `PREVIEW_INTERNAL_SECRET` are
+set (each at least 32 characters, different from each other, with
+`PREVIEW_SITE`). With no secret the node refuses to start unless
+`PREVIEW_INSECURE=1`, so an unprotected preview is always a choice
+(`start:sample` uses it for local runs). `cms-server` mints the tokens
+(`GET /api/preview-url`, valid 60 s) and calls `/__preview/validate` and `/warm`
+with the bearer secret.
+
+### The bundle
+
+What a preview build writes, and what `cms-server` and the node read:
+
+```text
+<bundle>/
+├─ client/                  prerendered pages and /_astro assets
+├─ server/entry.mjs         the adapter (middleware mode) and its chunks
+└─ manifest/
+   ├─ bundle.json           { bundleId, siteCommit, protocolVersion, schemaVersion,
+   │                          astroVersion, builtAt, site? }
+   ├─ documents.json        every document: key, file, format, editable, buildTime,
+   │                          and its revision at build time
+   ├─ schema.json           the collections: loader, JSON Schema, read-only flag
+   ├─ routes.json           the site's routes (the render route matches against it)
+   ├─ images.json           every image under src/: path and a hash of its bytes (D12)
+   ├─ build-time.json       the fields that build code reads, per file (D1);
+   │                          `cms-server`'s `auto` build check reads it
+   └─ code-languages.json   the code languages Shiki loads
+```
+
+- `bundleId` is a fresh UUID per build (or `--bundle-id`), `siteCommit` is
+  `git rev-parse HEAD` of the site folder (null outside a git checkout), and
+  `astroVersion` is the Astro the build ran with.
+- `site` is the `site` of the Astro config, written only when it is set
+  (2.14a-1). `src/render/site.ts` gives it to `AstroContainer.create` through
+  `astroConfig`, so layouts that read `Astro.site` render. Without it, behaviour
+  is as before. A `cms-server` older than this field refuses a bundle that has
+  it; both ship from this repo, so the protocol version did not change.
+- A build that cannot write `documents.json` (or `build-time.json` or
+  `code-languages.json`, which are written in the same step) fails with
+  `documents.json not written: <cause>`, for example a `buildTimeFields` file the
+  site does not have (2.14a-2). A failure to write `bundle.json`, `images.json`
+  or `schema.json` is only logged as a warning; `cms-server` then finds the
+  bundle invalid when it reads it.
+- `cms-server` compares `protocolVersion` with its own `PROTOCOL_VERSION` and
+  rebuilds on a mismatch.
 
 ## The pieces
 
@@ -294,10 +392,17 @@ Each source file has its unit test next to it (`*.test.ts`, not shown).
 ```text
 preview-render-server/
 ├─ sites/                  one config per site: folder, regions, buildTimeFields,
-│                          readOnlyCollections, editorOrigins, port
+│                          readOnlyCollections, port (the editor origins are not here:
+│                          they come from PREVIEW_EDITOR_ORIGINS at run time)
 ├─ src/
 │  ├─ build.ts             astro build() + Node adapter + integration     (npm run build)
-│  ├─ start.ts             imports the built entry.mjs                    (npm start)
+│  ├─ start.ts             the front server around the built entry.mjs    (npm start)
+│  ├─ cli-options.ts       the flags of build.ts and start.ts (--root, --out, --port, --bundle-id)
+│  ├─ bundle.ts, bundle-folder.ts   bundle identity (id, commit, Astro version); finds the manifest folder
+│  ├─ stdin-exit.ts        exits the node when its stdin closes (it leaves with cms-server)
+│  ├─ preview-config.ts, preview-config-route.ts   GET /__preview/config
+│  ├─ serve/               the front server: front-server.ts, gate.ts (token, cookie, bearer),
+│  │                       settings.ts (env, CSP), static.ts (the one allowed fs reader)
 │  ├─ site-config.ts       loads a site config, resolves .build/ paths
 │  ├─ integration.ts       routes, shim, wrappers, bridge, virtual module, manifests
 │  ├─ types.ts, virtual.d.ts
@@ -307,7 +412,8 @@ preview-render-server/
 │  ├─ request-guard.ts     content-type, cross-site and method checks
 │  ├─ languages.ts         the code languages Shiki loads
 │  ├─ render/              route matching, getStaticPaths and paginate,
-│  │                       document discovery, handlers, envelope parsing, head data
+│  │                       document discovery, handlers, envelope parsing, head data,
+│  │                       site.ts (the Astro config's `site` for the container)
 │  ├─ overlay/             the astro:content shim: context (AsyncLocalStorage),
 │  │                       content API, data proxy, Markdown, media, image service,
 │  │                       the Vite plugins that rewrite imports
@@ -533,31 +639,32 @@ Logged with the follow-ups in WORKPLAN-PHASE-0-1.md, task 1.8a (loose ends table
   (D11). A restricted renderer is the phase 3 path.
 - **Code fences in other languages** render as plain text until publish
   (`code-language:<name>`, D2).
-- **Uploads accumulate** in `.build/<site>/media/` until the CMS app takes over
-  media staging (phase 2).
 - **Listing routes** run `getStaticPaths` over whole collections on every
   render (D7). Fine at 200 posts; `npm run measure:listing` trips at 15 ms.
 - **`experimental_AstroContainer`** and Astro's internal content modules can
   change in any release. Pin Astro per bundle and keep the shim small.
 - **Untested:** the 60 px scroll shift cause, 413 handling in the test editor,
-  Linux memory, the bundled variant and `cms-server` memory.
-- **Next (phase 2 and later):** the `cms-server` package (documents API, save
-  with revisions, publish), then forms from `schema.json`, then the
-  self-host package.
+  Linux memory and the bundled variant.
+- **Next:** phase 3 builds the real editor (forms from `schema.json`, page-first
+  navigation); phase 4 adds hosting, auth and the self-host package. The
+  `cms-server` package that saves and publishes is built and described in
+  [CMS-SERVER.md](CMS-SERVER.md).
 
 ## Running it
 
 ```sh
 cd astroViewCMS && npm install      # once: workspace install
 cd preview-render-server
-npm run build:sample                # preview build of sample-site (--dev: editor data route)
-npm run start:sample                # http://localhost:4401
+npm run build:sample                # preview build of sample-site (--dev: adds /__dev/memory)
+npm run start:sample                # http://localhost:4401 (PREVIEW_INSECURE=1: no gate, local only)
 npm test                            # unit tests
 npm run test:e2e                    # build + real server + HTTP checks
 npm run test:browser                # Chromium browser tests
 ```
 
-`npm run build` and `npm start` build and serve `sample-site` without the
-editor's data route (`--dev` adds it, as `build:sample` does). From an AI agent, unset Astro's
+`npm run build` and `npm start` build and serve `sample-site` without
+`/__dev/memory` (`--dev` adds it, as `build:sample` does). `npm start` needs the
+gate's variables or `PREVIEW_INSECURE=1` (section "The front server"). In the
+product, `cms-server` runs the build and the node. From an AI agent, unset Astro's
 agent-detection variables for the build (see the environment notes in
 [README.md](README.md#3-environment-notes-windows-11-node-26-16-gb-ram)).

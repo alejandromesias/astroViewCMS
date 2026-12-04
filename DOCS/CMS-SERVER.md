@@ -95,7 +95,7 @@ bundles/<id>/
 ├─ server/entry.mjs         the Astro Node adapter in middleware mode (the front server calls it)
 └─ manifest/
    ├─ bundle.json           { bundleId, siteCommit, protocolVersion, schemaVersion, astroVersion, builtAt, site? }
-   ├─ documents.json        every document: key, file, format, entryKey, editable, buildTime, revision
+   ├─ documents.json        every document: key, file, format, editable, buildTime, and its revision at build time
    ├─ schema.json           the collections with their JSON Schema, loader and read-only flag
    ├─ routes.json           the site's routes, for the render route
    ├─ images.json           every image under src/: its path and a hash of its bytes (D12)

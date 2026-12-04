@@ -83,7 +83,7 @@ Consequences of option A:
 - The site's preview config lives inside the workspace (`previewSiteConfig`). Its `buildTimeFields` may name only files the site has, and its `readOnlyCollections` only collections the site has. A `buildTimeFields` file that does not exist fails the build with `documents.json not written: <cause>`.
 - The site's content collections load through `astro:content` with glob (or file) loaders; Markdown and MDX documents both list in the editor.
 - **`Astro.site`** reaches the render container from the site's Astro config (2.14a-1, recorded in `bundle.json`), so layouts that read it render. It has been tested with a fixture; the first real site that reads it is the 2.14a-4 run.
-- A build that cannot write its manifests fails, and a restart rebuilds a bundle whose files are invalid (2.14a-2).
+- A build that cannot write `documents.json` fails with the cause, and a restart rebuilds a bundle whose files are invalid (2.14a-2).
 - The site's remote has the branch named in `branch` (`main` by default); see section 3 for credentials.
 - Node: a template's `engines.node` must accept the workspace's Node (26).
 

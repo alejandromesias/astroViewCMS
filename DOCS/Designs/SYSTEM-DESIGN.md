@@ -5,8 +5,9 @@ Written 2026-10-26. Status: **agreed** by the user on 2026-10-26; phase 1
 rules future sessions should follow, for every phase. Each phase's design
 and tasks are linked from the roadmap (section 9), and the map of all
 documents is [README.md](../README.md). How the preview server works today is
-in [PREVIEW-RENDER-SERVER.md](../PREVIEW-RENDER-SERVER.md); this document says
-why, and where it should go next (phases 2 to 5).
+in [PREVIEW-RENDER-SERVER.md](../PREVIEW-RENDER-SERVER.md), and how the CMS
+server works in [CMS-SERVER.md](../CMS-SERVER.md); this document says
+why, and where it should go next (phases 3 to 5).
 
 Product goals, in the user's order:
 
@@ -30,9 +31,9 @@ and can hold its built files.
 | 5 | **The changeset is the unit of publishing.** "Save" writes all dirty documents in one step with conflict checks. "Publish" turns saved changes into one git commit and push. | Per-island Save button |
 
 The rest of the document explains why, then specifies each part. Decisions
-taken later, after reviewing the sample site, are logged in section 11 (D1 to
-D16). Where they change a contract, the section itself is updated and points
-to the decision.
+taken later, after reviewing the sample site and during phase 2, are logged in
+section 11 (D1 to D24). Where they change a contract, the section itself is
+updated and points to the decision.
 
 ## 1. Vocabulary
 
@@ -575,9 +576,10 @@ integrations, components) and in every render.
 Review of `preview-render-server/` on 2026-10-26, including the uncommitted
 save work. **Historical:** this table drove phase 1, which is done. The save
 work was parked and removed (tasks 0.1, 1.1), the "Change" column was built in
-tasks 1.2 to 1.7, and two rows still wait for phase 2: saved content and media
-staging move to the CMS app (`GET /api/documents`, media upload). The
-"Current" and "Problem" columns describe the code before phase 1, not today's.
+tasks 1.2 to 1.7, and the two rows that waited for phase 2 are done: `cms-server`
+serves saved content (`GET /api/documents`) and stages media (`POST /api/media`),
+and the preview node's stopgap routes are gone ([CMS-SERVER.md](../CMS-SERVER.md)).
+The "Current" and "Problem" columns describe the code before phase 1, not today's.
 
 | Current | Problem | Change |
 |---|---|---|
@@ -674,8 +676,9 @@ and a design of its own when it needs decisions this document doesn't make.
 | Phase | Design | Work plan | Status |
 |---|---|---|---|
 | 0 and 1 | this document | [WORKPLAN-PHASE-0-1.md](../Workplans/WORKPLAN-PHASE-0-1.md) | closed 2026-10-31 |
-| 2 | [PHASE-2-DESIGN.md](PHASE-2-DESIGN.md) | [WORKPLAN-PHASE-2.md](../Workplans/WORKPLAN-PHASE-2.md) | design approved 2026-10-31; plan written (D17 to D22); not started |
-| 3 to 5 | not yet; decided work in section 12 | not yet | |
+| 2 | [PHASE-2-DESIGN.md](PHASE-2-DESIGN.md), and the as-built view in [CMS-SERVER.md](../CMS-SERVER.md) | [WORKPLAN-PHASE-2-CLOSE.md](../Workplans/WORKPLAN-PHASE-2-CLOSE.md) is the live plan (waves 11 to 14); [WORKPLAN-PHASE-2.md](../Workplans/WORKPLAN-PHASE-2.md) is the log of waves 1 to 10 | built (D17 to D24); the phase close is under way (WORKPLAN-PHASE-2-CLOSE.md section 7) |
+| 3 | [PHASE-3-DESIGN-PROPOSAL.md](PHASE-3-DESIGN-PROPOSAL.md) (a proposal; its decisions are open) | not yet | proposed; decided work in section 12 |
+| 4 and 5 | not yet; decided work in section 12 | not yet | |
 
 **Phase 2 refines the row above** (PHASE-2-DESIGN.md section 4). Publish
 re-applies the saved documents onto the latest remote instead of
@@ -725,8 +728,11 @@ boundary) is part of PHASE-2-DESIGN.md sections 3 and 5.11.
   before phase 3 and whenever the sample grows.
 - **Memory per editing session** is about 200 to 280 MB once Markdown and
   Shiki are loaded (WORKPLAN-PHASE-0-1.md section 10). The multi-tenant memory budget
-  (phase 5) depends on it; `cms-server` does not exist yet, so its share is
-  unmeasured, to be done at the end of phase 2.
+  (phase 5) depends on it. `cms-server`'s share was measured at the end of
+  phase 2 (WORKPLAN-PHASE-2-CLOSE.md section 8, tasks 2.13a and 2.13a-1). On
+  Windows the working set is trimmed under load, so the budget (decision R8) is
+  the process's commit charge: growth of at most 30 MB from save 10 to save 50
+  and at most 450 MB at save 50, checked by `npm run measure:cms-memory`.
 - **Settled with the user on 2026-10-31** (logged as D19 and D21): deleting a referenced document is blocked
   unless the same save fixes the referrers (D3; PHASE-2-DESIGN.md 4.3), and
   collections without a loader keep contributing no documents (D15; 4.5).
@@ -1517,6 +1523,30 @@ entry and contribute no documents.
 text, and a save warns without blocking when the file isn't there. The
 sample site is a stand-in, not the spec (README.md section 2).
 
+### D23. How a site gets its packages: the workspace now, the site later (U3)
+
+**Finding.** The second-site spike (WORKPLAN-PHASE-2-CLOSE.md 2.14a, with the
+table in `Workplans/Proposals/2.14a-SECOND-SITE.md`) showed that the build
+resolves every package from the workspace's `node_modules` and uses the
+workspace's Astro, and that the CMS installs nothing. A site that imports a
+package the workspace lacks fails its first build.
+
+**Decision** (user, 2026-11-23). **Option A for the MVP:** the workspace
+provides the site's packages, and the site's preview config lives inside the
+workspace. A package a site needs and the workspace lacks is a finding, not
+something the CMS adds on its own. **Option B is the target:** the preview
+integration is a package installed into the site, so a site brings its own
+packages and its own Astro; it is built in phase 4. The hybrid (option C) was
+not chosen. The quick start ([RUN-CMS-SERVER.md](../Guidelines/RUN-CMS-SERVER.md)
+section 7) states both.
+
+### D24. Regions are frozen (U6)
+
+**Decision** (user, 2026-11-23). The region code stays as it is (D1's regions
+are optional DOM patch hints), and nothing is added to the sample site for it:
+`sample-site.config.ts` declares `regions: {}`. Marking two or three regions on
+the sample is left to a phase that needs them.
+
 ## 12. Annex: later phases, decided work and known issues
 
 Work already decided for a phase that has no plan yet, and issues to carry
@@ -1573,6 +1603,9 @@ plan, and a one-line pointer stays here.
 - **Readable image file names.** Saved images are named by the first 16 hex
   of their hash (WORKPLAN 2.7b). Keeping the original name means 2.7a storing
   it with the upload.
+- **Gates for UI code (U4, decided 2026-11-23; task 2.14i).** The logic modules
+  of the editor stay under the mutation gate. The views get a type check, lint,
+  coverage and browser tests instead of mutation scores.
 
 ### Phase 4: hosting and auth
 
@@ -1580,6 +1613,14 @@ plan, and a one-line pointer stays here.
   while a publish runs. Design 1 (accept them, re-apply after the push) is
   planned for phase 4 or 5. See section 4, "Publish and saves", for the seam
   and the state-table cells that change.
+- **A backup ref for saves (U5, decided 2026-11-23).** After each save the server
+  pushes `cms/work` to a ref of the remote, `refs/cms/work`, and restores it at
+  start-up, so a lost `.cms/<site>/` no longer loses unpublished saves (today
+  deleting it does, and the quick start says so). Built in phase 4 (task
+  2.14l).
+- **Sites that bring their own packages (D23, option B).** The preview
+  integration becomes a package installed into the site; the workspace stops
+  being the place where a site's packages must live.
 - **Show the delete-guard recheck after a sync (decided 2026-11-10).** Phase 2
   runs the recheck only at publish (WORKPLAN-PHASE-2 2.10c, item 9). Phase 4
   surfaces a sync-time `referenced-by` in the status, once the editor can show
