@@ -8,8 +8,16 @@
 # Recheck when Stryker publishes a release that accepts minimatch 11.
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
-ignoreUntil = 2026-12-15
+ignoreUntil = 2027-03-01
 reason = "minimatch 10.2.6 via @stryker-mutator/core 10.1.1 (pins ~10.2.4; fix 11.0.1 is major and out of range). Dev only, not shipped; globs come from our own Stryker config"
+
+# A second minimatch advisory, published after the one above, with the same cause: the fix is 11.0.8 (major), and
+# Stryker 10.1.1, still the latest, pins ~10.2.4 (checked 2026-12-04). Same reason, same expiry; recheck both when
+# Stryker accepts minimatch 11 (WORKPLAN H3).
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-01
+reason = "minimatch 10.2.6 via @stryker-mutator/core 10.1.1 (pins ~10.2.4; fix 11.0.8 is major and out of range). Dev only, not shipped; globs come from our own Stryker config"
 
 # GHSA-fc5q-39xc-vjpf (picomatch, ReDoS through repeated extglobs) was waived here until this was removed. GitHub
 # withdrew the advisory (2026-11), so osv-scanner no longer reports it and the waiver was unused (WORKPLAN H3b, 2026-11-25).
