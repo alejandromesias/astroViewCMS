@@ -87,7 +87,7 @@ These are the rules builders keep needing. Each is in the log under the task nam
 |---|---|---|
 | H1 | **2.1p verification:** done 2026-11-18. Ten green scheduled nightly runs (2026-11-09 to 2026-11-18); each has a live `nightly-measurements` artifact. 2.1p is marked verified. The T3 reminder can go after 2026-12-01 | done |
 | H2 | **2.1t Result:** done 2026-11-18. Run `43491378803`: `cms-git-ops` 7 min 18 s, `cms-git` 20 min 10 s. 2.1t is DONE (merged as `20dc360`) | done |
-| H3 | **osv-scanner ignore** `GHSA-g3hv-75wg-m249` expires 2026-12-15. An expired entry fails `npm run audit` | revisit 2026-12-01 |
+| H3 | **osv-scanner ignores** `GHSA-g3hv-75wg-m249` and `GHSA-c859-jr93-m5j4` (both minimatch 10.2.6 via Stryker 10.1.1, which pins `~10.2.4`; the fixes are major), now to 2027-03-01 (extended 2026-12-04, with a lockfile bump of `cross-spawn` to 7.1.2 for two new advisories). An expired entry fails `npm run audit` | revisit by 2027-02-15, or when Stryker accepts minimatch 11 |
 | H3b | **osv-scanner ignore** `GHSA-fc5q-39xc-vjpf` (picomatch): done 2026-11-25. GitHub withdrew the advisory, so osv-scanner reported the waiver as unused, and it is removed from `osv-scanner.toml` (the waiver was merged in #56, `fca9160`) | done |
 | H5 | **`run.test.ts` first-start flake:** one unexplained failure, then green after an explicit 5 s timeout. If it fails again, it becomes a task | watch |
 | H6 | **Second rebuild under `auto`** (2.13a run 5, round 2): a second `A build was asked for` was logged 1.6 s after the publish's own build finished. Not reproduced in run 6 (3 rounds, auto alone). The reason is logged with each ask. Hypothesis, not checked: the publish moves the remote, and the next poll starts a rebuild the CMS does not recognise as its own. If it appears again, it becomes a bug task | watch |
@@ -630,6 +630,7 @@ Detail added 2026-11-23 (architect, approved by the user).
   - It has custom remark and rehype plugins (`src/utils/frontmatter`), and its content collections use glob loaders with deep optional metadata schemas: a check for 2.14c.
   - **It is a test repo, made for this run** (user, 2026-11-21): run it as a normal working repo. Point the CMS at its GitHub remote (`git@github.com:alejandromesias/atrowindCMSTest.git`, branch `main`); saves and publishes go to it like a real site. Auth is the machine's SSH key (run guide, section 3). The CMS works in its own clone under `.cms/`, not in `C:UsersalejaDesignWorkCMSProjectatrowindCMSTest`, so after a publish the user's folder is behind origin: say so in the Result; the user pulls when they want.
 - Its new findings update the table in `DOCS/Workplans/Proposals/2.14a-SECOND-SITE.md`.
+- **Run guide:** `DOCS/Workplans/Proposals/2.14a-4-SECOND-SITE-RUN.md` (setup, the two parts, the `documents.json` failure check, the records).
 - **Done when:** the user confirms the run and the table is updated, and the run has checked, on a real built site, a layout that reads `Astro.site` (2.14a-1) and a build that fails without `documents.json` (2.14a-2). Neither was verified on a real site. Also: AstroWind's `schema.json` classifies with no unexpected `unknown` (the 2.14c node kinds); anything it finds becomes a follow-up task (architect, 2026-11-23).
 
 #### 2.13b Documents — after 2.12b
