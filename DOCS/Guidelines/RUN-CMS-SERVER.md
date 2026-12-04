@@ -1,11 +1,12 @@
-# Run cms-server against a GitHub repo
+# Quick start: run cms-server against a GitHub repo
 
-How to start `cms-server` on a site repo, from the config to the first save and publish. Written with WORKPLAN 2.11d; 2.13b grows it into the quick start. Each statement is checked against `cms-server/src/config/schema.ts`, `run.ts`, `log.ts`, `git/exec.ts` and `sync/build-check.ts`.
+How to start `cms-server` on a site repo, from the config to the first save and publish, and what a site must satisfy to work. Written with WORKPLAN 2.11d and grown into the quick start in 2.13b. Each statement is checked against `cms-server/src/config/schema.ts`, `run.ts`, `log.ts`, `git/exec.ts` and `sync/build-check.ts`. How the server works inside is in [CMS-SERVER.md](../CMS-SERVER.md).
 
 ## 1. Prepare
 
 - Node 26 (`.node-version`), then `npm ci` at the repo root.
 - Create `cms.config.ts` at the repo root (gitignored). Start from `cms.config.example.ts`.
+- The config file must sit inside the workspace (the repo root does). The clone of the site is made under the config's folder, and `astro` must resolve from there: a config outside the workspace stops the start with `dependencies-missing`.
 
 ## 2. The config (`cms.config.ts`)
 
@@ -62,9 +63,32 @@ Before a publish pushes, it may build the candidate commit.
 - **`.cms/<site>/`:** in the folder of `cms.config.ts` (the repo root), gitignored.
   - `repo/`: the clone. Saves are commits on the `cms/work` branch here, not yet published.
   - `worktrees/`: the build worktrees.
-  - `bundles/<bundleId>/`: the built sites. `state.json` names the one served.
+  - `bundles/<bundleId>/`: the built sites (and `<bundleId>-regions/`, generated wrappers).
+  - `state.json`: which bundle is served (`current`) and the last good one (`lastGood`).
   - `staging/`: uploaded images, until a save moves them into the site.
   - `media.json`: the image metadata cache.
   - `secrets.json`: the preview secrets, when they are not in the environment.
 
 Deleting `.cms/<site>/` also deletes the unpublished saves on `cms/work`. Publish or copy them first.
+
+## 7. What a site must satisfy today
+
+From the second-site spike of 2.14a ([2.14a-SECOND-SITE.md](../Workplans/Proposals/2.14a-SECOND-SITE.md), a dated record), brought up to date after 2.14a-1 to 2.14a-3.
+
+**How a site gets its packages (decision U3, 2026-11-23).** For the MVP the workspace provides them (option A). The CMS installs nothing: every package that the site imports (its Astro config, pages, layouts, components) must resolve from the workspace's `node_modules`, which today means what `sample-site`'s dependencies bring (the bigspring template). The build also uses the workspace's Astro, not the site's own pin; the spike saw a site pinned at 7.4.13 build on 7.4.12 with no error, and nothing compares the two. The target is option B, the preview integration installed into the site as a package, so that a site brings its own packages; it is built in phase 4.
+
+Consequences of option A:
+
+- **A site that imports a package the workspace lacks fails to build** (the first build fails and the log names the import). The official Astro blog template needs `@astrojs/rss`, which the workspace does not have. The spike on the user's AstroWind site (2.14a-4) will list its missing packages; each is a finding, and none is added for it.
+- The site's preview config lives inside the workspace (`previewSiteConfig`). Its `buildTimeFields` may name only files the site has, and its `readOnlyCollections` only collections the site has. A `buildTimeFields` file that does not exist fails the build with `documents.json not written: <cause>`.
+- The site's content collections load through `astro:content` with glob (or file) loaders; Markdown and MDX documents both list in the editor.
+- **`Astro.site`** reaches the render container from the site's Astro config (2.14a-1, recorded in `bundle.json`), so layouts that read it render. It has been tested with a fixture; the first real site that reads it is the 2.14a-4 run.
+- A build that cannot write its manifests fails, and a restart rebuilds a bundle whose files are invalid (2.14a-2).
+- The site's remote has the branch named in `branch` (`main` by default); see section 3 for credentials.
+- Node: a template's `engines.node` must accept the workspace's Node (26).
+
+## 8. Browsers and systems
+
+- **Browser:** the editor and its preview are tested in Chromium (the preview cookie, a partitioned `SameSite=None` cookie, was checked in Chromium 156). Firefox is untested. WebKit (a Playwright smoke on Windows) dropped the cookie in every variant, so Safari is expected not to show the preview until the phase 4 fallback (one registrable site for both origins). The same-site cookie spike of 2.14e item 4 is still open.
+- **Systems:** developed and run on Windows 11 (Node 26). CI runs the main jobs on Linux, a weekly Windows job, and a weekly macOS smoke job that starts `cms-server` (2.14g).
+- **Network:** the server binds to `127.0.0.1` and has no login before phase 4. Run it on a machine you trust, not on an open address.
