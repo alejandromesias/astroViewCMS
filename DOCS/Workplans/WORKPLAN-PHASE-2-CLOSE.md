@@ -603,6 +603,7 @@ Detail added 2026-11-23 (architect, approved by the user).
 - Also rerun 2.12d step 6 (a save right after a publish, fixed by 2.12d-1) in this run, not as a separate run.
 - **Done when:** the user confirms it, and anything surprising is a task or a phase 3 entry.
 - **Run guide:** `DOCS/Workplans/Proposals/2.12c-ACCEPTANCE-RUN.md` (setup, the two passes, the records).
+- **Result:** run by the user on 2026-12-04 against `throwAwayRepoGH2b` (private, no deploy), on `main` at `4fe5b31`. Confirmed by the user the same day. Pass A (`auto`): the documents load; a non-body save built nothing; a publish; an MDX body change built a candidate first (`ok: true`, about 10 s) and was then published; a save about 3.7 s after a publish was accepted. Pass B (`always`): a publish with a build; a save during a publish answered `409 publish-in-progress` and wrote nothing; a broken MDX body answered `424 build-failed` with the MDX parse error as `firstError`, and `main` stayed unchanged; a publish after the failure succeeded; a save about 1.5 s after a publish was accepted (2.12d step 6); on `127.0.0.1` the editor says to open `origins.cms` and the server answers `403 cross-origin` to a save. Nothing blocks and nothing is wrong. One rough note: on `127.0.0.1`, a click on Save replaces that message with "Nothing to save". Notes: `C:\Users\aleja\DesignWork\2.12c-run\notes.md` (outside the repo).
 
 #### 2.13a Measurements — after 2.12b · `[build]`
 
