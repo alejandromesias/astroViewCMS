@@ -48,7 +48,7 @@ first).
 When a phase starts, its items move out of SYSTEM-DESIGN section 12 into its
 design or plan, and section 12 keeps a one-line pointer.
 
-**Current phase: 2, in its close** (waves 1 to 13 closed; wave 14 is the close, see WORKPLAN-PHASE-2-CLOSE.md section 7; the CI setup is done, see CI-PIPELINE.md). Read SYSTEM-DESIGN.md (sections 1 to 6, 9, 11),
+**Current phase: none open. Phase 2 closed on 2026-12-05** (tag `phase-2-closed` on `684f65b`; WORKPLAN-PHASE-2-CLOSE.md section 7 is the record). Phase 3 has not started: its design opens at the start of phase 3, from PHASE-3-DESIGN-PROPOSAL.md. Read SYSTEM-DESIGN.md (sections 1 to 6, 9, 11),
 then PHASE-2-DESIGN.md, then WORKPLAN-PHASE-2-CLOSE.md (WORKPLAN-PHASE-2.md is the log). To see how the code works today, read
 PREVIEW-RENDER-SERVER.md and CMS-SERVER.md. Phase 3 starts from PHASE-3-DESIGN-PROPOSAL.md. Older code comments say
 "WORKPLAN task 1.x": those tasks are in WORKPLAN-PHASE-0-1.md.
