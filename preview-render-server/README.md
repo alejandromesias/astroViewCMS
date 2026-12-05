@@ -5,7 +5,9 @@ documents laid over the saved content: no Vite, no compiler, no `astro dev`. A
 bridge script in the previewed page sends the drafts and patches the new HTML
 in as the editor types. The pattern is Tina's route and bridge, without Tina.
 Full write-up, with diagrams and measurements:
-[DOCS/PREVIEW-RENDER-SERVER.md](../DOCS/PREVIEW-RENDER-SERVER.md).
+[DOCS/PREVIEW-RENDER-SERVER.md](../DOCS/PREVIEW-RENDER-SERVER.md). The process that
+builds it, runs it as a child and saves and publishes the content is
+[DOCS/CMS-SERVER.md](../DOCS/CMS-SERVER.md).
 
 ```text
 editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__preview/render?path=──▶ node process
@@ -28,7 +30,10 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   - a virtual module with the region components, every image under `src/`,
     the manifest folder and the site's CMS schemas;
   - the build manifests in `.build/<site>/manifest/` (inside the bundle):
-    `schema.json`, `routes.json`, `documents.json`.
+    `bundle.json` (the bundle id, `siteCommit` (null outside a git checkout),
+    the protocol and schema versions, the Astro version, the build time, and the
+    Astro config's `site` when it is set), `documents.json`, `schema.json`,
+    `routes.json`, `images.json`, `build-time.json` and `code-languages.json`.
 - `src/manifest/`: the pure parts of the manifests: the static import scan
   (which JSON files build code reads), `documents.json` and `routes.json`
   shaping.
@@ -41,16 +46,26 @@ editor ──postMessage draft──▶ bridge (in the iframe) ──POST /__pre
   getStaticPaths and `paginate`, document discovery, handlers).
 - `src/warmup-route.ts`: `POST /__preview/warm` loads the Markdown renderer and
   the code languages ahead of the first draft render.
+- `src/preview-config-route.ts`: `GET /__preview/config` answers the editor
+  origins (from `PREVIEW_EDITOR_ORIGINS`), the bundle id and the protocol version.
+- `src/serve/`: the front server that `start.ts` puts around the built
+  `entry.mjs`: the CSP `frame-ancestors` on every response, the gate (a preview
+  token exchanged for the `__Host-preview` cookie, or the internal bearer
+  secret), static files, then the adapter's routes. The gate is on when
+  `PREVIEW_TOKEN_SECRET`, `PREVIEW_INTERNAL_SECRET` and `PREVIEW_SITE` are set;
+  each secret is at least 32 characters and the two must differ, and setting
+  only one of them is an error. With no secret the node refuses to start unless
+  `PREVIEW_INSECURE=1`.
 - `src/client/bridge.ts`: `startBridge()`, which runs in the previewed page
   and speaks `postMessage` with any editor. `patch.ts` applies a render to the live page
   (idiomorph). The integration adds the bridge to every page with an inline
-  script that passes the site's `editorOrigins`.
+  script; the bridge reads the editor origins from `GET /__preview/config`.
 - `../preview-protocol/`: the `postMessage` message types, runtime checks and
   protocol version, shared by the bridge and the editor (a workspace package
   of its own, D14).
 - `src/types.ts` and `src/virtual.d.ts`: site config types and the generated
   virtual module's types.
-- `src/start.ts`: runs `.build/<site>/server/entry.mjs`.
+- `src/start.ts`: runs `.build/<site>/server/entry.mjs` behind the front server.
 - `src/cli-options.ts`: the flags of `build.ts` and `start.ts`. `--root <dir>`
   replaces the site config's `root` (resolved against the current folder),
   `--out <dir>` replaces the output folder, `--port <n>` (start only) replaces
