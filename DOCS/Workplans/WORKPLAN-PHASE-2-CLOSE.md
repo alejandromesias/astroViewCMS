@@ -1,6 +1,6 @@
 # Work plan for closing phase 2
 
-Written 2026-11-16, with waves 1 to 10 closed and `main` at `7dd6bff`. Wave 11 closed (2026-11-18): 2.14m, 2.14d, 2.10k, 2.11c, 2.13d and 2.12a are merged, and `main` is at `18e1831`. Wave 12 closed (2026-11-20). Wave 13 closed (2026-11-24): tag `wave-13-closed` on `28f61b9`. 2.14c is merged (PR #86, `6e959b0`). Status: **approved by the user, 2026-11-16 (U0), with U1 answered yes (slim 2.10f).** It is the live plan for the rest of phase 2. Three documents are folded into it:
+Written 2026-11-16, with waves 1 to 10 closed and `main` at `7dd6bff`. Wave 11 closed (2026-11-18): 2.14m, 2.14d, 2.10k, 2.11c, 2.13d and 2.12a are merged, and `main` is at `18e1831`. Wave 12 closed (2026-11-20). Wave 13 closed (2026-11-24): tag `wave-13-closed` on `28f61b9`. Wave 14 closed (2026-12-05): tag `wave-14-closed` on `7a2e607`, from the `mutation-full` run `47525276266` (started by hand on `main`, 94.59% overall, all 136 listed files at or above 80). Phase 2 is not closed yet: `phase-2-closed` waits for the user. 2.14c is merged (PR #86, `6e959b0`). Status: **approved by the user, 2026-11-16 (U0), with U1 answered yes (slim 2.10f).** It is the live plan for the rest of phase 2. Three documents are folded into it:
 
 - the open tasks of [WORKPLAN-PHASE-2.md](WORKPLAN-PHASE-2.md) (2.10e onwards);
 - [WAVES-11-14-REWRITE.md](Proposals/WAVES-11-14-REWRITE.md);
@@ -694,6 +694,8 @@ Phase 2 is closed when all of these hold:
 7. The phase 3 design is opened from PHASE-3-DESIGN-PROPOSAL.md, with the phase 3 decisions asked.
 
 **Close claim (the user accepted it on 2026-12-05, on the Architect's advice):** the MVP editor works on real sites that do not cache content in module state. It does not work yet on sites that do (AstroWind, finding 8, 2.15a); the quick start says so, and phase 3 decides it first.
+
+**Status (2026-12-05):** item 6 is done in part. `wave-14-closed` is on `7a2e607`, the commit that run `47525276266` covered. `phase-2-closed` is not set, because the user has not closed the phase yet.
 
 ## 8. Measurements
 
