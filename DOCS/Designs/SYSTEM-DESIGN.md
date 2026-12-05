@@ -32,7 +32,7 @@ and can hold its built files.
 
 The rest of the document explains why, then specifies each part. Decisions
 taken later, after reviewing the sample site and during phase 2, are logged in
-section 11 (D1 to D24). Where they change a contract, the section itself is
+section 11 (D1 to D33). Where they change a contract, the section itself is
 updated and points to the decision.
 
 ## 1. Vocabulary
@@ -1546,6 +1546,47 @@ section 7) states both.
 are optional DOM patch hints), and nothing is added to the sample site for it:
 `sample-site.config.ts` declares `regions: {}`. Marking two or three regions on
 the sample is left to a phase that needs them.
+
+### D25. The editor is Preact with signals, in its own package (phase 3)
+
+**Decision** (user, 2026-12-05). The phase 3 editor is a Preact app with
+`@preact/signals`, in a new workspace package `cms-editor`, bundled by the
+rolldown step `cms-server` already has. No second toolchain and no dev server.
+`cms-editor` imports only `cms-contract`, `preview-protocol` and Preact;
+`cms-server` serves the bundle and never imports its code. React is the
+fallback if Preact disappoints. Detail in
+[PHASE-3-DESIGN.md](PHASE-3-DESIGN.md) section 5.1.
+
+### D32. Editor strings: a typed dictionary; Spanish in the MVP
+
+**Decision** (user, 2026-12-05). Every text the editor shows is a key of one
+typed `Strings` dictionary from the first commit; texts with numbers or names
+are functions, and dates, numbers and plurals go through `Intl`. The alpha
+ships English only; the MVP adds Spanish and a language switcher (the choice in
+`localStorage`, the browser language as the default). Technical text from
+below the editor (build errors, git messages) stays in English.
+
+### D26 to D31, D33. The rest of the phase 3 design
+
+**Decided** (user, 2026-12-05), as [PHASE-3-DESIGN.md](PHASE-3-DESIGN.md)
+section 12 states them:
+
+- **D26.** Render isolation: the preview node renders in worker threads, with
+  the modes `fresh` (a use-once worker per render), `shared` and `auto` per
+  site, so a site that keeps content in module state can be edited (phase 2
+  finding 8). The default mode follows the 3.0a spike (PHASE-3-DESIGN 6.3).
+- **D27.** Phase 3 ships twice: an alpha tester preview, which is a checkpoint
+  with the user, then the MVP.
+- **D28.** The restricted MDX renderer (D11) and D2's plugin setting leave
+  phase 3. This changes D11 (planned for phase 3) and D2.
+- **D29.** Page-first navigation: the preview is the navigator, with a Content
+  view beside it.
+- **D30.** Click-to-focus matches the clicked text against the page's string
+  fields; markers in the render are a later step.
+- **D31.** Pages that need scripts after an edit use a reload mode, marked by
+  hand in the site config, with the mechanism from the 3.2a spike.
+- **D33.** The MVP supports Chromium-based browsers; the editor detects a
+  blocked preview cookie and says so.
 
 ## 12. Annex: later phases, decided work and known issues
 

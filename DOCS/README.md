@@ -12,11 +12,13 @@ and holds the working rules and commands that apply to every phase.
    │
    ├─ Designs/PHASE-2-DESIGN.md   phase design (only where a phase needs one):
    │                              cms-server, single tenant: decisions, contracts, step 2.0
-   ├─ Designs/PHASE-3-DESIGN-PROPOSAL.md   the real editor: a proposal, its decisions open
+   ├─ Designs/PHASE-3-DESIGN.md            the real editor, as an MVP (approved 2026-12-05)
+   ├─ Designs/PHASE-3-DESIGN-PROPOSAL.md   its proposal, superseded
    │
    └─ Workplans/ (steps and tasks, one per phase)
         WORKPLAN-PHASE-0-1.md     phases 0 and 1: closed 2026-10-31, kept as the record
-        WORKPLAN-PHASE-2-CLOSE.md phase 2: the live plan for waves 11 on (approved 2026-11-16)
+        WORKPLAN-PHASE-3.md       phase 3: the live plan, waves 15 to 19 (approved 2026-12-05)
+        WORKPLAN-PHASE-2-CLOSE.md phase 2: the plan for waves 11 to 14, closed
         WORKPLAN-PHASE-2.md       phase 2: the log of waves 1 to 10 (task bodies, Results; frozen)
         Proposals/                the audit's proposals, folded into the close plan
 
@@ -48,9 +50,9 @@ first).
 When a phase starts, its items move out of SYSTEM-DESIGN section 12 into its
 design or plan, and section 12 keeps a one-line pointer.
 
-**Current phase: none open. Phase 2 closed on 2026-12-05** (tag `phase-2-closed` on `684f65b`; WORKPLAN-PHASE-2-CLOSE.md section 7 is the record). Phase 3 has not started: its design opens at the start of phase 3, from PHASE-3-DESIGN-PROPOSAL.md. Read SYSTEM-DESIGN.md (sections 1 to 6, 9, 11),
+**Current phase: 3, the editor as an MVP** (opened 2026-12-05: PHASE-3-DESIGN.md, WORKPLAN-PHASE-3.md). Phase 2 closed on 2026-12-05 (tag `phase-2-closed` on `684f65b`; WORKPLAN-PHASE-2-CLOSE.md section 7 is the record). Read SYSTEM-DESIGN.md (sections 1 to 6, 9, 11),
 then PHASE-2-DESIGN.md, then WORKPLAN-PHASE-2-CLOSE.md (WORKPLAN-PHASE-2.md is the log). To see how the code works today, read
-PREVIEW-RENDER-SERVER.md and CMS-SERVER.md. Phase 3 starts from PHASE-3-DESIGN-PROPOSAL.md. Older code comments say
+PREVIEW-RENDER-SERVER.md and CMS-SERVER.md. Phase 3 work starts from PHASE-3-DESIGN.md and WORKPLAN-PHASE-3.md. Older code comments say
 "WORKPLAN task 1.x": those tasks are in WORKPLAN-PHASE-0-1.md.
 
 The research that led here (Tina, AstroAdmin, Sveltia, Sitepins) is in the

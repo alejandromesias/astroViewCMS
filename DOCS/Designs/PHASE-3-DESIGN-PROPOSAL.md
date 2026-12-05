@@ -1,5 +1,7 @@
 # Phase 3 design proposal: the editor, as an MVP
 
+**Superseded on 2026-12-05 by [PHASE-3-DESIGN.md](PHASE-3-DESIGN.md)** and [WORKPLAN-PHASE-3.md](../Workplans/WORKPLAN-PHASE-3.md). Kept as the record of the proposal; its section 12 (carried from phase 2) is tracked in the workplan's section 7.
+
 Written 2026-11-15. Status: **proposal, not approved.** [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) stays the authority. When the user approves this (with changes), it becomes `PHASE-3-DESIGN.md`, its decisions are logged in SYSTEM-DESIGN section 11 (D23 onward), and a `WORKPLAN-PHASE-3.md` turns section 7 into tasks.
 
 Marks: **(proposed)** is my recommendation for the user to accept or change. **(changes a decision)** means it differs from something SYSTEM-DESIGN already decided, so it needs a new log entry.

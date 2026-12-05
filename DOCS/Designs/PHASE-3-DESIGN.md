@@ -1,0 +1,404 @@
+# Phase 3 design: the editor, as an MVP
+
+Written 2026-12-05 by the architect, from [PHASE-3-DESIGN-PROPOSAL.md](PHASE-3-DESIGN-PROPOSAL.md) (2026-11-15) and the findings of the phase 2 close ([WORKPLAN-PHASE-2-CLOSE.md](../Workplans/WORKPLAN-PHASE-2-CLOSE.md), tag `phase-2-closed`). [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) stays the authority; this document says what phase 3 builds and why. The tasks are in [WORKPLAN-PHASE-3.md](../Workplans/WORKPLAN-PHASE-3.md).
+
+**Status: approved by the user, 2026-12-05.** Every decision of section 12 is decided and logged in SYSTEM-DESIGN section 11 (D25 to D33). D26's default mode follows the 3.0a spike, recorded in 6.3.
+
+What changed from the proposal, in short:
+
+1. **Two releases, not one.** An **alpha** goes to testers as soon as the editor covers every sample field and saves and publishes (section 7). The **MVP** release closes the phase. The proposal's "first usable cut" becomes the alpha, with a tag, release notes and a feedback channel.
+2. **Render isolation is designed in** (section 6), because of phase 2 finding 8: a site that keeps content in module state cannot be edited today. A spike decides the mechanism first.
+3. **The tester's first run is grounded in what failed in phase 2:** missing site packages (findings 1 and 6), Safari not showing the preview (the WebKit smoke), the 401 on the first load (2.15d), the build error only in a log file (2.15c, now fixed). Each has an answer in section 9.
+4. **The existing logic moves; the views are rewritten.** `cms-server/editor/` already holds tested logic modules (`api.ts`, `messages.ts`, `status.ts`, `media.ts`). They move into the new package. The 39.6 KB `editor.ts` view is retired at the alpha.
+5. **Measurements follow phase 2's lesson:** memory is commit charge, not rss (R8, 2026-11-25), and the preview node is measured too, because render isolation adds to it.
+
+## 1. Intent
+
+Phases 1 and 2 built a preview that renders drafts and a server that saves and publishes them. Today the only way to use them is a page of JSON text areas.
+
+Phase 3 builds **the first version a person can use and a tester can run**: an editor with real forms, on the sample site and on the tester's own Astro site, started with one command on the tester's own machine.
+
+It is an MVP on purpose. The aim is the smallest editor that covers every field of the sample without JSON, so the product can be shown, tried and criticized. Where a complete answer is expensive, the MVP takes a simple one with a documented limit, and says so in the editor.
+
+### Done when
+
+1. **Editing without JSON.** On the sample site, a person who is not a developer changes a text, an image, a list of blocks (add, remove, reorder), a reference and a Markdown post body, then saves and publishes, using forms only. A browser test covers the mechanics. One session with a real non-developer covers the rest `[user]`.
+2. **Nothing is uneditable and nothing is silently changed.** A test walks every field of every editable sample document: each gets a typed widget or the JSON fallback (5.3). Opening a document and saving it without an edit sends nothing. Keys the schema does not know survive a save.
+3. **Drafts survive a reload.** Close the tab mid-edit and reopen it: the drafts are back, and a draft whose document changed underneath is flagged.
+4. **The preview is correct on pages with script widgets.** After an edit on `landing/home-v2`, the three carousels work.
+5. **A site that keeps content in module state can be edited** (AstroWind: its documents are listed on every render, and an edit reaches the page), or, if the spike of 6.2 ends in outcome 4 or 5, the limit is stated in the editor and the quick start with its reason.
+6. **A fresh machine reaches a working editor from the quick start,** on Windows and on macOS or Linux, with the time measured `[user]`.
+7. **The alpha was released and its feedback triaged:** every report is a task, a later-phase entry, or closed with a reason.
+8. **Ready for phase 4:** the checklist of section 10 holds.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+- An editor SPA on the CMS origin that replaces the test editor.
+- Forms generated from `schema.json` v2 (2.14c), with a fallback for anything the generator does not know.
+- Drafts in `localStorage`, live preview, save and publish, with every API answer shown in plain words.
+- Render isolation, so a site's module state cannot freeze the preview.
+- Click a text in the preview, land on its field.
+- The preview fixes a first-time user would hit (audit finding A4).
+- One-command local start, a `doctor`, a quick start, and a way to report a problem.
+
+**Non-goals (later, with where they go)**
+
+| Item | Goes to | Note |
+|---|---|---|
+| Restricted MDX renderer (D11) | phase 3 backlog, after the MVP | **(changes a decision)**: D11 planned it for phase 3. The `mdx-body` limit stays: "body preview after save". The sample has one MDX file |
+| Markdown plugins without the whole config (D2) | phase 5 preparation | **(changes a decision)**: a memory lever for many tenants; it changes nothing for one local user |
+| Rich-text (WYSIWYG) Markdown | later | The MVP edits Markdown as text with the live preview beside it, which is the product's point |
+| Uploads into `public/` string fields, with a picker | later, if testers ask | D22 stands: text fields |
+| A delete dialog that rewrites references | later | The MVP shows the referrers and explains; the API already supports the rest |
+| Hover outlines, region affordances | later | Regions are frozen (D24) |
+| Island reset by a block inserted before it; the 60 px scroll shift (D6) | later | Pinned limits |
+| Sites that bring their own packages (D23 option B) | phase 4 | The MVP keeps option A, with a helper (9.2) |
+| Safari and Firefox as supported browsers | phase 4, with the cookie fallback and the same-site spike | The MVP states Chromium-based browsers (9.4) |
+| Auth, container, webhooks | phase 4 | |
+| Server drafts, several editors, locks | phase 5 | |
+| Writing to a renamed document's new path (audit A18) | later | The 2.10j warning stays |
+
+**Anti-goals**
+
+- A field the editor cannot show blocks the document, or is dropped on save.
+- The editor needs a change in the site's own repo to work. Hints are optional and live in the site config.
+- An editor dependency reaches the preview node or the site build.
+- A tester needs to understand git, the bundle or the overlay to try it.
+- The editor keeps a second source of truth for anything the server already knows (the changeset, revisions, the build state).
+
+## 3. Constraints
+
+Unchanged from SYSTEM-DESIGN and the README: TypeScript with no build step on the server, one test file per source file, LF only, Zod at the boundaries, hostile keys, the import rules of decision 4.
+
+New for this phase:
+
+- **The editor is browser code and needs a bundler.** `cms-server` already bundles the test editor with rolldown at start-up (`cms-server/src/editor/page.ts`). The new package uses the same step: no dev server and no second toolchain. If bundling at start-up moves `cms-server`'s commit charge by more than 20 MB, bundle once into `.cms/` and serve the files.
+- **Memory is commit charge.** The R8 budget (growth of 30 MB or less from save 10 to save 50; 450 MB or less at save 50) still holds with the editor served. The preview node gets its own figure, because render isolation (section 6) adds to it.
+- **The preview renders only valid drafts.** A draft that fails the schema answers `422`, so while a required field is empty the preview keeps the last good render. The editor must make that state obvious (5.5).
+- **Gates (U4, decided 2026-11-23):** logic modules under the mutation gate (per-file 80 on changed files, the pooled `break` 75); views get type checks, lint, coverage and browser tests.
+- **Machine:** `[build]` tasks run one at a time, as in phase 2.
+
+## 4. The shape
+
+```text
+ CMS origin (cms.localhost)                         preview origin (preview.localhost)
+ ┌───────────────────────────────────────────┐      ┌──────────────────────────────┐
+ │ editor SPA (cms-editor)                   │      │ site page + bridge           │
+ │ ┌───────────┐ ┌────────────────────────┐  │      │                              │
+ │ │ side panel│ │ preview frame          │◀─┼──────┼─ ready / rendered / click    │
+ │ │ documents │ │ <iframe>               │──┼──────┼▶ draft { documents, media }  │
+ │ │ of this   │ └────────────────────────┘  │      └──────────────┬───────────────┘
+ │ │ page;     │  status bar: saved changes, │                     │ POST /__preview/render
+ │ │ forms     │  build state, messages      │                     ▼
+ │ └───────────┘                             │      preview node: front server
+ │   model: field tree, draft store          │        └─ render pool (section 6):
+ │   api: cms-contract client                │           a fresh worker per render,
+ └──────────────┬────────────────────────────┘           or one shared, per site
+                │ /api/*  (small additions, 5.8)
+                ▼
+            cms-server
+```
+
+The server side barely moves. Phase 3 is an editor, render isolation in the preview node, three changes in the bridge, and packaging.
+
+### How a session goes
+
+1. The editor loads, asks `GET /api/site` and `GET /api/status`, and **waits until the node is `ready`** before it loads the frame (this is the answer to 2.15d's 401 on the first load). Then it asks `GET /api/preview-url?path=/` and shows the site in the frame.
+2. **The preview is the navigator.** The user browses the site inside the frame; links work. On each page the bridge announces `ready { path }`, the editor answers with the overlay, and the render answers with the documents that page read.
+3. The side panel lists those documents. The user opens one and gets its form.
+4. Each change updates the draft store, which sends the overlay to the bridge after 120 ms. The preview patches.
+5. Save sends the dirty documents. Publish sends the saved changeset. The status bar shows what the server says, including a failed build's first error line (2.15c).
+6. A second view, **Content**, lists collections and their entries, for documents no page links to, and for creating and deleting.
+
+Page-first navigation needs no list of routes and no mapping from documents to pages: the render's read log already says which documents a page uses. That read log is exactly what module state breaks, which is why section 6 comes before the forms.
+
+## 5. The parts
+
+### 5.1 Framework and package (decided 2026-12-05, D25)
+
+| Option | Trade-off | Verdict |
+|---|---|---|
+| **A. Preact with signals, bundled by rolldown** | About 5 KB with signals. The bundler already in the server compiles JSX. Signals fit a draft store that many fields read. Tests run under happy-dom, as today | **Recommended** |
+| B. Stay with plain DOM code | Nothing new, but nested forms (arrays of unions of objects) by hand is where bugs breed; `editor.ts` is already 39.6 KB for text areas | Rejected |
+| C. React | Familiar, about ten times the size, and the workspace's React belongs to the sample site; the editor must not share a version with a tenant's site | Fallback if A disappoints |
+| D. Svelte 5 | Small output; needs its compiler in the bundle step and in the test run | Rejected |
+| E. Astro or SvelteKit in server mode | A second build and server; D17 already declined it | Rejected |
+| A form library (RJSF and similar) | Fast start; poor fit for block lists and discriminated unions | Rejected: write the field renderer |
+
+A new workspace package, **`cms-editor/`**, holds the SPA. `cms-server` bundles and serves it and never imports its code. A dependency-cruiser rule: `cms-editor` imports only `cms-contract` and `preview-protocol`, plus `preact` and `@preact/signals`.
+
+```text
+cms-editor/
+├─ src/
+│  ├─ api/        api.ts, messages.ts, media.ts, status.ts   (moved from cms-server/editor/)
+│  ├─ model/      field-tree.ts, draft-store.ts, paths.ts, persist.ts, display-name.ts
+│  ├─ preview/    controller.ts (protocol, debounce, newest wins), focus.ts
+│  ├─ ui/         fields/*, panels/*, app.tsx
+│  └─ strings/    en.ts (the alpha), es.ts (the MVP), the `Strings` type
+└─ test/          browser journeys
+```
+
+**Strings are a typed dictionary from the first commit (D32).** `Strings` is a type with one key per text; a text with a number or a name is a function (`savedCount: (n: number) => string`), and dates and numbers go through `Intl`, plurals through `Intl.PluralRules`. No view holds literal text. A second language is then one more object of that type, and TypeScript refuses a missing key. What stays in English: technical text from below the editor (build errors, git messages) and the site's content. The API's error codes map to dictionary keys in `messages.ts`, so every user-facing answer is translated.
+
+The moved modules keep their tests and their mutation scores; the move is a task of its own, with no behaviour change, so the scores carry over unchanged.
+
+### 5.2 From `schema.json` to a field tree
+
+A pure function turns a collection's schema (with 2.14c's markers and `ui` hints) into a tree of field nodes. The view renders nodes and never reads JSON Schema. 2.14c already classifies every sample field into the node kinds below (`schema-kinds.ts`, a test helper); the field tree is the production version of that classifier and reuses its test cases.
+
+| Schema (2.14c) | Node | Widget |
+|---|---|---|
+| `string` | `string` | one-line input |
+| `string` with `ui.widget: 'textarea'`, or a value with a line break | `text` | multi-line |
+| `string` with `ui.widget: 'markdown'` | `markdown` | monospace text area |
+| `string` with `ui.widget: 'public-image'` | `string` | one-line input with a thumbnail of the `public/` file (D22: still a text field) |
+| `string` with `enum` | `enum` | select |
+| `cms: 'date'` | `date` | date input, written back in the file's own form (a date or a date-time) |
+| `cms: 'image'` | `image` | thumbnail, upload, clear |
+| `cms: 'reference'` | `reference` | select filled from `GET /api/documents?collection=` |
+| `number`, `integer` | `number` | number input |
+| `boolean` | `boolean` | checkbox |
+| `array` | `list` | items with add, remove, move up, move down |
+| `object` | `group` | collapsible section |
+| `oneOf` with `cmsDiscriminator` | `union` | "add block" menu by type; each item shows its type's fields |
+| anything else, `unknown`, or a collection whose schema failed to export | `json` | the fallback of 5.3 |
+
+- **Labels:** `ui.label`, else the key made readable (`meta_title` becomes "Meta title").
+- **Hidden:** `ui.hidden` hides the field; its value is kept and saved unchanged.
+- **Order:** the schema's property order.
+- **A document's name in lists:** `title`, else `name`, else the first string field, else the id. Computed server-side (5.8).
+- **The body** of a Markdown or MDX document is one more `markdown` node, outside `data`. For MDX the form says "body preview after save".
+- **Build-time fields** (D1) carry an "applies after rebuild" note, from `buildTimeFields`.
+- **Read-only documents** (`editable: false`) open with every widget disabled and the reason shown.
+- **Data documents** (the four `data:` documents of the sample classify as `unknown` today) open in the JSON fallback, whole.
+
+### 5.3 The JSON fallback
+
+The rule that makes an MVP safe: **any node the generator does not understand becomes a small JSON editor for that field alone.** The rest of the document keeps its typed widgets.
+
+- The fallback parses on each change; invalid JSON keeps the last valid value in the draft and shows the error under the field.
+- A value that does not match its node (a string where the schema says object) also falls back, for that field, with a note.
+- Keys present in the file but absent from the schema are kept and shown under "Other fields" as JSON. The codecs already preserve them; the editor must not drop them when it rebuilds the value.
+
+This is what lets done-when item 2 be a test and not a hope.
+
+### 5.4 Drafts
+
+- **Store:** one entry per document key: `{ baseRevision, value, dirty }`. Signals, so a field re-renders only when its own path changes.
+- **Persistence:** `localStorage`, key `avc:<site>:<document key>`, written after a pause in typing. If the quota is hit, the store goes on in memory and the status bar says drafts are not being kept.
+- **On load:** each stored draft is checked against the server's revision. Same revision: restored. Different: restored and flagged "changed since you started", with "keep mine" and "discard mine". This is the same choice a `409` offers at save, shown earlier.
+- **The overlay sent to the bridge** is `GET /api/overlay` merged with the dirty drafts, drafts winning; the media map likewise. This is the test editor's rule, kept.
+- **Undo:** the browser's own, per field, and "discard changes" per document. Nothing more in the MVP.
+
+### 5.5 Validation and the frozen preview
+
+- The render route already validates every draft and answers `422` with field paths. With a 120 ms debounce that is live validation, so the MVP adds **no client-side schema validator**. The editor checks only `required`, so an empty required field is marked before the round trip.
+- A `422` maps each path to its field (`messages.ts`), opens the group that holds it, and puts the preview in a visible "showing the last valid version" state until a render succeeds.
+- A save's `422` uses the same mapping, so an error looks the same wherever it comes from.
+
+### 5.6 Preview fidelity (changes in the bridge)
+
+Three changes, in `preview-render-server/src/client/`. They touch phase 1 code.
+
+1. **No patch when nothing differs.** If the envelope the editor sends is empty (no documents, no media), the bridge still renders, to learn the page's documents, but does not patch. The built page already is the saved content. After a publish and its rebuild this is the usual first load, and it is the load that breaks script widgets today.
+2. **A reload mode for script-dependent pages.** `patch.ts` morphs, and a morph cannot bring a script-initialized widget back. For pages marked `reload` in the site config, the bridge replaces the whole document with the rendered one, so every script runs as on a normal load.
+   - **Spike first (3.2a).** Two ways: write the rendered HTML into the frame's document, or navigate the frame with a form post to a render route that answers a full document. Pick by what survives hydration and view transitions on the sample.
+   - **A baseline, not the live DOM.** After a reload the bridge keeps the HTML it loaded and compares the next render with that, not with a DOM that scripts have changed. Equal means do nothing.
+   - **A longer pause** before a reload render (about 600 ms), so typing does not flicker.
+   - **A "Reload preview" button** in the editor, always there, for pages nobody marked. It ships in the alpha, before the reload mode.
+   - Marking is manual in the MVP. Detecting it is a later refinement.
+3. **JSON-LD and `define:vars` scripts are replaced, not appended** (D6's planned fix).
+
+The bridge's debug log goes behind a flag (carried from task 1.6a). The bridge is bundled into the site's build, so a bridge change needs a rebuild to show (seen in PR #99): the protocol bump of 5.7 forces that rebuild once.
+
+### 5.7 Click-to-focus
+
+- **In the bridge:** an "edit clicks" mode, switched by the editor. While it is on, a click does not navigate; the bridge sends `preview:click { text, tag }` with the clicked element's own text.
+- **In the editor:** find the string fields of the page's documents whose value equals the text, or contains it. One match: open that document, scroll to the field, focus it. Several: list them. None: say so.
+- No change to the site and no marker in the HTML. It covers text, which is most of what people click. Images and structure are not covered in the MVP.
+- This adds a message, so `PROTOCOL_VERSION` goes up and old bundles rebuild once (D14). It is the phase's one protocol change, and the moment to add 2.14k's reserved `base` field.
+- **Later, if text matching proves weak:** carry field paths in the render itself (invisible markers, the "stega" technique). More exact, and it can break string comparisons in site code, so not for the MVP.
+
+### 5.8 Server additions
+
+Small, and all in `cms-contract` first:
+
+- `GET /api/documents?collection=` answers a display name per entry (5.2's rule, computed server-side so lists do not load every document).
+- `GET /api/site`: the site's name, the preview origin, the editor's settings from the site config (`ui` hints, `reload` pages, render isolation mode), and the versions. One call at start instead of four.
+- `GET /api/diagnostics`: what a problem report needs and nothing else: versions, OS and Node, the bundle's identity, the build and sync state, the render isolation mode, the last errors with the first build error line. No content, no paths outside the site, no secrets.
+
+No existing route changes shape. The error table in `CMS-SERVER.md` is updated by hand for any new code (no test keeps it in step, 2.13b).
+
+## 6. Render isolation (2.15a)
+
+### 6.1 The problem
+
+The preview node imports the site's built server code once and renders every request in that one process. A module-level variable in site code lives as long as the process. AstroWind's `src/utils/blog.ts` loads the posts into `let _posts` on the first call and returns that copy after. The CMS learns a page's documents, and injects drafts and saved content, through the collection reads of each render. A cached copy skips the reads, so:
+
+- the editor lists no documents after the first render (evidence 2026-12-04: three renders listed 7, 0 and 0);
+- drafts and saves never reach the page.
+
+This is common in templates, not an AstroWind oddity. Tina avoids it by never re-rendering on the server while editing: the site must route its content through Tina's client-side data hook, so the cost falls on the site author. Our design re-renders the site's own server code, so any Astro site works unchanged, and so we must give every render fresh module state.
+
+### 6.2 The options and the choice (decided 2026-12-05, D26; the spike sets the default mode)
+
+| | Option | Fixes it | Cost |
+|---|---|---|---|
+| a | Re-import the bundle per render, with a version on every module path | Yes | Node never unloads a module: memory grows by a copy of the site per render, which needs a restart scheme; which modules to version is easy to get wrong |
+| **b** | **A fresh worker thread per render.** The front server stays on the main thread; each render runs in a worker that imports the site's render module, renders once and exits. One spare worker is always loading, so a render does not wait for a load | **Yes, for any site** | One spare worker in memory; a render waits if edits come faster than a worker loads; the render call crosses a thread boundary |
+| c | Restart the node on each save | No: drafts and the read log are still stale between saves | A few seconds per save |
+| d | Document it as a limit | No | Such sites cannot be edited |
+
+**Recommended: (b), with three modes per site,** set in the site config as `renderIsolation`:
+
+- `fresh`: a use-once worker per render (the default if the spike shows outcome 1).
+- `shared`: today's behaviour, one module graph for all renders. Fastest, for sites known to be stateless.
+- `auto`: at warm-up the node renders the home page twice in one shared worker and compares the documents read. Fewer documents on the second render means module state: the site switches to `fresh` and the editor says so in the status bar. Otherwise it stays `shared`. This is the default if the spike shows outcome 2 or 3.
+
+Bonuses of workers: a render that hangs can be stopped (`worker.terminate()` after a timeout, 10 s to start with) instead of blocking the node, and an unhandled error in site code kills one worker, not the node.
+
+### 6.3 The spike (3.0a), first task of the phase
+
+Measure on sample-site and on AstroWind (the user's test repo): the time for a fresh worker to load the bundle and render its first page; the commit charge of one worker; whether three renders in a row list the same documents (7, 7, 7); whether the Astro container, `sharp`, the overlay and the content shim run inside a worker.
+
+| Outcome | What we see | Then |
+|---|---|---|
+| 1. Clean | Load under about 1.5 s, a worker under about 150 MB, correct on both sites | `fresh` is the default; build (b) |
+| 2. Correct, slow | Load 3 to 10 s | `auto` is the default; the spare worker hides most of it; `fresh` only where needed |
+| 3. Correct, heavy | A worker 300 MB or more | `auto` is the default; no spare worker for `fresh` sites (each render waits for its worker) |
+| 4. Does not run in a worker | `sharp`, `import.meta` or Vite-only code fails in a worker thread | Retry with a child process; if that fails too, the design comes back to the user with (a) and (d) |
+| 5. Still stale | Fresh workers still list 7, 0, 0 | Misdiagnosed: the state lives elsewhere (disk, a cache folder, native code). Stop and report |
+| 6. Breaks something else | AstroWind passes, but sample-site's overlay or islands break across the boundary | Fix the boundary before building |
+
+The spike is one task of a day or less. It ships a measurement table and a recommendation, not production code. Its result is recorded in this section and confirms or changes D26.
+
+## 7. Releases
+
+The product needs feedback early, so phase 3 ships twice.
+
+### 7.1 Alpha (`v0.1.0-alpha.1`), the tester preview
+
+The first moment the product can be judged. It contains:
+
+- the `cms-editor` shell, the field tree, the draft store with persistence;
+- every widget of 5.2 and the JSON fallback, so every sample field is editable;
+- save, publish, the changeset panel, conflicts and restored drafts;
+- render isolation as the spike decided;
+- the "Reload preview" button (not yet the reload mode);
+- `npm run demo`, `npm run doctor`, the quick start, the browser check (9.4), "Report a problem", and the GitHub issue template;
+- the test editor removed.
+
+The alpha is a checkpoint with the user before it is tagged: the user runs the quick start on a clean clone and edits the sample and their own site. What is learned reorders the MVP wave.
+
+### 7.2 MVP (`v0.1.0`), the phase close
+
+The alpha plus: the Content view (create, delete with referrers), Spanish with a language switcher (D32), the three bridge changes of 5.6, click-to-focus with the protocol bump, the fixes from alpha feedback, the done-when tests, the measurements, the non-developer session and the fresh-machine runs.
+
+### 7.3 What a release is
+
+A git tag and a GitHub release with notes: what works, what is cut and why (the non-goals of section 2), the supported browsers and systems, the known issues, and how to report a problem. No npm package and no container: that is phase 4.
+
+## 8. Measured at the end of the phase
+
+| What | Against |
+|---|---|
+| Editor bundle size, raw and compressed | A budget set from the first build, then gated like the render budgets |
+| Keystroke to patched preview, in the browser, on `landing/long`: median and p95 | 60 ms and 100 ms (phase 1); separately for `shared` and `fresh` isolation |
+| Render time with a fresh worker, cold and with the spare ready | The spike's numbers |
+| `cms-server` commit charge with the editor served (`measure:cms-memory`) | R8: growth 30 MB or less, 450 MB or less at save 50 |
+| Preview node commit charge, `shared` and `fresh` | A budget set from the spike |
+| Clone to first edit, on two operating systems `[user]` | Recorded; no budget |
+| `npm run measure:listing` | D7's review, as decided |
+
+Memory is commit charge (`PrivateMemorySize64` on Windows); rss is printed for information only.
+
+## 9. The tester's first run
+
+Grounded in what failed in the phase 2 runs.
+
+### 9.1 One command
+
+- **`npm run demo`** at the repo root: checks the prerequisites (it runs `doctor`), makes a local bare remote from `sample-site` (today's `dev:remote`), builds, starts and prints the URL. A second run reuses what exists.
+- **`npm run doctor`:** Node version (26), git version, the two host names resolving, the ports free, the remote reachable (SSH key or credential helper), the config inside the workspace (2.14a F8). Each failed check prints the fix.
+
+### 9.2 The tester's own site
+
+Experimental in the MVP, and said so. Phase 2 showed the main obstacle: the workspace must hold every package the site imports (D23 option A), and `npm install --no-save` prunes the previous ones (findings 1 and 6; AstroWind needed 16 packages).
+
+- **`npm run site:deps -- <site folder>`** reads the site's `package.json`, lists the packages the workspace lacks, and installs all of them in one `npm install --no-save` command. It prints the list it installed and says that `npm ci` removes them.
+- **`doctor` with a site config** checks that every package the site's `package.json` names resolves from the site's clone, before the first build fails on it.
+- The quick start keeps the compatibility list (RUN-CMS-SERVER.md section 7), including render isolation.
+
+### 9.3 Seeing what went wrong
+
+- The status bar shows a failed build's first error line (2.15c).
+- The node's stderr is already in the CMS log (2.14a-3).
+- "Report a problem" downloads `GET /api/diagnostics` as a file. A GitHub issue template asks for it. Nothing leaves the machine by itself.
+
+### 9.4 Browsers
+
+- Supported: Chromium-based browsers (Chrome, Edge, Brave). The preview cookie is a partitioned `SameSite=None` cookie, checked in Chromium.
+- Safari: the WebKit smoke dropped the cookie in every variant, so the preview does not show. Firefox is untested.
+- **The editor checks it:** if the frame's first load answers `401` while the node is `ready`, the editor says "this browser blocks the preview cookie; use a Chromium-based browser" instead of an empty frame. The quick start says the same up front.
+
+### 9.5 The first load
+
+The editor loads the frame only when `GET /api/status` reports the node `ready` (4, step 1). The status poll of 2.12d-1 already exists. This is expected to remove 2.15d's 401; the task that builds the shell reproduces 2.15d first and confirms.
+
+## 10. Ready for phase 4
+
+Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to undo.
+
+| Phase 4 needs | Phase 3 leaves |
+|---|---|
+| Serving the editor from one image | Static files that `cms-server` serves; no dev server, no second process |
+| Sessions and one admin account | One middleware sets the `actor` (the 2.14j seam, built in 3.3b); the editor's `api.ts` handles a `401` in one place |
+| A session cookie safe from site code | The origins rule and the `Origin` check of 2.14e; the same-site cookie spike (2.14e item 4) runs in phase 4 before this row is built |
+| A site with its own dependencies | D23; `site:deps` is a helper, and no new phase 3 code assumes the workspace's packages beyond D23 option A |
+| Surviving a container restart | All state under `.cms/<site>/` and the browser; the backup ref (U5) is built in phase 4 |
+| Configuration from the environment | `GET /api/site` is the editor's only source of settings |
+| Bundles that move between machines | Phase 3 adds only the bridge changes and the protocol bump |
+| Isolation between tenants' code | Render workers (section 6) are the seam: a tenant's render already runs in its own worker |
+
+## 11. Risks
+
+| Risk | Likelihood | Cost | Answer |
+|---|---|---|---|
+| Render workers are slow or heavy | Medium | Editing feels sluggish, or memory breaks the machine | The spike first; `auto` mode keeps stateless sites on `shared`; the spare worker |
+| Site code fails inside a worker | Low to medium | Isolation cannot ship | Spike outcome 4: a child process, else the user decides |
+| `schema.json` cannot express a pattern a site uses | Medium | Fields fall back to JSON | The fallback keeps it working; each fallback on the sample is a listed gap |
+| The reload mode fights hydration or view transitions | Medium | Script pages stay broken after edits | The 3.2a spike; the "Reload preview" button is the floor and ships in the alpha |
+| Text matching for click-to-focus is often ambiguous | Medium | The feature feels unreliable | List the matches instead of guessing; markers are the stated next step |
+| Forms for deep block lists are slow | Low | Typing lags on `landing/long` | Signals keep updates local; measured in the list and union widget tasks on the 44-block page |
+| Testers cannot run it | High without section 9 | No feedback at all | `demo`, `doctor`, `site:deps`, the browser check, the issue template |
+| Testers use Safari | High on macOS | "It shows nothing" | The editor says so (9.4); the quick start says so first |
+| The MVP's cuts are mistaken for the product's limits | Medium | Wrong feedback | The release notes and the editor say what is cut and why |
+| Alpha feedback swamps the MVP wave | Medium | The phase never closes | Feedback is triaged into a task, a later phase, or closed; only blocking items enter the MVP wave |
+
+## 12. Decisions (decided 2026-12-05)
+
+| # | Decision | State |
+|---|---|---|
+| D25 | Preact with signals, in a new `cms-editor` package (5.1) | **Decided 2026-12-05 (user)** |
+| D26 | Render isolation by worker threads, with `fresh`, `shared` and `auto` modes per site (section 6); the default follows the spike | **Decided 2026-12-05 (user)**; the 3.0a spike sets the default mode |
+| D27 | Two releases: an alpha tester preview, then the MVP (section 7); the alpha is a checkpoint with the user | **Decided 2026-12-05 (user)** |
+| D28 | MVP scope: the restricted MDX renderer (D11) and D2's plugin setting leave phase 3 | **Decided 2026-12-05 (user)** (changes D11 and D2) |
+| D29 | Page-first navigation, with a Content view beside it (section 4) | **Decided 2026-12-05 (user)** |
+| D30 | Click-to-focus by text matching for the MVP (5.7) | **Decided 2026-12-05 (user)** |
+| D31 | The reload mode with manual marking, after the 3.2a spike (5.6) | **Decided 2026-12-05 (user)** |
+| D32 | Strings as a typed dictionary from the first commit; English only in the alpha; English and Spanish with a switcher in the MVP (5.1) | **Decided 2026-12-05 (user)** |
+| D33 | Supported browsers for the MVP: Chromium-based only, with the in-editor check (9.4) | **Decided 2026-12-05 (user)** |
+
+## 13. Left to the builder
+
+- File names inside `cms-editor/`, and whether the bundle is made at start-up or once into `.cms/` (within the 20 MB rule of section 3).
+- The look: one stylesheet, no component library, system fonts. Plain and legible, not designed.
+- The debounce values, within "typing does not flicker".
+- The status bar's wording, as long as every text is a key of the `Strings` dictionary.
+- The order of the widgets after the scalars and the fallback.
+
+## 14. Carried from phase 2
+
+The watch items and notes carried by name at the phase 2 close (WORKPLAN-PHASE-2-CLOSE, section 1.6 and section 2.15) are in [PHASE-3-DESIGN-PROPOSAL.md](PHASE-3-DESIGN-PROPOSAL.md) section 12, and the phase 3 workplan tracks each one (its section 7). Two are answered by this design: 2.15d by 9.5, and the 2.12c "Nothing to save" note by the new shell, which shows the origin message in one place.
