@@ -1,6 +1,11 @@
 * {
   box-sizing: border-box;
 }
+/* A class that sets `display` (`.actions`, `.field`, `#upload-result`) would otherwise beat the `hidden` attribute. */
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: `hidden` must beat the display of any class, so it takes !important */
+  display: none !important;
+}
 html,
 body {
   height: 100%;
