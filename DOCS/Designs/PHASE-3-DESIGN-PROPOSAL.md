@@ -282,8 +282,12 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 | `localStorage` fills on a large changeset | Low | Drafts are not kept | Detected and said; drafts are per document, so only dirty ones are stored |
 | Testers cannot run it | High without 2.14a, 2.14e, 2.14g | No feedback at all | The three pre-phase tasks, `doctor`, a stated browser and OS list |
 | The MVP's cuts are mistaken for the product's limits | Medium | Wrong feedback | The quick start lists what is cut and why; `limits` are shown in the editor in plain words |
+| A site keeps collection data in module state | High for such sites | Its documents are not listed and cannot be edited | The first decision of section 10 (2.15a); until then the quick start says so |
+| The first editor load after a start shows a 401 | Low | A confusing first run | Reproduce it first (2.15d, a housekeeping item); the quick start says to reload |
 
 ## 10. For the user to decide
+
+**Decided first, before any phase 3 building (2.15a):** how a site's module state is kept across renders. A site that keeps collection data in module state (AstroWind's `src/utils/blog.ts`, `let _posts`) serves its first copy of the content: after the first render the editor lists no documents, and a save with `rebuild: false` never reaches the page. Evidence (2026-12-04): three direct renders of `/build-websites-with-ai` in the preview node listed 7, 0 and 0 documents. Options: (a) re-import the site's bundle on each render (memory grows, because Node never unloads modules); (b) run renders in a worker and recycle it (slower renders, more design); (c) restart the node on each save (a few seconds per save); (d) document it as a limit. The phase 2 close claims only sites without module state (WORKPLAN-PHASE-2-CLOSE, section 7).
 
 1. The MVP scope, in particular the two **(changes a decision)** rows: the restricted MDX renderer and D2's plugin setting leave phase 3.
 2. Preact with signals, in a new `cms-editor` package (5.1).

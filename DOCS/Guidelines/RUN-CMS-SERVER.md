@@ -60,6 +60,7 @@ Before a publish pushes, it may build the candidate commit.
 
 - **Log:** one JSON line per event. `info` goes to stdout, `warn` and `error` to stderr. There is no log file: redirect the output if you want one (for example `npm start > cms.log 2>&1`).
 - **Build logs:** `.cms/<site>/logs/<bundleId>.log`, one per build.
+- **Why a build failed:** `/api/status` (`build.error`) and the `Build finished` line of the log name the first error. The full output is in the build log above.
 - **`.cms/<site>/`:** in the folder of `cms.config.ts` (the repo root), gitignored.
   - `repo/`: the clone. Saves are commits on the `cms/work` branch here, not yet published.
   - `worktrees/`: the build worktrees.
@@ -87,6 +88,10 @@ Consequences of option A:
 - A build that cannot write `documents.json` fails with the cause, and a restart rebuilds a bundle whose files are invalid (2.14a-2).
 - The site's remote has the branch named in `branch` (`main` by default); see section 3 for credentials.
 - Node: a template's `engines.node` must accept the workspace's Node (26).
+
+### Known issues
+
+- A 401 on the first editor load after a start: reload the page. Not reproduced yet (2.15d).
 
 ## 8. Browsers and systems
 

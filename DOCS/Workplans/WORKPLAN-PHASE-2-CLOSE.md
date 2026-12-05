@@ -645,6 +645,18 @@ Detail added 2026-11-23 (architect, approved by the user).
     - **Finding 1, expected** (class (a)) and **finding 6** (npm behavior): documented in the quick start. Option B (U3) is what removes them.
     - **Run guide:** its section order is awkward (the repo setup in section 3 should come first) and it should say that `--no-save` installs must repeat the full list. Fix in the guide, docs only.
 
+#### 2.15 Follow-ups from 2.14a-4 — before the phase 2 close · `[build]`
+
+From the findings of the second-site run (`Proposals/2.14a-SECOND-SITE.md`, "Re-run, 2026-12-04").
+
+- **2.15a, finding 8 (module state in site code), `[user]` decision:** not built in phase 2. It is the first decision of the phase 3 design (`Designs/PHASE-3-DESIGN-PROPOSAL.md`, section 10). Evidence: three direct renders listed 7, 0 and 0 documents.
+- **2.15b, finding 3 (hidden rows), `[build]`:** done. PR #100, merged as `afa4f14`; review fixes in `e9c7fea`.
+- **2.15c, finding 2 (build reason), `[build]`:** done. PR #101, merged as `ef488de`; review fixes in `7e04f86`. A failed build's reason is in `/api/status` and in the `Build finished` log line.
+- **2.15d, finding 9 (401 on the first load), `[build]`:** not reproduced. Carried into phase 3 as a housekeeping item (checklist item 5); its first step is the reproduction. The quick start says to reload.
+- **Also open, docs only:** finding 4 (the `content-import-rewrite` warning on `collect.js`) is a phase 3 watch item; the run guide's section order (section 3 first) and its `--no-save` note are not yet changed.
+
+Done when: 2.15b and 2.15c are merged, and 2.15a and 2.15d are carried by name into the phase 3 design.
+
 #### 2.13b Documents — after 2.12b
 
 - **`CMS-SERVER.md`:** diagrams, the routes and error tables generated from 2.14d, the git model, the build triggers, the 2.10e state table, and the YAML codec's known limit.
@@ -680,6 +692,8 @@ Phase 2 is closed when all of these hold:
 5. The housekeeping items H1 to H5 are closed or carried by name into the phase 3 plan.
 6. `mutation-full` is green on the closing commit with no file under 80, and the commit is tagged `wave-14-closed` and `phase-2-closed`.
 7. The phase 3 design is opened from PHASE-3-DESIGN-PROPOSAL.md, with the phase 3 decisions asked.
+
+**Close claim (the user accepted it on 2026-12-05, on the Architect's advice):** the MVP editor works on real sites that do not cache content in module state. It does not work yet on sites that do (AstroWind, finding 8, 2.15a); the quick start says so, and phase 3 decides it first.
 
 ## 8. Measurements
 
