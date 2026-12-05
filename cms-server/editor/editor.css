@@ -6,6 +6,10 @@ body {
   height: 100%;
   margin: 0;
 }
+/* A class that sets `display` (`.actions`) would otherwise beat the `hidden` attribute. */
+[hidden] {
+  display: none !important;
+}
 body {
   display: grid;
   grid-template-columns: minmax(320px, 36%) 1fr;
