@@ -339,6 +339,34 @@ describe('animations', () => {
     expect(finished).toEqual([]);
   });
 
+  it('leaves an animation that never ends running, and finishes the others', () => {
+    const throwing = () => {
+      throw new Error(
+        'Cannot finish Animation with an infinite target effect end.',
+      );
+    };
+    const timed = (endTime: number, finish: () => unknown) => ({
+      effect: { getComputedTiming: () => ({ endTime }) },
+      finish,
+    });
+    Object.defineProperty(Element.prototype, 'getAnimations', {
+      configurable: true,
+      writable: true,
+      value(this: Element) {
+        return [
+          timed(Number.POSITIVE_INFINITY, throwing),
+          timed(300, () => finished.push(this)),
+        ];
+      },
+    });
+    finished.length = 0;
+    load('', region('a', '<p>x</p>'));
+    expect(patcher.patch(page('', region('a', '<p>y</p>'))).changed).toEqual([
+      'region:a',
+    ]);
+    expect(finished).toEqual([live('a')]);
+  });
+
   it('copes with a browser that has no getAnimations', () => {
     delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
     load('', region('a', '<p>x</p>'));
