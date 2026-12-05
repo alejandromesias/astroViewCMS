@@ -62,6 +62,9 @@ only.
 
 ## 2. Working rules
 
+- **Thread roles (2026-12-05).** A thread whose name contains Lead, Architect or
+  Reviewer follows its role file in [Roles/](Roles/): `Lead.md`, `Architect.md`,
+  `Reviewer.md`. They say what each role does and how the three hand work to each other.
 - **Ask before committing to `main`.** Finish, summarize, ask. The user reviews
   changes before they land in `main`'s history. The exception is a commit the user
   names in the same message. On a task branch an agent commits and pushes on its
