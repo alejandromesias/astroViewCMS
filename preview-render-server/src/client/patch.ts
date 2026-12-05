@@ -57,10 +57,14 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
   const morph = (target: Element, content: string) =>
     Idiomorph.morph(target, content, { morphStyle: 'innerHTML', callbacks });
 
-  /** Page in its final state, without the animations a swap would replay. */
+  /** Page in its final state, without the animations a swap would replay. An
+   *  animation that never ends (an infinite CSS loop) has no final state, and
+   *  `finish()` throws on it, so it is left running. */
   const finishAnimations = (element: Element) => {
-    for (const animation of element.getAnimations?.({ subtree: true }) ?? [])
+    for (const animation of element.getAnimations?.({ subtree: true }) ?? []) {
+      if (animation.effect?.getComputedTiming().endTime === Infinity) continue;
       animation.finish();
+    }
   };
 
   return {
