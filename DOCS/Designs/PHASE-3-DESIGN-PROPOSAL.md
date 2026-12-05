@@ -304,3 +304,16 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 - The debounce values, within "typing does not flicker".
 - How the status bar words each state, as long as every string is in `strings.ts`.
 - The order of the widgets in 3.4, after the scalars and the fallback.
+
+## 12. Carried from phase 2 (housekeeping)
+
+Carried by name from WORKPLAN-PHASE-2-CLOSE (section 1.6, section 2.15, and the results of 2.12c and 2.14a-4). Each is a watch item: it becomes a task when it repeats, or when phase 3 touches its code. None blocks phase 3.
+
+- **H5, `run.test.ts` first-start flake:** one unexplained failure, then green after an explicit 5 s timeout.
+- **H6, second rebuild under `auto`:** a second `A build was asked for` 1.6 s after the publish's own build (2.13a run 5, round 2). Not reproduced in run 6. Hypothesis, not checked: the publish moves the remote, and the next poll starts a rebuild the CMS does not recognise as its own. Becomes a bug task if it appears again.
+- **H8, `syncNow on a real clone (a)`:** times out at 30 s on the Windows machine and on main. Not traced.
+- **H9, `preview-server.e2e.test.ts` "renders /elements as the prerendered page does":** failed once, passed on the rerun (PR #75). Not traced.
+- **H10, knip on a low-memory machine:** crashes with an oxc-parser allocation failure; CI passes. Confirm in CI, or on a machine with more memory.
+- **2.15d, 401 on the first editor load after a start:** not reproduced. First step: reproduce it (section 9 risk row).
+- **2.12c note, "Nothing to save":** on `127.0.0.1`, a click on Save replaces the "open `origins.cms`" message with "Nothing to save" (2.12c run, 2026-12-04). Decide as a task or a phase 3 entry.
+- **Finding 4, `content-import-rewrite` warning on `collect.js`:** every build of the blog and AstroWind runs it. It names an Astro-internal file. Check whether it matters.

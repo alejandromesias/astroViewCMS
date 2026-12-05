@@ -20,14 +20,14 @@ Phase 2 builds `cms-server` for one site: read, save, preview from the saved sta
 
 | Row | Proven by | State |
 |---|---|---|
-| R1. Edit two documents, save, reload: the preview shows them with no rebuild | 2.9e (HTTP); 2.12b (browser) | HTTP done; browser open |
+| R1. Edit two documents, save, reload: the preview shows them with no rebuild | 2.9e (HTTP); 2.12b (browser) | done: 2.12b, PR #79 (`19b07bd`), `test/browser/editor-preview.browser.test.ts` |
 | R2. A stale `baseRevision` answers 409 | 2.5c | done |
 | R3. Publish creates one commit | 2.10d | done |
 | R4. A developer's push to a saved document, then publish: the CMS wins and the message names it | 2.10b, 2.10d | done |
 | R5. Deleting a referenced document is refused unless the same save fixes it | 2.6b | done |
 | R6. With the build check on, a changeset that breaks the build is not pushed | 2.10e (2.10m, PR #61) | done |
-| R7. The test editor on the CMS origin drives the preview on its own origin | 2.8e; 2.12b | spike done; browser test open |
-| R8. `cms-server` memory measured | 2.13e, 2.13a | 2.13e measured (PR #57); the publish part is open in 2.13a |
+| R7. The test editor on the CMS origin drives the preview on its own origin | 2.8e; 2.12b | done: 2.12b, PR #79, the same browser test (iframe fetch with the cookie, top-level `401`, a draft changes the preview) |
+| R8. `cms-server` memory measured | 2.13e, 2.13a, 2.13a-1 | done: 2.13e (PR #57), 2.13a (PR #87, `a02426a`), 2.13a-1 (PR #90, `f6cc20d`). Section 8 has the values; the R8 budget is in `measure:cms-memory` |
 
 ### 1.2 What is built (waves 1 to 10)
 
@@ -89,13 +89,13 @@ These are the rules builders keep needing. Each is in the log under the task nam
 | H2 | **2.1t Result:** done 2026-11-18. Run `43491378803`: `cms-git-ops` 7 min 18 s, `cms-git` 20 min 10 s. 2.1t is DONE (merged as `20dc360`) | done |
 | H3 | **osv-scanner ignores** `GHSA-g3hv-75wg-m249` and `GHSA-c859-jr93-m5j4` (both minimatch 10.2.6 via Stryker 10.1.1, which pins `~10.2.4`; the fixes are major), now to 2027-03-01 (extended 2026-12-04, with a lockfile bump of `cross-spawn` to 7.1.2 for two new advisories). An expired entry fails `npm run audit` | revisit by 2027-02-15, or when Stryker accepts minimatch 11 |
 | H3b | **osv-scanner ignore** `GHSA-fc5q-39xc-vjpf` (picomatch): done 2026-11-25. GitHub withdrew the advisory, so osv-scanner reported the waiver as unused, and it is removed from `osv-scanner.toml` (the waiver was merged in #56, `fca9160`) | done |
-| H5 | **`run.test.ts` first-start flake:** one unexplained failure, then green after an explicit 5 s timeout. If it fails again, it becomes a task | watch |
-| H6 | **Second rebuild under `auto`** (2.13a run 5, round 2): a second `A build was asked for` was logged 1.6 s after the publish's own build finished. Not reproduced in run 6 (3 rounds, auto alone). The reason is logged with each ask. Hypothesis, not checked: the publish moves the remote, and the next poll starts a rebuild the CMS does not recognise as its own. If it appears again, it becomes a bug task | watch |
-| H6 | **PR #62, `.vitest/` ignored:** done 2026-11-21, merge `3c3d00e`. Adds `.vitest/` to `.gitignore`; the JSON report folder blocked clean commits | done |
+| H5 | **`run.test.ts` first-start flake:** one unexplained failure, then green after an explicit 5 s timeout. If it fails again, it becomes a task | carried to phase 3 |
+| H6 | **Second rebuild under `auto`** (2.13a run 5, round 2): a second `A build was asked for` was logged 1.6 s after the publish's own build finished. Not reproduced in run 6 (3 rounds, auto alone). The reason is logged with each ask. Hypothesis, not checked: the publish moves the remote, and the next poll starts a rebuild the CMS does not recognise as its own. If it appears again, it becomes a bug task | carried to phase 3 |
 | H7 | **PR #63, dependency group bump:** done 2026-11-21, merge `6431732`. Dependabot's minor and patch group (15 updates, including Biome 2.6.8, vitest 5.1.1 and playwright 1.65.1). No code change | done |
-| H8 | **Untraced failure, watch:** `syncNow on a real clone (a)` times out at 30 s on this machine, and on main too. Not traced. If it fails in CI or repeats, it becomes a task | watch |
-| H9 | **Untraced failure, watch:** `preview-server.e2e.test.ts` "renders /elements as the prerendered page does" failed once and passed on the rerun (PR #75). Not traced. If it repeats, it becomes a task | watch |
-| H10 | **knip on this machine, watch:** knip crashes locally with an oxc-parser allocation failure (low memory; CI passes it). Confirm in CI, or on a machine with more memory | watch |
+| H8 | **Untraced failure, watch:** `syncNow on a real clone (a)` times out at 30 s on this machine, and on main too. Not traced. If it fails in CI or repeats, it becomes a task | carried to phase 3 |
+| H9 | **Untraced failure, watch:** `preview-server.e2e.test.ts` "renders /elements as the prerendered page does" failed once and passed on the rerun (PR #75). Not traced. If it repeats, it becomes a task | carried to phase 3 |
+| H10 | **knip on this machine, watch:** knip crashes locally with an oxc-parser allocation failure (low memory; CI passes it). Confirm in CI, or on a machine with more memory | carried to phase 3 |
+| H11 | **PR #62, `.vitest/` ignored:** done 2026-11-21, merge `3c3d00e`. Adds `.vitest/` to `.gitignore`; the JSON report folder blocked clean commits | done |
 
 ## 2. Working rules (short form)
 
@@ -125,7 +125,7 @@ I agree with the audit's verdict and with the content of both proposals. The arc
 | 2.14d with 2.11c | **Changed.** 2.14d is its own task, **first** in wave 11, and 2.11c follows it in the same wave | 2.10e adds two `409` codes and 2.10k changes the validate answer. Each should land in the contract once, not be retrofitted. 2.14d also edits every route in `http/`, so nothing else should be in that folder at the same time |
 | 2.14a, 2.14b | **Taken** (wave 13; decision U3 in wave 14) | The quick start's compatibility list (2.13b) needs 2.14a's table |
 | 2.14c (`schema.json` v2) | **Taken, last** (first in wave 14) | No phase 2 row depends on it. Running it last lets the final acceptance and the measurements use the final bundle shape. If wave 14 runs long, it moves to the start of phase 3 with no loss |
-| 2.14e (origins, `Origin` check, same-site spike) | **Taken**: code in wave 12, after 2.14d; the spike in wave 13 | |
+| 2.14e (origins, `Origin` check, same-site spike) | **Taken**: code in wave 12, after 2.14d; the spike moved to phase 4 on 2026-12-05 (section 9) | |
 | 2.14f (Astro canary), 2.14g (macOS job) | **Taken** (wave 13, `[ci]`) | The repo is public, so macOS runner minutes cost nothing |
 | 2.14h (split the work plan) | **Replaced by this file.** No split: WORKPLAN-PHASE-2.md is frozen as the log, under its current name | The split's goal (a small live plan) is met without moving 390 KB or breaking anchors |
 | 2.14i (gate profile for UI code) | **Decision U4**, before phase 3 | |
@@ -415,8 +415,8 @@ The scope below is the whole of 2.10e, to be split between the two tasks as abov
 3. Write routes also refuse a request whose `Origin` header is present and is not `origins.cms`.
 - **Carried in:** confirm whether the bridge still needs `editorOrigins` (kept by 2.12a). **Answered (2026-11-18): yes, keep it.** `preview-render-server/src/client/bridge.ts:160-165` reads it from `/__preview/config` to build the allowed parent origins, and `preview-config.ts` still serves it. Say so in the PR.
 - **Order:** 2.14e goes first in wave 12 (small, unit-only). 2.10l and 2.10m rebase on it, because it edits every write route in `http/`.
-- **Done when:** items 1 to 3 are merged with tests. The spike is item 4, in wave 13.
-- **Result:** PR #58, merge `7f07298`. Items 1 to 3 closed; item 4 (the spike) is still open, in wave 13. Mutation-diff on the changed files, head `69e7fee`: `cms-server` 93.32 overall (`schema.ts` 100, `guard.ts` 95.45, `run.ts` 91.55, `app.ts` 85.48); `cms-contract` `errors.ts` 100. Every file at or above 80.
+- **Done when:** items 1 to 3 are merged with tests. The spike (item 4) moved to phase 4 on 2026-12-05 (section 9).
+- **Result:** PR #58, merge `7f07298`. Items 1 to 3 closed; item 4 (the spike) moved to phase 4 on 2026-12-05 (section 9), not run. Mutation-diff on the changed files, head `69e7fee`: `cms-server` 93.32 overall (`schema.ts` 100, `guard.ts` 95.45, `run.ts` 91.55, `app.ts` 85.48); `cms-contract` `errors.ts` 100. Every file at or above 80.
   - **Built:** the example origins on `cms.localhost:4400` and `preview.localhost:4401`; a start-up warning when the two origins share a host (`originsShareHost`; a log, not an error); one `Origin` middleware after the Host check, refusing any write whose `Origin` is present and not `origins.cms` with `403 cross-origin` (a new code).
   - **Decisions:** a new code, not `misdirected` (421, the Host check); an exact match on `origins.cms`, so a page on `127.0.0.1` cannot write when `origins.cms` names another host; `editorOrigins` stays. PHASE-2-DESIGN 5.9 describes the refusal.
   - **Implication:** 2.10l and 2.10m rebase on this, and the start condition of the 2.10e umbrella holds. The generated route table (2.13b) must list `cross-origin`.
@@ -507,10 +507,9 @@ Order in the `[build]` slot: 2.10f, then 2.12d-1, then 2.10m-1 (architect, 2026-
 - **Done when:** a test shows a stderr line reaches the log at warn level, and an over-long line is cut.
 - **Result:** PR #73, merge `ebc1fc4` (head `2a86db2`). All required checks pass. Review fixes in `5488940` and `2a86db2`: both preview secrets are replaced by `***` on every path to the log, through one redactor shared by the stderr forwarder and the exit message (the last stderr line of an exit, and a tail cut inside a secret). A line is held longer than the cap by the longest secret less one character and cut after the replacement; when the held text was full, its last that-many characters are dropped before the cut. An empty line is not logged. `supervisor.ts` logs each preview-node stderr line at warn level as it arrives (a partial line waits for its newline; an open line is logged at exit), keeps the first 1000 characters of a line, and leaves the 4000-byte tail as it was. stderr is decoded as UTF-8 with `setEncoding`. Stryker on changed files (CI): `supervisor.ts` 92.90 on `2a86db2` (93.11 on `5488940`, 95.10 on `49029d3`). The real-node test ran locally on Windows and in CI only. Done.
 
-#### 2.14e item 4 Same-site cookie spike — `[user]`
+#### 2.14e item 4 Same-site cookie spike — moved to phase 4 (2026-12-05), not run
 
-- Check whether `cms.avc.localhost` and `preview.avc.localhost` carry a `SameSite=Lax` preview cookie: in Firefox on Windows (Playwright), and in Safari on a real Mac if one is available.
-- **Done when:** the result is in SYSTEM-DESIGN section 12 (the phase 4 cookie item), and the browser line of the quick start says it.
+- Moved to section 9 of this file (phase 4). It only matters for the same-site setup, which is not part of the MVP.
 
 #### 2.14f Astro canary and the internals list — `[ci]` (A11)
 
@@ -603,7 +602,7 @@ Detail added 2026-11-23 (architect, approved by the user).
 - Also rerun 2.12d step 6 (a save right after a publish, fixed by 2.12d-1) in this run, not as a separate run.
 - **Done when:** the user confirms it, and anything surprising is a task or a phase 3 entry.
 - **Run guide:** `DOCS/Workplans/Proposals/2.12c-ACCEPTANCE-RUN.md` (setup, the two passes, the records).
-- **Result:** run by the user on 2026-12-04 against `throwAwayRepoGH2b` (private, no deploy), on `main` at `4fe5b31`. Confirmed by the user the same day. Pass A (`auto`): the documents load; a non-body save built nothing; a publish; an MDX body change built a candidate first (`ok: true`, about 10 s) and was then published; a save about 3.7 s after a publish was accepted. Pass B (`always`): a publish with a build; a save during a publish answered `409 publish-in-progress` and wrote nothing; a broken MDX body answered `424 build-failed` with the MDX parse error as `firstError`, and `main` stayed unchanged; a publish after the failure succeeded; a save about 1.5 s after a publish was accepted (2.12d step 6); on `127.0.0.1` the editor says to open `origins.cms` and the server answers `403 cross-origin` to a save. Nothing blocks and nothing is wrong. One rough note: on `127.0.0.1`, a click on Save replaces that message with "Nothing to save". Notes: `C:\Users\aleja\DesignWork\2.12c-run\notes.md` (outside the repo).
+- **Result:** run by the user on 2026-12-04 against `throwAwayRepoGH2b` (private, no deploy), on `main` at `4fe5b31`. Confirmed by the user the same day. Pass A (`auto`): the documents load; a non-body save built nothing; a publish; an MDX body change built a candidate first (`ok: true`, about 10 s) and was then published; a save about 3.7 s after a publish was accepted. Pass B (`always`): a publish with a build; a save during a publish answered `409 publish-in-progress` and wrote nothing; a broken MDX body answered `424 build-failed` with the MDX parse error as `firstError`, and `main` stayed unchanged; a publish after the failure succeeded; a save about 1.5 s after a publish was accepted (2.12d step 6); on `127.0.0.1` the editor says to open `origins.cms` and the server answers `403 cross-origin` to a save. Nothing blocks and nothing is wrong. One rough note: on `127.0.0.1`, a click on Save replaces that message with "Nothing to save". Notes: `C:\Users\aleja\DesignWork\2.12c-run\notes.md` (outside the repo). **Carried to phase 3 (2026-12-05):** the "Nothing to save" note on `127.0.0.1`, PHASE-3-DESIGN-PROPOSAL.md, section 12.
 
 #### 2.13a Measurements — after 2.12b · `[build]`
 
@@ -643,7 +642,7 @@ Detail added 2026-11-23 (architect, approved by the user).
     - **Finding 9, rough.** The first editor load after a start can show a 401 from the gate and "Waiting for the page...". Not proven to be a start-up race; task **2.15d** `[build]` to reproduce it and make the editor wait for the node.
     - **Finding 4, rough.** `content-import-rewrite` warns on `collect.js` in every build. It names an Astro-internal file; to check whether it matters. Phase 3 watch item.
     - **Finding 1, expected** (class (a)) and **finding 6** (npm behavior): documented in the quick start. Option B (U3) is what removes them.
-    - **Run guide:** its section order is awkward (the repo setup in section 3 should come first) and it should say that `--no-save` installs must repeat the full list. Fix in the guide, docs only.
+    - **Run guide:** done 2026-12-05 (docs only, see 2.15): the repo setup comes first, and the `--no-save` installs must repeat the full list.
 
 #### 2.15 Follow-ups from 2.14a-4 — before the phase 2 close · `[build]`
 
@@ -653,7 +652,7 @@ From the findings of the second-site run (`Proposals/2.14a-SECOND-SITE.md`, "Re-
 - **2.15b, finding 3 (hidden rows), `[build]`:** done. PR #100, merged as `afa4f14`; review fixes in `e9c7fea`.
 - **2.15c, finding 2 (build reason), `[build]`:** done. PR #101, merged as `ef488de`; review fixes in `7e04f86`. A failed build's reason is in `/api/status` and in the `Build finished` log line.
 - **2.15d, finding 9 (401 on the first load), `[build]`:** not reproduced. Carried into phase 3 as a housekeeping item (checklist item 5); its first step is the reproduction. The quick start says to reload.
-- **Also open, docs only:** finding 4 (the `content-import-rewrite` warning on `collect.js`) is a phase 3 watch item; the run guide's section order (section 3 first) and its `--no-save` note are not yet changed.
+- **Docs, done 2026-12-05:** the run guide's repo setup comes first, and its `--no-save` note says to repeat the full list. Finding 4 (the `content-import-rewrite` warning on `collect.js`) is a phase 3 watch item, carried in PHASE-3-DESIGN-PROPOSAL.md, section 12.
 
 Done when: 2.15b and 2.15c are merged, and 2.15a and 2.15d are carried by name into the phase 3 design.
 
@@ -689,9 +688,10 @@ Phase 2 is closed when all of these hold:
 2. The user has confirmed 2.12d and 2.12c.
 3. Section 8 has every value.
 4. Decisions U1 to U8 are answered and logged in SYSTEM-DESIGN section 11 or 12, or in this file.
-5. The housekeeping items H1 to H5 are closed or carried by name into the phase 3 plan.
+5. The housekeeping items are closed or carried by name into the phase 3 plan. H1, H2, H3, H3b, H7 and H11 are done. H5, H6, H8, H9 and H10 are carried to phase 3, with the 2.12c note, 2.15d and finding 4 (PHASE-3-DESIGN-PROPOSAL.md, section 12).
 6. `mutation-full` is green on the closing commit with no file under 80, and the commit is tagged `wave-14-closed` and `phase-2-closed`.
 7. The phase 3 design is opened from PHASE-3-DESIGN-PROPOSAL.md, with the phase 3 decisions asked.
+   *Moved 2026-12-05 (user): the phase 3 design is opened at the start of phase 3, not as part of the phase 2 close. Not done.*
 
 **Close claim (the user accepted it on 2026-12-05, on the Architect's advice):** the MVP editor works on real sites that do not cache content in module state. It does not work yet on sites that do (AstroWind, finding 8, 2.15a); the quick start says so, and phase 3 decides it first.
 
@@ -724,3 +724,4 @@ Phase 2 is closed when all of these hold:
 | The actor seam (2.14j check, part b): one middleware sets `actor` as a constant from `git.author`, and save and publish take the author from it, with no behaviour change. Estimate 60 to 80 lines with tests (about 48 production). The check is `DOCS/Workplans/Proposals/2.14j-SITE-CONTEXT-CHECK.md` | Phase 3 |
 | Backlog from 2.14j: the parsed bundle is cached in four stores, with no single owner | Phase 3 backlog |
 | Backlog from 2.14j: the module-level `queues` Map in `media/metadata.ts:42`, keyed by file path (no collision today) | Phase 3 backlog |
+| 2.14e item 4, the same-site cookie spike (`[user]`, never run): check whether `cms.avc.localhost` and `preview.avc.localhost` carry a `SameSite=Lax` preview cookie, in Firefox on Windows and in Safari on a real Mac if one is available | Phase 4, next to the cookie item in SYSTEM-DESIGN section 12 ("Verify the preview gate cookie in Safari and Firefox"). Only the same-site setup needs it, which is not part of the MVP |
