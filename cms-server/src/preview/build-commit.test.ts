@@ -412,6 +412,81 @@ describe('createBuilder', () => {
     },
   );
 
+  it('names the thrown cause, not the generic line before it, when a hook fails', async () => {
+    const output = [
+      '[preview-render-server] An unhandled error occurred while running the "astro:build:done" hook',
+      'Error: documents.json not written: ENOENT: no such file or directory',
+      '    at astro:build:done (integration.ts:267:17)',
+    ].join('\n');
+    const build = builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    });
+    expect(await build(JOB)).toMatchObject({
+      firstError: {
+        file: null,
+        message:
+          'Error: documents.json not written: ENOENT: no such file or directory',
+      },
+    });
+  });
+
+  it.each([
+    { late: 'Error without a colon', message: 'first error line' },
+    { late: '1Error: not a name', message: 'first error line' },
+    { late: 'TypeError: late cause', message: 'TypeError: late cause' },
+    {
+      late: 'Error [E_CODE]: late cause',
+      message: 'Error [E_CODE]: late cause',
+    },
+    {
+      late: 'Error [ERR_HTTP2_X]: late cause',
+      message: 'Error [ERR_HTTP2_X]: late cause',
+    },
+  ])(
+    'for the line "$late", the reason is "$message"',
+    async ({ late, message }) => {
+      const output = `first error line
+${late}
+`;
+      const build = builderWith({
+        spawn: fakeSpawn({ code: 1, signal: null, output }),
+      });
+      expect((await build(JOB)).firstError?.message).toBe(message);
+    },
+  );
+
+  it('logs why a build failed, and nothing extra for a build that passed', async () => {
+    const output = 'Error: boom\n';
+    await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    })(JOB);
+    expect(logged).toEqual([
+      {
+        level: 'info',
+        message: 'Build finished',
+        fields: {
+          bundleId: 'b1',
+          commit: 'c1',
+          ok: false,
+          error: 'Error: boom',
+        },
+      },
+    ]);
+  });
+
+  it('logs the file with the reason when the error is located', async () => {
+    const output = `${worktreeSite()}/src/pages/a.astro:5:1: boom\n`;
+    await builderWith({
+      spawn: fakeSpawn({ code: 1, signal: null, output }),
+    })(JOB);
+    expect(logged[0]?.fields).toEqual({
+      bundleId: 'b1',
+      commit: 'c1',
+      ok: false,
+      error: 'src/pages/a.astro: boom',
+    });
+  });
+
   it('kills a build that runs over the timeout, and fails with the timeout message', async () => {
     const build = builderWith({ spawn: fakeSpawn('never'), timeoutMs: 20 });
     expect(await build(JOB)).toEqual({

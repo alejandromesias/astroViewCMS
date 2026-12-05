@@ -268,7 +268,13 @@ export function createBuilder(options: BuildCommitOptions): Builder {
         error: messageOf(error),
       });
     }
-    log.info('Build finished', { bundleId, commit, ok: outcome.ok });
+    log.info('Build finished', {
+      bundleId,
+      commit,
+      ok: outcome.ok,
+      // The reason, so the console says why without opening the build log.
+      ...(outcome.ok ? {} : { error: describeError(outcome.firstError) }),
+    });
     return {
       bundleId,
       dir,
@@ -341,9 +347,18 @@ function firstErrorOf(
   return undefined;
 }
 
-// The first line that names an error, for a build that failed without a located error.
+// A thrown error as the runtime prints it: `Error: message`, `TypeError: message` or `Error [CODE]: message`.
+const THROWN_ERROR = /^[A-Za-z]*Error(?: \[[A-Za-z0-9_]+\])?: /;
+
+// The line that names the reason, for a build that failed without a located error: a thrown error first, because it
+// carries the cause (`documents.json not written: ...`) and a line like `An unhandled error occurred` only says that
+// something failed. Otherwise the first line that mentions an error.
 function errorLineOf(output: string): string | undefined {
-  return cleanLines(output).find((line) => /\berror\b/i.test(line));
+  const lines = cleanLines(output);
+  return (
+    lines.find((line) => THROWN_ERROR.test(line)) ??
+    lines.find((line) => /\berror\b/i.test(line))
+  );
 }
 
 function exitMessage({ code, signal }: BuildExit): string {
@@ -353,6 +368,13 @@ function exitMessage({ code, signal }: BuildExit): string {
 // The log file: what was built, the result, and the output as the child printed it.
 function logOf({ commit, bundleId }: BuildJob, outcome: Outcome): string {
   return `commit ${commit}\nbundle ${bundleId}\nresult ${outcome.ok ? 'ok' : 'failed'}\n\n${outcome.output}`;
+}
+
+function describeError(error: BuildError | null): string {
+  if (error === null) return 'The build failed';
+  return error.file === null
+    ? error.message
+    : `${error.file}: ${error.message}`;
 }
 
 function messageOf(error: unknown): string {
