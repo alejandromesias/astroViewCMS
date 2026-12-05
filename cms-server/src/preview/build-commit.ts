@@ -348,7 +348,7 @@ function firstErrorOf(
 }
 
 // A thrown error as the runtime prints it: `Error: message`, `TypeError: message` or `Error [CODE]: message`.
-const THROWN_ERROR = /^[A-Za-z]*Error(?: \[[A-Za-z_]+\])?: /;
+const THROWN_ERROR = /^[A-Za-z]*Error(?: \[[A-Za-z0-9_]+\])?: /;
 
 // The line that names the reason, for a build that failed without a located error: a thrown error first, because it
 // carries the cause (`documents.json not written: ...`) and a line like `An unhandled error occurred` only says that

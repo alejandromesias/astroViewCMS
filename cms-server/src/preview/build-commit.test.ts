@@ -438,8 +438,12 @@ describe('createBuilder', () => {
       late: 'Error [E_CODE]: late cause',
       message: 'Error [E_CODE]: late cause',
     },
+    {
+      late: 'Error [ERR_HTTP2_X]: late cause',
+      message: 'Error [ERR_HTTP2_X]: late cause',
+    },
   ])(
-    'takes $late as the reason only when it is a thrown error line',
+    'for the line "$late", the reason is "$message"',
     async ({ late, message }) => {
       const output = `first error line
 ${late}
