@@ -135,7 +135,7 @@ A new workspace package, **`cms-editor/`**, holds the SPA. `cms-server` serves i
 cms-editor/
 ├─ src/
 │  ├─ api/        api.ts, messages.ts, media.ts, status.ts   (moved from cms-server/editor/)
-│  ├─ model/      field-tree.ts, draft-store.ts, paths.ts, persist.ts, display-name.ts
+│  ├─ model/      field-tree.ts, draft-store.ts, paths.ts, persist.ts (the display-name rule lives in cms-contract)
 │  ├─ preview/    controller.ts (protocol, debounce, newest wins), focus.ts
 │  ├─ ui/         fields/*, panels/*, app.tsx
 │  └─ strings/    en.ts (the alpha), es.ts (the MVP), the `Strings` type
