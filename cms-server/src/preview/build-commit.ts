@@ -111,7 +111,7 @@ export function createBuilder(options: BuildCommitOptions): Builder {
   const bundlesDir = path.join(siteRoot, 'bundles');
   const logsDir = path.join(siteRoot, 'logs');
   const buildScript = options.buildScript ?? DEFAULT_BUILD_SCRIPT;
-  // The folder above `src`: build.ts resolves its packages from there.
+  // The folder above `src`, where the tree-kill command runs. The build itself runs in the site's folder.
   const cwd = path.resolve(path.dirname(buildScript), '..');
   const spawnBuild = options.spawn ?? defaultSpawn;
   const parentEnv = options.parentEnv ?? process.env;
@@ -168,8 +168,10 @@ export function createBuilder(options: BuildCommitOptions): Builder {
       '--bundle-id',
       job.bundleId,
     ];
+    // The build runs in the site's folder: a site's own config reads files by a relative path (AstroWind reads
+    // `src/config.yaml` that way), as it does under `astro build` run from that folder.
     const child = spawnBuild(process.execPath, args, {
-      cwd,
+      cwd: siteFolder,
       env: childEnvironment(parentEnv, 'build'),
     });
     running = child;
