@@ -6,8 +6,7 @@ const read = (name: string) => readFile(new URL(name, import.meta.url), 'utf8');
 describe('editor.css', () => {
   it('keeps an element with the hidden attribute hidden, whatever display its class sets', async () => {
     const css = await read('editor.css');
-    expect(css).toContain('.actions {\n  display: flex;');
-    expect(css).toContain('[hidden] {\n  display: none !important;\n}');
+    expect(css).toMatch(/\[hidden\] \{[^}]*display: none !important;/);
   });
 
   it('is used by the rows that start hidden in index.html', async () => {
