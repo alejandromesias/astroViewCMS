@@ -32,7 +32,7 @@ and can hold its built files.
 
 The rest of the document explains why, then specifies each part. Decisions
 taken later, after reviewing the sample site and during phase 2, are logged in
-section 11 (D1 to D33). Where they change a contract, the section itself is
+section 11 (D1 to D34). Where they change a contract, the section itself is
 updated and points to the decision.
 
 ## 1. Vocabulary
@@ -676,8 +676,8 @@ and a design of its own when it needs decisions this document doesn't make.
 | Phase | Design | Work plan | Status |
 |---|---|---|---|
 | 0 and 1 | this document | [WORKPLAN-PHASE-0-1.md](../Workplans/WORKPLAN-PHASE-0-1.md) | closed 2026-10-31 |
-| 2 | [PHASE-2-DESIGN.md](PHASE-2-DESIGN.md), and the as-built view in [CMS-SERVER.md](../CMS-SERVER.md) | [WORKPLAN-PHASE-2-CLOSE.md](../Workplans/WORKPLAN-PHASE-2-CLOSE.md) is the live plan (waves 11 to 14); [WORKPLAN-PHASE-2.md](../Workplans/WORKPLAN-PHASE-2.md) is the log of waves 1 to 10 | built (D17 to D24); the phase close is under way (WORKPLAN-PHASE-2-CLOSE.md section 7) |
-| 3 | [PHASE-3-DESIGN-PROPOSAL.md](PHASE-3-DESIGN-PROPOSAL.md) (a proposal; its decisions are open) | not yet | proposed; decided work in section 12 |
+| 2 | [PHASE-2-DESIGN.md](PHASE-2-DESIGN.md), and the as-built view in [CMS-SERVER.md](../CMS-SERVER.md) | [WORKPLAN-PHASE-2-CLOSE.md](../Workplans/WORKPLAN-PHASE-2-CLOSE.md) (waves 11 to 14); [WORKPLAN-PHASE-2.md](../Workplans/WORKPLAN-PHASE-2.md) is the log of waves 1 to 10 | closed 2026-12-05 (tag `phase-2-closed`) |
+| 3 | [PHASE-3-DESIGN.md](PHASE-3-DESIGN.md) (approved 2026-12-05; its proposal, [PHASE-3-DESIGN-PROPOSAL.md](PHASE-3-DESIGN-PROPOSAL.md), is superseded) | [WORKPLAN-PHASE-3.md](../Workplans/WORKPLAN-PHASE-3.md) (waves 15 to 19) | open since 2026-12-05 |
 | 4 and 5 | not yet; decided work in section 12 | not yet | |
 
 **Phase 2 refines the row above** (PHASE-2-DESIGN.md section 4). Publish
@@ -1587,6 +1587,29 @@ section 12 states them:
   hand in the site config, with the mechanism from the 3.2a spike.
 - **D33.** The MVP supports Chromium-based browsers; the editor detects a
   blocked preview cookie and says so.
+
+**Review amendments** (architect, 2026-12-05, after a review of the phase 3
+design; they refine D26 and D33 and decide nothing new):
+
+- **D26.** `shared` runs in one long-lived worker, not on the main thread, so
+  the render timeout can stop it. The pool renders the newest request per page
+  and answers `superseded` to the one it replaces. `auto` also switches a
+  site to `fresh` at run time when a later render of a path reads fewer
+  documents than its first, and every new bundle checks again. Typing under
+  `fresh` gets its own budget from the 3.0a spike. A worker that fails on
+  import backs off and reports an error instead of respawning in a loop.
+- **D33.** The editor cannot read the frame's `401` across origins. The
+  check is: the frame loaded, the node is `ready`, and no `preview:ready`
+  came within 5 s; the message then says the browser probably blocks the
+  preview cookie. No protocol or gate change.
+
+### D34. License: Apache 2.0
+
+**Decision** (user, 2026-12-05). The project is licensed under the Apache
+License 2.0 (the `LICENSE` file, PR #106). `sample-site` keeps its own MIT
+license. The quick start and the release notes say so; the `license` field
+of each `package.json` is task 3.8c of
+[WORKPLAN-PHASE-3.md](../Workplans/WORKPLAN-PHASE-3.md).
 
 ## 12. Annex: later phases, decided work and known issues
 

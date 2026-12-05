@@ -2,7 +2,7 @@
 
 Written 2026-12-05 by the architect, after `phase-2-closed` (`684f65b`, record `4fc86a5`). It turns [PHASE-3-DESIGN.md](../Designs/PHASE-3-DESIGN.md) into tasks and waves.
 
-**Status: approved by the user, 2026-12-05,** with the decisions of section 3. Wave 15 can start.
+**Status: approved by the user, 2026-12-05,** with the decisions of section 3. Wave 15 can start. **Review amendments (2026-12-05):** a review before wave 15 fixed gaps in the tasks below; each fixed place is marked *(review amendment)*. Task 3.8c is new (the license fields, D34).
 
 ## 1. Goal and done-when
 
@@ -13,7 +13,7 @@ Read before a task: PHASE-3-DESIGN (the section the task names), `DOCS/Guideline
 ## 2. Working rules (carried from phase 2)
 
 - One worktree and branch per task, cut from the latest `main`: `npm run worktree -- new <id> <slug>`. Ids fit `^\d+\.\d+[a-z]$` (for example `3.4b`). Follow-ups get new ids, never suffixes.
-- Merge when `fast`, `e2e` and `mutation-diff` are green and a reviewer approved. Commits and merges wait for the user's go-ahead.
+- *(Review amendment.)* Builders commit freely on their task branches. A PR is reviewed by the reviewer thread (Reviewer-11.18), and the user approves before the merge. Merge when `fast`, `e2e` and `mutation-diff` are green, the reviewer approved and the user agreed.
 - `[build]` tasks run an Astro build, the e2e suite or the browser suite: **one at a time**, because the machine has little memory. Other tasks run in parallel freely. `[user]` needs the user; `[ci]` is verified by a push.
 - Push rarely: 2 or 3 pushes per PR.
 - Targeted Vitest only, never the full suite. Stryker only through `scripts/stryker-run.mjs`, on a clean tree. Mutation exclusions need the user's approval.
@@ -35,8 +35,9 @@ Read before a task: PHASE-3-DESIGN (the section the task names), `DOCS/Guideline
 | D31 | Reload mode with manual marking, after the 3.2a spike | **Decided 2026-12-05 (user)** | 3.2c |
 | D32 | Strings as a typed dictionary from the first commit; English only in the alpha; Spanish with a switcher in the MVP | **Decided 2026-12-05 (user)** | 3.3a, 3.6b |
 | D33 | Chromium-based browsers only, with the in-editor check | **Decided 2026-12-05 (user)** | 3.3a, 3.8b |
+| D34 | The project is licensed under Apache 2.0 (`LICENSE`, PR #106); `sample-site` keeps its MIT license | **Decided 2026-12-05 (user)** | 3.8b, 3.8c, 3.9a |
 
-All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
+All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 ## 4. The waves
 
@@ -44,10 +45,10 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 
 | Wave | Tasks, in start order | `[build]` order | Ends with |
 |---|---|---|---|
-| 15 Foundations | **3.0a** spike (free, first), 3.0b package, then 3.0c move, 3.1a field tree, 3.1b draft store; beside them 3.8a `doctor` (free) | 3.0a, 3.0b | the spike's result in PHASE-3-DESIGN 6.3 |
-| 16 Shell and isolation | 3.3b server additions, 3.3a shell, 3.0d render isolation, 3.4a scalar widgets and fallback, 3.2a reload spike | 3.0d, 3.3a, 3.2a | every sample document opens with scalars and the fallback |
-| 17 Alpha | 3.4b list and group, 3.4c union, 3.4d image and reference, 3.5a save and publish, 3.5b retire the test editor, 3.8b `demo`, `site:deps`, quick start, then 3.9a the alpha checkpoint | 3.4b, 3.4c, 3.5b, 3.8b | tag `v0.1.0-alpha.1` |
-| 18 MVP | 3.6a Content view, 3.6b Spanish and the switcher, 3.2b bridge fixes, 3.2c reload mode, 3.7a click-to-focus, alpha feedback tasks (3.10a onward) | 3.2b, 3.2c, 3.7a | every blocking feedback item fixed |
+| 15 Foundations | **3.0a** spike (free, first), 3.0b package, then 3.0c move, 3.1a field tree, 3.1b draft store; beside them 3.8a `doctor` (free) and 3.8c license fields (free) | 3.0a, 3.0b, 3.0c | the spike's result in PHASE-3-DESIGN 6.3 |
+| 16 Shell and isolation | 3.3b server additions, 3.3a shell, 3.0d render isolation, 3.4a scalar widgets and fallback, 3.2a reload spike | 3.0d, 3.3a, 3.4a, 3.2a | every sample document opens with scalars and the fallback |
+| 17 Alpha | 3.4b list and group, 3.4c union, 3.4d image and reference, 3.5a save and publish, 3.5b retire the test editor, 3.8b `demo`, `site:deps`, quick start, then 3.9a the alpha checkpoint | 3.4b, 3.4c, 3.4d, 3.5a, 3.5b, 3.8b | tag `v0.1.0-alpha.1` |
+| 18 MVP | 3.6a Content view, 3.6b Spanish and the switcher, 3.2b bridge fixes, 3.2c reload mode, 3.7a click-to-focus, alpha feedback tasks (3.10a onward) | 3.6a, 3.6b, 3.2b, 3.2c, 3.7a | every blocking feedback item fixed |
 | 19 Close | 3.9c done-when tests, 3.9d measurements, 3.9e non-developer session, 3.9f fresh machines, 3.9g documents | 3.9c, 3.9d | tag `v0.1.0`, `phase-3-closed` |
 
 ```text
@@ -63,18 +64,20 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
  wave 19  3.9c tests  3.9d measure  3.9e session [user]  3.9f machines [user]  3.9g docs ─▶ v0.1.0
 ```
 
-**Critical path:** 3.0b → 3.1a → 3.3a → 3.4a → 3.4c → 3.5a → 3.9a (alpha) → 3.7a → 3.9c → close. The spike (3.0a) runs beside it and must report before 3.3a merges, because the shell shows the isolation mode.
+**Critical path:** 3.0b → 3.1a → 3.3b → 3.3a → 3.4a → 3.4c → 3.5a → 3.9a (alpha) → 3.7a → 3.9c → close, with 3.0c (after 3.0b) also gating 3.3a *(review amendment: 3.3b and 3.0c were missing)*. The spike (3.0a) runs beside it and must report before 3.3a merges, because the shell shows the isolation mode.
+
+*(Review amendment.)* Ids: 3.9b is not used, on purpose (it was the alpha's feedback slot, which became 3.10a onward). No task is missing.
 
 ### 4.2 Shared files (serialize these)
 
 | Files | Tasks, in order |
 |---|---|
-| `cms-server/src/editor/page.ts` (the bundle step) | 3.0b, then 3.5b |
+| `cms-server/src/editor/page.ts` (serving the editor) | 3.0b, then 3.5b |
 | `cms-server/editor/` (the test editor) | 3.0c (re-points its imports), then 3.5b (deletes it) |
 | `preview-render-server/src/render/` and the preview node entry | 3.0d, then 3.7a |
 | `preview-render-server/src/client/` (the bridge) | 3.2b, then 3.2c, then 3.7a |
 | The site config schema (`preview-render-server`'s site config, `sample-site.config.ts`) | 3.0d (`renderIsolation`), then 3.2c (`reload`) |
-| `cms-contract/src/` | 3.3b, then any later route change |
+| `cms-contract/src/` | 3.1a (the display-name rule), then 3.3b, then any later route change |
 | `preview-protocol` | 3.7a only (the phase's one protocol bump) |
 | `cms-editor/src/ui/fields/` registry file | 3.4a, then 3.4b, 3.4c, 3.4d one at a time on the registry; their widget files are separate |
 | Tool configs (`biome.json`, `knip.json`, `stryker*.json`, depcruise, `vitest.projects.ts`, `scripts/check.ts`) | 3.0b, then 3.5b |
@@ -91,18 +94,19 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
   2. Measure, three runs each, mean and range: the time from `new Worker` to the first render's answer (cold); the time with a spare worker that already loaded the module; the commit charge of one worker (`PrivateMemorySize64` of the node before and after, Windows); the same render in the shared node for comparison.
   3. Correctness: three renders in a row each in a fresh worker list the same documents (AstroWind: 7, 7, 7; today 7, 0, 0). Drafts: an overlay with a changed post title reaches the HTML.
   4. Feasibility: the Astro container, `sharp` (an image page), the overlay and the content shim, and an island page of sample-site (`landing/home-v2`) render in a worker exactly as in the node (compare the HTML).
-  5. The `auto` check: render the home page twice in one shared worker and compare the documents read; it must flag AstroWind and not flag sample-site.
+  5. The `auto` check: render the home page twice in one shared worker and compare the documents read; it must flag AstroWind and not flag sample-site. On AstroWind also render a blog route twice, to see whether the home-page check alone would miss it.
+  6. *(Review amendment.)* A typing trace under `fresh`: an edit every 150 ms for 10 s on one page, with newest-wins and one spare worker. Record how many renders found no ready worker, and the keystroke-to-preview time (median, p95). This sets the `fresh` budget of PHASE-3-DESIGN section 8.
 - **Done when:** PHASE-3-DESIGN 6.3 has the measurement table and the outcome (1 to 6) with a one-paragraph recommendation for D26's default mode. No production code merged.
 - **Time box:** one day. Stop at outcome 4 or 5 and report.
 
 #### 3.0b `cms-editor` package — after D25 · `[build]`
 
 - New workspace package `cms-editor/` with `preact` and `@preact/signals` (exact versions at least two weeks old), a `src/ui/app.tsx` that renders "Editor" and the site name, and its test setup under happy-dom.
-- `cms-server` bundles it with rolldown in `src/editor/page.ts`, beside the test editor, at a new path (`/editor/`); the test editor stays at `/` until 3.5b. Measure `cms-server` commit charge at rest before and after: more than 20 MB higher means bundle once into `.cms/` (PHASE-3-DESIGN section 3).
+- *(Review amendment.)* `npm run build -w cms-editor` bundles it with rolldown into `cms-editor/dist/` (gitignored): content-hashed file names and a `manifest.json` naming the entry files. `cms-server` serves those files at a new path (`/editor/`) from `src/editor/page.ts`, runs no bundler for them, and refuses to start with a message naming the build command if `dist/` is missing. `npm start` runs the build first; `--watch` is the development loop. The test editor keeps its start-up bundle at `/` until 3.5b. Measure `cms-server` commit charge at rest before and after.
 - The QUALITY-TOOLING checklist for a new package: vitest project, coverage floors, Stryker config (reuse `stryker.cms-editor.config.mjs` and `vitest.mutation.cms-editor.config.ts`, re-pointed), knip, Biome, dependency-cruiser rule (`cms-editor` imports only `cms-contract`, `preview-protocol`, `preact`, `@preact/signals`; `cms-server` source never imports `cms-editor`), the `check` script, the CI path filters.
-- **Done when:** `npm run check -- --e2e` is green with the new package, `/editor/` serves the bundle, and the rest figure is recorded.
+- **Done when:** `npm run check -- --e2e` is green with the new package, `/editor/` serves the built files with long-lived cache headers on the hashed names, a start without `dist/` fails with the message, and the rest figure is recorded.
 
-#### 3.0c Move the editor logic into `cms-editor` — after 3.0b
+#### 3.0c Move the editor logic into `cms-editor` — after 3.0b · `[build]`
 
 - Move `api.ts`, `messages.ts`, `media.ts`, `status.ts` and their tests from `cms-server/editor/` to `cms-editor/src/api/`. No behaviour change. The test editor imports them from the new place until 3.5b deletes it.
 - **Done when:** the moved files keep their mutation scores (record before and after), and the test editor and its browser test still pass.
@@ -115,7 +119,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 
 #### 3.1b Draft store and persistence — after 3.0b
 
-- `draft-store.ts` (signals; `{ baseRevision, value, dirty }` per document; dirty only when the value differs from the base, so opening and saving without an edit sends nothing), `paths.ts` (get and set by field path, hostile keys refused), `persist.ts` (`localStorage` key `avc:<site>:<document key>`, debounced, quota failure goes on in memory and reports it), and the overlay merge (`GET /api/overlay` plus dirty drafts, drafts winning; media likewise).
+- `draft-store.ts` (signals; `{ baseRevision, value, dirty }` per document; dirty only when the value differs from the base, so opening and saving without an edit sends nothing), `paths.ts` (get and set by field path, hostile keys refused), `persist.ts` (`localStorage` key `avc:v1:<site>:<document key>`, debounced, quota failure goes on in memory and reports it), and the overlay merge (`GET /api/overlay` plus dirty drafts, drafts winning; media likewise).
+- *(Review amendment.)* The pending write is flushed at once on `pagehide` and on `visibilitychange` to `hidden`. A stored draft whose document no longer exists is kept apart as a draft for a missing document ("copy as JSON", "discard"), not restored. A `storage` event for a document this tab holds as dirty marks it "edited in another tab" (PHASE-3-DESIGN 5.4).
 - Keys absent from the schema survive a set on another path.
 - **Done when:** unit tests cover each rule of PHASE-3-DESIGN 5.4; per-file mutation 80 or more.
 
@@ -124,11 +129,16 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 - A root script (`scripts/doctor.ts`) with one function per check, each returning ok or a fix text: Node major 26, git present, `cms.localhost` and `preview.localhost` resolve to loopback, the two ports free, the config inside the workspace (2.14a F8), the remote reachable (`git ls-remote`), and with a site config, every package the site's `package.json` names resolves (9.2).
 - **Done when:** each check has a unit test for its pass and its failure; the run guide names the command.
 
+#### 3.8c License fields (D34) — free, small
+
+- *(Review amendment, new task.)* After PR #106 (the `LICENSE` file) merges: `"license": "Apache-2.0"` in the root `package.json` and in each workspace package's `package.json`, except `sample-site`, which keeps `"MIT"` and its own license file. The lockfile updates its package entries.
+- **Done when:** every `package.json` has the right `license` field, and `npm ci` and the fast checks pass.
+
 ### Wave 16: shell and isolation
 
 #### 3.3b Server additions — after 3.1a (for the display name)
 
-- In `cms-contract` first, then `cms-server`: `GET /api/site`, `GET /api/diagnostics`, display names in `GET /api/documents?collection=` (PHASE-3-DESIGN 5.8). Diagnostics carries no content, no paths outside the site and no secrets: a test asserts the absence of the token, the secret and a document's text.
+- In `cms-contract` first, then `cms-server`: `GET /api/site`, `GET /api/diagnostics`, display names in `GET /api/documents?collection=` (PHASE-3-DESIGN 5.8). Diagnostics carries no content and no secrets: a test asserts the absence of the token, the secret and a document's text. *(Review amendment.)* Every path in it is relative to the site, and the remote URL has its credentials and query string removed: a test with a remote `https://user:token@host/repo.git?x=1` and a site under a home folder checks both. `GET /api/site` carries no `ui` hints (they are in `schema.json`).
 - The actor seam (2.14j part b, moved to phase 3): one middleware sets `actor` from `git.author`; save and publish take the author from it; no behaviour change. About 60 to 80 lines with tests (`Proposals/2.14j-SITE-CONTEXT-CHECK.md`).
 - Update the route and error tables in `DOCS/CMS-SERVER.md` by hand.
 - **Done when:** the routes answer their `cms-contract` schemas, the seam has its test, changed files 80 or more.
@@ -137,18 +147,19 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 
 - `app.tsx`, the side panel (documents of this page, from the render's read log), the frame, the status bar (saved changes, build state with the first error line, sync, isolation mode, messages), the preview controller (protocol, 120 ms debounce, newest wins), and `strings/`: the `Strings` type and `en.ts` (PHASE-3-DESIGN 5.1, D32). No view holds literal text; texts with numbers or names are functions; dates and numbers go through `Intl`. Every later task adds its texts as keys.
 - The frame loads only when `GET /api/status` reports the node `ready`. **First reproduce 2.15d** (the 401 on the first load after a start) on today's test editor and record how; then confirm the new shell does not show it.
-- The browser check (PHASE-3-DESIGN 9.4): a `401` on the frame's first load while the node is `ready` shows the "this browser blocks the preview cookie" message.
+- The browser check (PHASE-3-DESIGN 9.4, *review amendment*): the frame's `load` event fired, the node is `ready`, and no `preview:ready` came within 5 s → the "The preview did not answer; this browser probably blocks the preview cookie" message with Reload preview. The editor cannot read the frame's `401` across origins, so the check does not try.
 - The origin message in one place: on a non-CMS origin the shell shows "open `origins.cms`" and nothing else, and no button replaces it (the 2.12c "Nothing to save" note).
 - The "Reload preview" button.
-- **Done when:** a browser test opens `/editor/`, waits for ready, navigates two pages of the sample in the frame and sees each page's documents listed; the cookie message shows when the cookie is blocked (simulated); logic modules 80 or more.
+- **Done when:** a browser test opens `/editor/`, waits for ready, navigates two pages of the sample in the frame and sees each page's documents listed; a browser test with the preview cookie blocked (the context drops it, so the gate answers `401` and no `preview:ready` comes) shows the message after 5 s; logic modules 80 or more.
 
 #### 3.0d Render isolation — after 3.0a, D26 · `[build]`
 
-- As the spike decided. Expected (outcome 1 to 3): in the preview node, a render pool that runs each render in a worker; modes `fresh`, `shared`, `auto` from the site config's `renderIsolation` (default from the spike); the `auto` check at warm-up; a spare worker for `fresh`; a render timeout (10 s to start with) that terminates the worker and answers an error the editor shows; the mode in `/api/status` and `GET /api/site`.
+- As the spike decided. Expected (outcome 1 to 3): in the preview node, a render pool that runs each render in a worker; modes `fresh`, `shared`, `auto` from the site config's `renderIsolation` (default from the spike); a spare worker for `fresh`; a render timeout (10 s to start with) that terminates the worker and answers an error the editor shows; the configured mode in `GET /api/site` and the effective mode in `/api/status`.
+- *(Review amendment, PHASE-3-DESIGN 6.2.)* `shared` runs in one long-lived worker, replaced if terminated. Newest render wins per page: one running and one waiting, a newer request replaces the waiting one, which answers `superseded`. `auto` checks at warm-up (the home page twice) and at run time (a path whose later render reads fewer documents than its first switches the site to `fresh`, re-renders that request, and the status bar says so); each new bundle starts in `shared` and checks again. A worker that fails on import backs off (1, 2, 4 s, up to 30 s) and reports `render-worker-failed` with the first error line; no respawn loop.
 - AstroWind's `blog.ts` is not changed.
-- **Done when:** an e2e test with a fixture site that caches a collection in module state lists the same documents on three renders under `fresh` and under `auto`; sample-site stays on `shared` under `auto`; a hanging render is stopped by the timeout; the preview node's commit charge under each mode is recorded in section 8.
+- **Done when:** an e2e test with a fixture site that caches a collection in module state lists the same documents on three renders under `fresh` and under `auto`; a second fixture that caches only on a non-home route is switched to `fresh` at run time under `auto`; sample-site stays on `shared` under `auto`; ten requests for one page in a burst produce at most two renders; a hanging render is stopped by the timeout; a site whose module throws on import reports `render-worker-failed` without a respawn loop; the preview node's commit charge under each mode is recorded in section 6.
 
-#### 3.4a Scalar widgets and the JSON fallback — after 3.1a, 3.1b, 3.3a
+#### 3.4a Scalar widgets and the JSON fallback — after 3.1a, 3.1b, 3.3a · `[build]`
 
 - Widgets for `string`, `text`, `markdown`, `enum`, `number`, `boolean`, `date` (written back in the file's own form), `public-image` strings (text field with a thumbnail), the document body; the `json` fallback per field (PHASE-3-DESIGN 5.3), including "Other fields"; the field registry.
 - `required` marking; `422` paths mapped to fields and the "showing the last valid version" state (5.5).
@@ -157,6 +168,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 #### 3.2a Reload spike — after 3.0d merges (one `[build]` at a time) · `[build]`
 
 - Try both mechanisms of PHASE-3-DESIGN 5.6 item 2 (write the rendered document into the frame; navigate the frame with a form post to a render route) on `landing/home-v2` and on a page with a view transition.
+- *(Review amendment.)* Also check that the chosen mechanism works with the `reload` patterns read from `GET /__preview/config` (PHASE-3-DESIGN 5.6), or say why not.
 - **Done when:** a short record in PHASE-3-DESIGN 5.6 says which mechanism keeps the carousels working after an edit, and why. No production code merged.
 
 ### Wave 17: alpha
@@ -172,12 +184,12 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 - `union` with `cmsDiscriminator`: "add block" by type, each item shows its type's fields, a change of type is not offered in the MVP (remove and add instead).
 - **Done when:** a browser test adds a block of each sample type to a landing page, edits a field in it, and the preview shows it.
 
-#### 3.4d Image and reference widgets — after 3.4a
+#### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
 - **Done when:** unit tests for the logic, a browser test for an upload and a reference change.
 
-#### 3.5a Save, publish, changeset, conflicts, restored drafts — after 3.4a
+#### 3.5a Save, publish, changeset, conflicts, restored drafts — after 3.4a · `[build]`
 
 - Wire 3.1b and the moved API modules: Save (dirty documents only), Publish, the changeset panel, the `409` choice (keep mine, discard mine), restored drafts flagged when the revision changed, every answer of the API in plain words from `messages.ts`, Save disabled while the node is not `ready` (2.12d-1's rule, kept).
 - **Done when:** a browser test saves two documents, reloads, sees no drafts left, publishes, and sees the commit on the bare remote; a test restores a draft over a changed revision and shows the flag.
@@ -191,25 +203,26 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 
 - `npm run demo` (doctor, the bare remote from `sample-site`, build, start, print the URL; a second run reuses what exists).
 - `npm run site:deps -- <site folder>` (PHASE-3-DESIGN 9.2).
-- "Report a problem" downloads `GET /api/diagnostics`; `.github/ISSUE_TEMPLATE/problem.yml` asks for that file, the OS and the browser.
-- `QUICKSTART.md` at the repo root: prerequisites, Chromium-based browsers, the one command, a five-minute tour, your own site (experimental: `site:deps`, the compatibility list, render isolation), known issues, how to report. `RUN-CMS-SERVER.md` links to it.
+- "Report a problem" downloads `GET /api/diagnostics`; `.github/ISSUE_TEMPLATE/problem.yml` asks for that file, the OS and the browser. *(Review amendment.)* Before the upload field it says that issues in this repo are public and asks the tester to read the file first.
+- `QUICKSTART.md` at the repo root: prerequisites, Chromium-based browsers, the one command, a five-minute tour, your own site (experimental: `site:deps`, the compatibility list, render isolation), known issues, how to report, and the license (Apache 2.0; `sample-site` is MIT, D34). `RUN-CMS-SERVER.md` links to it.
 - **Done when:** on a clean clone in a new folder, `npm ci && npm run demo` reaches the editor, and a run of `site:deps` on the user's AstroWind repo installs the missing packages in one command.
 
 #### 3.9a Alpha checkpoint and release — after wave 17's other tasks · `[user]`
 
 - The user follows the quick start on a clean clone, edits and publishes on the sample, and tries their own site (AstroWind).
-- Write the release notes (`DOCS/Releases/v0.1.0-alpha.1.md`): what works, what is cut and why, browsers and systems, known issues, how to report.
+- Write the release notes (`DOCS/Releases/v0.1.0-alpha.1.md`): what works, what is cut and why, browsers and systems, known issues, how to report, and the license (Apache 2.0, D34).
 - After the user's go-ahead: close wave 17 (`mutation-full`, tag `wave-17-closed`), tag `v0.1.0-alpha.1` on the same commit and make the GitHub release.
 - **Done when:** the user confirms, the release exists, and each problem the user saw is a task (3.10a onward) or a later entry.
 
 ### Wave 18: MVP
 
-#### 3.6a Content view — after 3.4d, D29
+#### 3.6a Content view — after 3.4d, D29 · `[build]`
 
 - Collections and their entries (display names), open any entry in the form, create a document (id from a slug of the title, the collection's file format), delete with the referrers listed (the delete guard's answer) and no rewrite.
-- **Done when:** a browser test creates and deletes a document; a delete of a referenced document shows its referrers.
+- *(Review amendment, PHASE-3-DESIGN 4 step 6.)* An id that already exists is refused in the form; if the server still answers that the document exists, the same message shows (record the server's answer for a create over an existing path in the Result). Create and delete are offered only in collections where each entry is its own file; a `file()` collection's entries are edited but not created or deleted, and the view says so.
+- **Done when:** a browser test creates and deletes a document; a create with an existing id is refused; a `file()` collection shows no create; a delete of a referenced document shows its referrers.
 
-#### 3.6b Spanish and the language switcher — after 3.6a (the last new texts of the MVP)
+#### 3.6b Spanish and the language switcher — after 3.6a (the last new texts of the MVP) · `[build]`
 
 - `strings/es.ts` of type `Strings`: drafted, then reviewed by the user `[user]` for wording.
 - A language select in the status bar; the choice in `localStorage`; the browser language (`navigator.language`) as the default; `Intl` formats follow the choice.
@@ -224,12 +237,12 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 
 #### 3.2c Reload mode — after 3.2b, D31 · `[build]`
 
-- The mechanism 3.2a chose; `reload` pages in the site config (mark `landing/home-v2` in `sample-site.config.ts`); the baseline comparison; the longer pause.
+- The mechanism 3.2a chose; `reload` pages in the site config (mark `landing/home-v2` in `sample-site.config.ts`), passed by `cms-server` to the preview node at start and answered by `GET /__preview/config` (*review amendment*, PHASE-3-DESIGN 5.6); the baseline comparison; the longer pause.
 - **Done when:** after an edit on `landing/home-v2` the three carousels work (done-when item 4), under a browser test.
 
 #### 3.7a Click-to-focus and the protocol bump — after 3.2c, D30 · `[build]`
 
-- The bridge's "edit clicks" mode and `preview:click { text, tag }`; the editor's text matching (one match focuses, several list, none says so); `PROTOCOL_VERSION` up, with 2.14k's reserved `base` field in the envelope; old bundles rebuild once (D14).
+- The bridge's "edit clicks" mode, switched by the new editor-to-page message `preview:edit-clicks { on: boolean }` (off on each page load; the editor sends the state after each `preview:ready`), and `preview:click { text, tag }` (*review amendment*: both messages in this one bump); the editor's text matching (one match focuses, several list, none says so); `PROTOCOL_VERSION` up, with 2.14k's reserved `base` field in the envelope; old bundles rebuild once (D14).
 - **Done when:** a browser test clicks a heading and lands on its field; an old bundle triggers one rebuild.
 
 #### 3.10a onward: alpha feedback
@@ -245,7 +258,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 
 #### 3.9d Measurements — after 3.9c · `[build]`
 
-- Section 8 of this file, by the methods of PHASE-3-DESIGN section 8; three runs, mean and range, commit charge.
+- Section 6 of this file, by the methods of PHASE-3-DESIGN section 8; three runs, mean and range, commit charge.
 
 #### 3.9e Non-developer session — `[user]`
 
@@ -264,10 +277,10 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D33).
 
 | What | Value | Date, method |
 |---|---|---|
-| Render isolation spike: worker load cold, with spare; worker commit charge (3.0a) | | |
+| Render isolation spike: worker load cold, with spare; worker commit charge; the typing trace under `fresh` (renders with no ready worker, keystroke to preview) (3.0a) | | |
 | `cms-server` commit charge at rest with the editor served (3.0b) | | |
 | Preview node commit charge, `shared` and `fresh` (3.0d) | | |
-| Typing lag on `landing/long`, median and p95 (3.4b, then 3.9d) | | |
+| Typing lag on `landing/long`, median and p95, `shared` and `fresh` (3.4b, then 3.9d) | | |
 | Editor bundle size, raw and compressed | | |
 | R8 budget with the editor served (`measure:cms-memory`) | | |
 | `measure:listing` (D7 review) | | |
