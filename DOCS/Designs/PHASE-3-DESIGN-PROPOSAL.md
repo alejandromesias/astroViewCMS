@@ -219,7 +219,7 @@ The audience is a tester on their own machine.
 - **`npm run demo`:** one command at the repo root. It checks the prerequisites, makes a local bare remote from `sample-site` (today's `dev:remote`), builds, starts, and prints the URL. A second run reuses what exists.
 - **`npm run doctor`:** Node version, git version, the two host names resolving, the ports free, the remote reachable. Each failed check prints the fix.
 - **`QUICKSTART.md`:** prerequisites, the one command, a five-minute tour (edit a text, add a block, upload an image, save, publish, see the commit), the known limits, and how to report a problem.
-- **Supported browsers** are stated from 2.14e's result. Without it: Chromium-based browsers, and Firefox once checked.
+- **Supported browsers:** Chromium-based browsers. Firefox is untested, and Safari is expected not to show the preview (the WebKit smoke). The same-site cookie spike (2.14e item 4) moved to phase 4.
 - **"Report a problem"** in the editor downloads the diagnostics as a file for the tester to send. Nothing leaves the machine by itself.
 - **Your own site** is described as experimental, with the compatibility list of 2.14a and the dependency rule of 2.14b.
 - **A release** is a git tag and release notes. No npm package and no container: that is phase 4.
@@ -265,7 +265,7 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 |---|---|
 | Serving the editor from one image | The editor is static files that `cms-server` serves; no dev server, no second process |
 | Sessions and one admin account | One middleware sets the `actor` (2.14j); the editor's `api.ts` handles a `401` in one place |
-| A session cookie safe from site code | The origins rule and the `Origin` check of 2.14e; the Safari answer from its spike |
+| A session cookie safe from site code | The origins rule and the `Origin` check of 2.14e; the Safari answer from the same-site cookie spike (2.14e item 4, moved to phase 4; run it before this row is built) |
 | A site with its own dependencies | The decision of 2.14b, and no new code in phase 3 that assumes the workspace's packages |
 | Surviving a container restart | All state under `.cms/<site>/` and the browser; the backup-ref decision of 2.14l |
 | Configuration from the environment | `GET /api/site` is the editor's only source of settings, so the server can read them from anywhere |
@@ -309,11 +309,12 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 
 Carried by name from WORKPLAN-PHASE-2-CLOSE (section 1.6, section 2.15, and the results of 2.12c and 2.14a-4). Each is a watch item: it becomes a task when it repeats, or when phase 3 touches its code. None blocks phase 3.
 
+- **H3, osv-scanner ignores (minimatch):** `GHSA-g3hv-75wg-m249` and `GHSA-c859-jr93-m5j4` are waived to 2027-03-01 (extended 2026-12-04). Revisit by 2027-02-15, or when Stryker accepts minimatch 11. An expired entry fails `npm run audit`, so it stays visible here.
 - **H5, `run.test.ts` first-start flake:** one unexplained failure, then green after an explicit 5 s timeout.
 - **H6, second rebuild under `auto`:** a second `A build was asked for` 1.6 s after the publish's own build (2.13a run 5, round 2). Not reproduced in run 6. Hypothesis, not checked: the publish moves the remote, and the next poll starts a rebuild the CMS does not recognise as its own. Becomes a bug task if it appears again.
 - **H8, `syncNow on a real clone (a)`:** times out at 30 s on the Windows machine and on main. Not traced.
 - **H9, `preview-server.e2e.test.ts` "renders /elements as the prerendered page does":** failed once, passed on the rerun (PR #75). Not traced.
 - **H10, knip on a low-memory machine:** crashes with an oxc-parser allocation failure; CI passes. Confirm in CI, or on a machine with more memory.
 - **2.15d, 401 on the first editor load after a start:** not reproduced. First step: reproduce it (section 9 risk row).
-- **2.12c note, "Nothing to save":** on `127.0.0.1`, a click on Save replaces the "open `origins.cms`" message with "Nothing to save" (2.12c run, 2026-12-04). Decide as a task or a phase 3 entry.
+- **2.12c note, "Nothing to save":** on `127.0.0.1`, a click on Save replaces the "open `origins.cms`" message with "Nothing to save" (2.12c run, 2026-12-04). A small editor fix; make it a task when phase 3 touches the editor's origin message.
 - **Finding 4, `content-import-rewrite` warning on `collect.js`:** every build of the blog and AstroWind runs it. It names an Astro-internal file. Check whether it matters.
