@@ -98,12 +98,13 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
   6. *(Review amendment.)* A typing trace under `fresh`: an edit every 150 ms for 10 s on one page, with newest-wins and one spare worker. Record how many renders found no ready worker, and the keystroke-to-preview time (median, p95). This sets the `fresh` budget of PHASE-3-DESIGN section 8.
 - **Done when:** PHASE-3-DESIGN 6.3 has the measurement table and the outcome (1 to 6) with a one-paragraph recommendation for D26's default mode. No production code merged.
 - **Time box:** one day. Stop at outcome 4 or 5 and report.
+- *(Readiness answers, 2026-12-05.)* The harness lives on an unmerged branch, pushed so the report can link its commits. Record the Node version. The modes do not exist yet, so items 1 to 6 above are the measurement list; the harness stands in for `fresh` (a worker per render), `shared` (one worker reused) and the `auto` check (item 5). AstroWind is the real clone at `../atrowindCMSTest`, with the same edit sequence in every run. End with the outcome number (1 to 6) and the recommended default mode.
 
 #### 3.0b `cms-editor` package — after D25 · `[build]`
 
 - New workspace package `cms-editor/` with `preact` and `@preact/signals` (exact versions at least two weeks old), a `src/ui/app.tsx` that renders "Editor" and the site name, and its test setup under happy-dom.
 - *(Review amendment.)* `npm run build -w cms-editor` bundles it with rolldown into `cms-editor/dist/` (gitignored): content-hashed file names and a `manifest.json` naming the entry files. `cms-server` serves those files at a new path (`/editor/`) from `src/editor/page.ts`, runs no bundler for them, and refuses to start with a message naming the build command if `dist/` is missing. `npm start` runs the build first; `--watch` is the development loop. The test editor keeps its start-up bundle at `/` until 3.5b. Measure `cms-server` commit charge at rest before and after.
-- The QUALITY-TOOLING checklist for a new package: vitest project, coverage floors, Stryker config (reuse `stryker.cms-editor.config.mjs` and `vitest.mutation.cms-editor.config.ts`, re-pointed), knip, Biome, dependency-cruiser rule (`cms-editor` imports only `cms-contract`, `preview-protocol`, `preact`, `@preact/signals`; `cms-server` source never imports `cms-editor`), the `check` script, the CI path filters.
+- The QUALITY-TOOLING checklist for a new package: vitest project, coverage floors, Stryker config (a new group for the new package; the existing `cms-editor` group is re-pointed by 3.0c, see below), knip, Biome, dependency-cruiser rule (`cms-editor` imports only `cms-contract`, `preview-protocol`, `preact`, `@preact/signals`; `cms-server` source never imports `cms-editor`), the `check` script, the CI path filters.
 - *(Readiness answers, 2026-12-05.)* `cms-editor/scripts/build.ts` calls the rolldown API and writes `manifest.json` from the output chunks (also in watch mode). `page.ts` renders the `/editor/` HTML from the manifest and re-reads it when its mtime changes. Headers: the HTML `no-cache`; hashed files `public, max-age=31536000, immutable`; the manifest is not served; the same `securityHeaders` and auth as `/`. A root `start` script builds `cms-editor` and then starts `cms-server`. The dist directory is a server option, so in-process tests pass a small fake dist. CI, nightly and the OS workflows build `cms-editor` before the e2e and browser jobs. The schema.json types come from `preview-contract` as type-only imports, and the depcruise rule allows only `type-only` there. The new vitest project gets a new name; 3.0c re-points the existing `cms-editor` Stryker group.
 - **Done when:** `npm run check -- --e2e` is green with the new package, `/editor/` serves the built files with long-lived cache headers on the hashed names, a start without `dist/` fails with the message, and the rest figure is recorded.
 
@@ -117,6 +118,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 - `cms-editor/src/model/field-tree.ts`: a pure function from a collection's `schema.json` v2 entry (with `ui` hints) to field nodes, as PHASE-3-DESIGN 5.2: kinds, labels, `hidden`, order, the body node, build-time notes, read-only, and `json` for anything else. `display-name.ts` for 5.2's naming rule (also used server-side by 3.3b: put the rule where both can import it, in `cms-contract`).
 - Reuse the cases of 2.14c's `schema-kinds.ts` test helper; the helper then imports the production function or is deleted.
+- *(Readiness answers, 2026-12-05.)* `display-name.ts` lives in `cms-contract` only; the editor imports it. The schema.json types come from `preview-contract` as type-only imports (see 3.0b); `/api/schema` answers the schema as `unknown`, so a missing or odd shape gives the `json` kind. The walk test reads `cms-server/test/fixtures/bundle/*.json` by a relative path through `fs` (no import; a comment names the source). `schema-kinds.ts` is deleted and its cases move into the field-tree test; any assertion in `schema-kinds.test.ts` that is about the server stays there without the helper. A `cms-server` test never imports `cms-editor`.
 - **Done when:** a test walks every field of every editable sample document and gets a node for each (the four `data:` documents give `json`); per-file mutation 80 or more.
 
 #### 3.1b Draft store and persistence — after 3.0b
@@ -124,16 +126,19 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - `draft-store.ts` (signals; `{ baseRevision, value, dirty }` per document; dirty only when the value differs from the base, so opening and saving without an edit sends nothing), `paths.ts` (get and set by field path, hostile keys refused), `persist.ts` (`localStorage` key `avc:v1:<site>:<document key>`, debounced, quota failure goes on in memory and reports it), and the overlay merge (`GET /api/overlay` plus dirty drafts, drafts winning; media likewise).
 - *(Review amendment.)* The pending write is flushed at once on `pagehide` and on `visibilitychange` to `hidden`. A stored draft whose document no longer exists is kept apart as a draft for a missing document ("copy as JSON", "discard"), not restored. A `storage` event for a document this tab holds as dirty marks it "edited in another tab" (PHASE-3-DESIGN 5.4).
 - Keys absent from the schema survive a set on another path.
+- *(Readiness answers, 2026-12-05.)* The rules are pure functions, so 3.1b does not wait for 3.0c: the overlay merge takes the overlay and the drafts and returns the envelope; the missing-document check takes the document list; the other-tab rule takes the `storage` event. Fetching comes later, in the preview controller.
 - **Done when:** unit tests cover each rule of PHASE-3-DESIGN 5.4; per-file mutation 80 or more.
 
 #### 3.8a `npm run doctor` — free
 
 - A root script (`scripts/doctor.ts`) with one function per check, each returning ok or a fix text: Node major 26, git present, `cms.localhost` and `preview.localhost` resolve to loopback, the two ports free, the config inside the workspace (2.14a F8), the remote reachable (`git ls-remote`), and with a site config, every package the site's `package.json` names resolves (9.2).
+- *(Readiness answers, 2026-12-05.)* The ports come from the loaded config when there is one, else the defaults (the config is what `start` uses). The Node version comes from a new `"engines": { "node": ">=26" }` in the root `package.json`, which doctor reads (one source). It touches the root `package.json`, so it starts after 3.8c merges.
 - **Done when:** each check has a unit test for its pass and its failure; the run guide names the command.
 
 #### 3.8c License fields (D34) — free, small
 
 - *(Review amendment, new task.)* After PR #106 (the `LICENSE` file) merges: `"license": "Apache-2.0"` in the root `package.json` and in each workspace package's `package.json`, except `sample-site`, which keeps `"MIT"` and its own license file. The lockfile updates its package entries.
+- *(Readiness answers, 2026-12-05.)* PR #106 is merged (`46bdb86`). 3.8c goes before 3.0b and 3.8a, which also edit `package.json` files and the lockfile. 3.0b adds `"license": "Apache-2.0"` to the new `cms-editor/package.json` itself.
 - **Done when:** every `package.json` has the right `license` field, and `npm ci` and the fast checks pass.
 
 ### Wave 16: shell and isolation

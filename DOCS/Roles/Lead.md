@@ -43,6 +43,7 @@ Do this only when a new wave starts.
    - Allow up to **3 review rounds**, counting any Codex round the Reviewer adds. If more are needed, ask the user.
 7. **Hand over.** When the Reviewer clears the PR, tell the user that it is ready to merge. Watch the PR (`watch_pull_request`) so you see the merge.
 8. **Record.** After the merge, write the task's Result in the work plan and mark the task done. Update any other doc the result affects. Push straight to `main` (docs only). Stop watching the PR.
+9. **Clean up.** Remove the task's worktree with `npm run worktree -- remove <dir>` (never `git worktree remove` by hand; see `DOCS/README.md` section 6). Delete the local task branch only after the merge. Do this for every task of the wave once its PR is merged.
 
 ## 3. Close a wave
 
@@ -50,6 +51,10 @@ When the last pull request of the wave is merged:
 
 1. Start the whole-repo mutation run by hand: `gh workflow run mutation-full.yml` (see `DOCS/Guidelines/CI-PIPELINE.md` section 4).
 2. When it is green, record the run in the work plan. Ask the user before you push the `wave-<n>-closed` tag.
+
+## 4. Clean up leftovers
+
+At the start of each wave and when a wave closes, run `git worktree list` and `gh pr list --state all --head task/<id>-<slug>` for each task worktree. Remove a worktree when its PR is merged or closed and its branch has no unpushed commits (`git log origin/<branch>..<branch>` is empty). If a worktree has uncommitted changes or unpushed commits, do not remove it. Tell the user what it holds and ask. Use `--force` only with the user's approval. Never remove the main checkout or a worktree a running subagent is using.
 
 ## Report to the user
 
