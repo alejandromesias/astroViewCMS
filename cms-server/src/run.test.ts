@@ -3,7 +3,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, relative, resolve } from 'node:path';
 import type { PublishAnswer } from 'cms-contract';
-import { type BundleJson, bundleJsonSchema } from 'preview-contract';
+import {
+  type BundleJson,
+  bundleJsonSchema,
+  type RenderIsolationSettings,
+} from 'preview-contract';
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import { FIXTURE_BUNDLE } from '../test/helpers/bundle.ts';
@@ -116,6 +120,8 @@ function harness(
     builder?: Builder;
     /** The node state the supervisor reports (ready by default). */
     nodeState?: ReturnType<Supervisor['status']>['state'];
+    /** The render isolation settings the site config holds (auto with 2 spares by default). */
+    renderIsolation?: RenderIsolationSettings;
   } = {},
 ) {
   const servers: Server[] = [];
@@ -170,6 +176,10 @@ function harness(
       return server;
     }),
     createSupervisor: vi.fn((_options: SupervisorOptions) => supervisor),
+    readRenderIsolation: vi.fn(async (_file: string) => ({
+      mode: options.renderIsolation?.mode ?? 'auto',
+      spares: options.renderIsolation?.spares ?? 2,
+    })),
     logger: log,
   };
   return { deps, log, supervisor, servers };
@@ -313,6 +323,7 @@ describe('run', () => {
           site: {
             site: 'sample-site',
             previewOrigin: PREVIEW_ORIGIN,
+            renderIsolation: { mode: 'auto', spares: 2 },
             versions: expect.objectContaining({ protocol: 2 }),
           },
           diagnostics: {

@@ -4,7 +4,7 @@
 // before it waits for the repo lock. A save or a poll tick checks the gate before it takes the lock and again after it, so
 // one that queued on the lock while the click arrived sees the closed gate. Phase 2 refuses those saves and asserts that
 // `cms/work` is still at `S` around the push. Design 1 (phase 4 or 5) would accept them and re-apply them onto `C`.
-import { apiError, type ApiError } from 'cms-contract';
+import { type ApiError, apiError } from 'cms-contract';
 import type { RepoTx } from '../git/ops.ts';
 import { WORK_REF } from '../git/repo.ts';
 import type { Status } from '../preview/status.ts';

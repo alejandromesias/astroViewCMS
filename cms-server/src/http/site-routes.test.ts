@@ -22,12 +22,14 @@ describe('GET /api/site', () => {
     const response = await appWith({
       site: 'demo',
       previewOrigin: 'http://preview.localhost:4401',
+      renderIsolation: { mode: 'auto', spares: 2 },
       versions: VERSIONS,
     }).request('/api/site');
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({
       site: 'demo',
       previewOrigin: 'http://preview.localhost:4401',
+      renderIsolation: { mode: 'auto', spares: 2 },
       versions: VERSIONS,
     });
   });
@@ -37,6 +39,7 @@ describe('GET /api/site', () => {
       await appWith({
         site: 'demo',
         previewOrigin: 'http://preview.localhost:4401',
+        renderIsolation: { mode: 'auto', spares: 2 },
         versions: { ...VERSIONS, astro: null },
       }).request('/api/site')
     ).json();
@@ -47,11 +50,13 @@ describe('GET /api/site', () => {
     const response = await appWith({
       site: 'demo',
       previewOrigin: 'http://preview.localhost:4401',
+      renderIsolation: { mode: 'auto', spares: 2 },
       versions: { ...VERSIONS, astro: null },
     }).request('/api/site');
     expect(await response.json()).toStrictEqual({
       site: 'demo',
       previewOrigin: 'http://preview.localhost:4401',
+      renderIsolation: { mode: 'auto', spares: 2 },
       versions: { ...VERSIONS, astro: null },
     });
   });
@@ -60,6 +65,7 @@ describe('GET /api/site', () => {
     const app = appWith({
       site: 'demo',
       previewOrigin: 'http://preview.localhost:4401',
+      renderIsolation: { mode: 'auto', spares: 2 },
       versions: VERSIONS,
     });
     const first = await (await app.request('/api/site')).json();
