@@ -100,6 +100,8 @@ describe('setPath', () => {
       items: [{ name: 'x' }],
     });
     expect(setPath({}, ['a', 'b'], 1)).toStrictEqual({ a: { b: 1 } });
+    const sparse = setPath({}, ['items', 1], 'x') as { items: unknown[] };
+    expect(sparse.items[0]).toBeUndefined();
   });
 
   it('keeps an array an array when it changes one item', () => {
