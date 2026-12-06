@@ -11,7 +11,7 @@ export const DRAFT_WRITE_PAUSE_MS = 500;
 
 /** 'kept': the last write worked. 'quota': the browser's storage is full. 'unavailable': there is no storage,
  *  or another write error. */
-export type PersistStatus = 'kept' | 'quota' | 'unavailable';
+type PersistStatus = 'kept' | 'quota' | 'unavailable';
 
 /** The part of Storage this module uses. */
 export type DraftStorage = Pick<

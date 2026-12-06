@@ -12,6 +12,7 @@ export function editedInAnotherTab(
   site: string,
   dirtyKeys: Iterable<string>,
 ): string | undefined {
+  // `storage.clear()` (key null) is ignored on purpose: it names no document, and a clear is not an edit.
   if (event.key === null) return undefined;
   for (const documentKey of dirtyKeys)
     if (draftStorageKey(site, documentKey) === event.key) return documentKey;

@@ -17,7 +17,7 @@ export interface DraftEntry {
 }
 
 /** The server's copy of a document: its revision and its value. */
-export interface ServerDocument {
+interface ServerDocument {
   readonly revision: string;
   readonly value: unknown;
 }
@@ -31,7 +31,7 @@ export interface StoredDraft {
 /** What `open` found. `fresh`: no stored draft. `restored`: the stored draft is on the server's revision.
  *  `restored-changed`: the document changed since the draft was started (the form shows "changed since you
  *  started", with "keep mine" and "discard mine"). */
-export type OpenOutcome = 'fresh' | 'restored' | 'restored-changed';
+type OpenOutcome = 'fresh' | 'restored' | 'restored-changed';
 
 export interface DraftStore {
   /** Opens a document. A stored draft is restored over the server's value; without one, the entry is clean. */

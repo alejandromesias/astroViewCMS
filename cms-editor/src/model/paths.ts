@@ -29,7 +29,8 @@ export function getPath(root: unknown, path: FieldPath): unknown {
 
 /** A copy of `root` with `value` at `path`. The containers on the path are copied and every other key is
  *  kept as it is, including keys the schema does not know. A missing container is created: an array for a
- *  number key, an object for a string key. Throws, before anything is copied, when a key is refused. */
+ *  number key, an object for a string key. A scalar on the way down is replaced by a container, so callers
+ *  must pass only paths the field tree produced. Throws, before anything is copied, when a key is refused. */
 export function setPath(
   root: unknown,
   path: FieldPath,
