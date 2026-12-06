@@ -52,14 +52,13 @@ jobs:
           tar -xzf "actionlint_${VER}_linux_amd64.tar.gz" actionlint
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/actionlint"
-      - name: Scan for secrets (gitleaks, pinned version, checksum checked)
+      - name: Scan for secrets (gitleaks, pinned version and sha256)
         run: |
           VER=8.30.1
-          BASE=https://github.com/gitleaks/gitleaks/releases/download/v$VER
+          SHA=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
           cd "$RUNNER_TEMP"
-          curl -fsSL -O "$BASE/gitleaks_${VER}_linux_x64.tar.gz"
-          curl -fsSL -O "$BASE/gitleaks_${VER}_checksums.txt"
-          grep " gitleaks_${VER}_linux_x64.tar.gz\$" "gitleaks_${VER}_checksums.txt" | sha256sum -c -
+          curl -fsSL -O "https://github.com/gitleaks/gitleaks/releases/download/v$VER/gitleaks_${VER}_linux_x64.tar.gz"
+          echo "$SHA  gitleaks_${VER}_linux_x64.tar.gz" | sha256sum -c -
           tar -xzf "gitleaks_${VER}_linux_x64.tar.gz" gitleaks
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/gitleaks" dir . --no-banner --redact
