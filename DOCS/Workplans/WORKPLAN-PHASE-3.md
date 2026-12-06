@@ -114,6 +114,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 - Move `api.ts`, `messages.ts`, `media.ts`, `status.ts` and their tests from `cms-server/editor/` to `cms-editor/src/api/`. No behaviour change. The test editor imports them from the new place until 3.5b deletes it.
 - *(Readiness answers, 2026-12-05.)* The test editor imports the moved files by relative path, with a depcruise exception from `^cms-server/editor/` to `^cms-editor/src/api/` that 3.5b removes. Re-point the `cms-editor` Stryker group, its vitest mutation config and the `stryker.config.json` mutate globs; add `cms-editor/src` to the `depcruise` script.
+- *(Carried from 3.0b, 2026-12-06.)* `cms-server/src/editor/dist.ts` merged at 80.00 in `mutation on changed files`, exactly on the per-file floor, with no margin. 3.0c raises it with tests for the manifest validation (null, number, string, array, bad entry, non-list or non-string `css` and `files`, missing fields), two stylesheet links in order, and a file named only by its extension. A follow-up PR for this was dropped (user, 2026-12-06). 3.0c also adds `cms-contract` and `preview-contract` as deps of `cms-editor`, and decides whether `.tsx` files join the Stryker mutate list.
 - **Done when:** the moved files keep their mutation scores (record before and after), and the test editor and its browser test still pass.
 
 #### 3.1a Field tree — after 3.0b
