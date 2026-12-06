@@ -322,6 +322,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 **Later (non-blocking alpha feedback):** empty until the alpha.
 
+**Test site, catalog (user, 2026-12-05):** after the MVP, test the CMS on a store front-end, a fork of [njbSaab/astro-njx-store](https://github.com/njbSaab/astro-njx-store) (MIT). The fork has to move the products from `src/data/mock-catalog.json` (read through `src/lib/commerce/`, which has a mock and a Shopify adapter) into a `products` content collection, one document per product, read by `products/[handle].astro` and `collections/[handle].astro`. The cart, favorites and account stay client-side and are not content. What it tests: a large collection on listing pages, nested fields such as variants (the JSON fallback), product images through media, and whether `auto` flags the site.
+
 ## 8. Close checklist
 
 Phase 3 is closed when all of these hold:
