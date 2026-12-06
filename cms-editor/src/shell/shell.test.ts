@@ -1,0 +1,754 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { en } from '../strings/en.ts';
+import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
+
+const ORIGIN = 'http://preview.localhost:4401';
+
+interface Reply {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/** The answers of the API by URL path. Each call is recorded, in order. */
+function apiWith(replies: (url: string) => Reply) {
+  const calls: string[] = [];
+  const fetchImpl = vi.fn(async (url: string) => {
+    calls.push(url);
+    const reply = replies(url);
+    return {
+      ok: reply.status >= 200 && reply.status < 300,
+      status: reply.status,
+      json: async () => reply.body,
+      text: async () => JSON.stringify(reply.body),
+    };
+  });
+  return { calls, fetchImpl };
+}
+
+function statusBody(
+  state: 'ready' | 'starting' | 'restarting' | 'failed',
+  extra = {},
+) {
+  return {
+    bundle: null,
+    node: {
+      state,
+      bundleId: 'b1',
+      error: state === 'failed' ? 'boom\nmore' : null,
+    },
+    ...extra,
+  };
+}
+
+const OVERLAY = { documents: {}, media: {} };
+
+/** The usual answers: the overlay is empty, and the preview URL carries the token `t1`. */
+function standardReplies(status: () => unknown) {
+  return (url: string): Reply => {
+    if (url.startsWith('/api/status')) return { status: 200, body: status() };
+    if (url.startsWith('/api/overlay')) return { status: 200, body: OVERLAY };
+    if (url.startsWith('/api/preview-url'))
+      return {
+        status: 200,
+        body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+      };
+    return { status: 404, body: {} };
+  };
+}
+
+interface Harness {
+  readonly deps: ShellDeps;
+  readonly shell: ReturnType<typeof createShell>;
+  readonly calls: string[];
+  readonly frame: { postMessage: ReturnType<typeof vi.fn> };
+  readonly listeners: Map<string, Set<(event: unknown) => void>>;
+  /** The types the shell listened to, in order. */
+  readonly listenedTo: string[];
+  readonly timers: {
+    run: () => void;
+    ms: number;
+    cancelled: boolean;
+    done: boolean;
+  }[];
+  readonly fireTimers: () => void;
+  readonly deliver: (event: {
+    source: unknown;
+    origin: string;
+    data: unknown;
+  }) => void;
+  setStatus(status: unknown): void;
+}
+
+/** A shell on fakes: the API answers `status` (changeable), the frame is `frame`, the messages go to `listeners`. */
+function harness(
+  options: {
+    status?: unknown;
+    replies?: (url: string) => Reply;
+    frameMissing?: boolean;
+  } = {},
+): Harness {
+  let status: unknown = options.status ?? statusBody('starting');
+  const api = apiWith(options.replies ?? standardReplies(() => status));
+  const frame = { postMessage: vi.fn() };
+  /** The listeners by event type: a removal must name the type it was added under, as the browser requires. */
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const listenedTo: string[] = [];
+  const timers: Harness['timers'] = [];
+  const schedule = (run: () => void, ms: number) => {
+    const timer = { run, ms, cancelled: false, done: false };
+    timers.push(timer);
+    return () => {
+      timer.cancelled = true;
+    };
+  };
+  const deps: ShellDeps = {
+    fetchImpl: api.fetchImpl,
+    strings: en,
+    timeZone: 'UTC',
+    frameWindow: () => (options.frameMissing === true ? undefined : frame),
+    win: {
+      addEventListener: (type, listener) => {
+        listenedTo.push(type);
+        const set = listeners.get(type) ?? new Set();
+        set.add(listener as (event: unknown) => void);
+        listeners.set(type, set);
+      },
+      removeEventListener: (type, listener) => {
+        listeners.get(type)?.delete(listener as (event: unknown) => void);
+      },
+    },
+    schedule,
+  };
+  const shell = createShell(deps);
+  return {
+    deps,
+    shell,
+    calls: api.calls,
+    frame,
+    listeners,
+    listenedTo,
+    timers,
+    fireTimers() {
+      for (const timer of timers)
+        if (!timer.cancelled && !timer.done) {
+          timer.done = true;
+          timer.run();
+        }
+    },
+    deliver(event) {
+      for (const listener of listeners.get('message') ?? []) listener(event);
+    },
+    setStatus(next) {
+      status = next;
+    },
+  };
+}
+
+/** Lets the pending promises of the API calls finish. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+}
+
+function urlCalls(h: Harness): string[] {
+  return h.calls.filter((url) => url.startsWith('/api/preview-url'));
+}
+
+describe('the shell and the node', () => {
+  it('starts with the frame waiting, an empty panel and no message', () => {
+    const h = harness();
+    expect(h.shell.view.value).toStrictEqual({
+      originOnly: false,
+      frameSrc: undefined,
+      frameText: 'The preview opens when the preview node is ready.',
+      unanswered: false,
+      path: undefined,
+      documents: [],
+      status: undefined,
+      message: undefined,
+    });
+  });
+
+  it('does not ask for a page while the node is starting, and says so', async () => {
+    const h = harness({ status: statusBody('starting') });
+    h.shell.start();
+    await settle();
+    expect(h.shell.view.value.frameSrc).toBeUndefined();
+    expect(h.shell.view.value.frameText).toBe('The preview node is starting.');
+    expect(urlCalls(h)).toStrictEqual([]);
+  });
+
+  it('asks for the overlay and then for the URL once the node is ready', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t1`),
+    );
+    expect(
+      h.calls.filter((url) => !url.startsWith('/api/status')),
+    ).toStrictEqual(['/api/overlay', '/api/preview-url?path=%2F']);
+    expect(h.shell.view.value.frameText).toBeUndefined();
+  });
+
+  it('asks again after the node restarts, and not twice in one ready period', async () => {
+    const h = harness({ status: statusBody('ready') });
+    const stop = h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.setStatus(statusBody('ready'));
+    h.fireTimers();
+    await settle();
+    expect(urlCalls(h)).toHaveLength(1);
+    h.setStatus(statusBody('restarting'));
+    h.fireTimers();
+    await settle();
+    expect(h.shell.view.value.frameText).toBe(
+      'The preview node is restarting.',
+    );
+    h.setStatus(statusBody('ready'));
+    h.fireTimers();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    stop();
+  });
+
+  it('does nothing on reload before the node has answered', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.reload();
+    await settle();
+    expect(urlCalls(h)).toStrictEqual([]);
+  });
+
+  it('shows the node error, and a failed node says its first line', async () => {
+    const h = harness({ status: statusBody('failed') });
+    h.shell.start();
+    await settle();
+    expect(h.shell.view.value.frameText).toBe('The preview node failed: boom');
+    expect(h.shell.view.value.status?.isolation).toBeUndefined();
+  });
+
+  it('shows the frame waiting text when the status has no node part, and the status bar still updates', async () => {
+    const h = harness({ status: { bundle: null, changesetSize: 3 } });
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.status?.saved).toBe('3 saved changes'),
+    );
+    expect(h.shell.view.value.frameText).toBe(en.frameWaiting);
+  });
+
+  it('shows the status bar texts of each answer', async () => {
+    const h = harness({
+      status: statusBody('starting', {
+        changesetSize: 1,
+        renderMode: 'fresh',
+      }),
+    });
+    h.shell.start();
+    await settle();
+    expect(h.shell.view.value.status).toStrictEqual({
+      saved: '1 saved change',
+      build: undefined,
+      sync: undefined,
+      isolation: 'Preview mode: fresh',
+    });
+  });
+
+  it('keeps the frame text of a node that is not ready, and clears it when ready', async () => {
+    const h = harness({ status: statusBody('starting') });
+    h.shell.start();
+    await settle();
+    h.setStatus(statusBody('ready'));
+    h.fireTimers();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    expect(h.shell.view.value.frameText).toBeUndefined();
+  });
+
+  it('shows the origin message alone on another origin, and asks no more', async () => {
+    const h = harness({
+      status: statusBody('ready'),
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return {
+          status: 403,
+          body: { error: 'cross-origin', message: 'not origins.cms' },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.originOnly).toBe(true));
+    expect(h.shell.view.value.frameSrc).toBeUndefined();
+    expect(h.shell.view.value.frameText).toBeUndefined();
+    h.setStatus({ ...statusBody('ready'), changesetSize: 9 });
+    h.fireTimers();
+    await settle();
+    expect(urlCalls(h)).toHaveLength(1);
+    expect(h.shell.view.value.status?.saved).toBeUndefined();
+  });
+
+  it('asks again on the next read after a failed URL request, and says why', async () => {
+    let refused = true;
+    const h = harness({
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        if (refused)
+          return {
+            status: 500,
+            body: { error: 'x', code: 'x', message: 'no' },
+          };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t2`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.message).toStrictEqual({
+        level: 'error',
+        text: 'Could not reach the server: no',
+      }),
+    );
+    expect(h.shell.view.value.frameSrc).toBeUndefined();
+    refused = false;
+    h.fireTimers();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.frameSrc).toBe(`${ORIGIN}/?preview_token=t2`),
+    );
+  });
+
+  it('keeps going when the overlay cannot be read, and says so as an error', async () => {
+    const h = harness({
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 500, body: { message: 'bad overlay' } };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'Could not reach the server: bad overlay',
+    });
+  });
+
+  it('posts the saved working copy of the overlay to the frame', async () => {
+    const saved = { documents: { 'blog/a': { title: 'Saved' } }, media: {} };
+    const h = harness({
+      status: statusBody('ready'),
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay')) return { status: 200, body: saved };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenCalledExactlyOnceWith(
+      {
+        type: 'preview:draft',
+        protocol: 2,
+        documents: { 'blog/a': { title: 'Saved' } },
+        media: {},
+      },
+      ORIGIN,
+    );
+  });
+
+  it('posts nothing before the URL names an origin', async () => {
+    const h = harness({
+      status: statusBody('ready'),
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return { status: 500, body: { error: 'x', code: 'x', message: 'no' } };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() =>
+      expect(h.shell.view.value.message?.text).toBe(
+        'Could not reach the server: no',
+      ),
+    );
+    h.fireTimers();
+    expect(h.frame.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('posts nothing while there is no frame', async () => {
+    const h = harness({ status: statusBody('ready'), frameMissing: true });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.fireTimers();
+    expect(h.frame.postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('the shell and the frame', () => {
+  it('reads the page and its documents from the frame, and keeps the render time', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
+    });
+    expect(h.shell.view.value.path).toBe('/blog');
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'ok',
+      text: 'Page ready: /blog',
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a', 'authors/b'],
+        limits: [],
+        renderMs: 9,
+      },
+    });
+    expect(h.shell.view.value.documents).toStrictEqual(['blog/a', 'authors/b']);
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'ok',
+      text: 'Rendered /blog in 9 ms',
+    });
+  });
+
+  it('ignores a message from another window, another origin, or before any URL', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/early', protocol: 2 },
+    });
+    expect(h.shell.view.value.path).toBeUndefined();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: {},
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/evil', protocol: 2 },
+    });
+    h.deliver({
+      source: h.frame,
+      origin: 'http://evil.localhost',
+      data: { type: 'preview:ready', path: '/evil', protocol: 2 },
+    });
+    expect(h.shell.view.value.path).toBeUndefined();
+  });
+
+  it('ignores a message that is not the protocol', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const before = h.shell.view.value;
+    h.deliver({ source: h.frame, origin: ORIGIN, data: { type: 'other' } });
+    expect(h.shell.view.value).toBe(before);
+  });
+
+  it('shows a mismatch of protocol as an error', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 1 },
+    });
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: en.previewMismatch,
+    });
+  });
+
+  it('shows a failed render, and a superseded one (409) not at all', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    const shown = h.shell.view.value.message;
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:error',
+        path: '/',
+        status: 409,
+        message: '{"code":"superseded"}',
+      },
+    });
+    expect(h.shell.view.value.message).toBe(shown);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:error',
+        path: '/',
+        status: 503,
+        message: '{"message":"bad\\nstack"}',
+      },
+    });
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: "The site's code did not load: bad",
+    });
+  });
+});
+
+describe('the shell and the browser check (9.4)', () => {
+  it('reports no answer when the frame loads and five seconds pass without preview:ready', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const created = h.timers.length;
+    h.shell.frameLoaded();
+    expect(h.timers.slice(created).map((timer) => timer.ms)).toStrictEqual([
+      5000,
+    ]);
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(true);
+  });
+
+  it('does not report when preview:ready came before the load', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    const created = h.timers.length;
+    h.shell.frameLoaded();
+    expect(h.timers.slice(created)).toStrictEqual([]);
+    expect(h.shell.view.value.unanswered).toBe(false);
+  });
+
+  it('does not report for a load that no URL of the shell started', () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    const created = h.timers.length;
+    h.shell.frameLoaded();
+    expect(h.timers.slice(created)).toStrictEqual([]);
+  });
+
+  it('checks only the first load of a navigation', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    const created = h.timers.length;
+    h.shell.frameLoaded();
+    expect(h.timers.slice(created)).toStrictEqual([]);
+  });
+
+  it('clears the message when preview:ready comes after it', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(true);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    expect(h.shell.view.value.unanswered).toBe(false);
+  });
+
+  it('ends the wait when the bridge answers, so a later timer does not report', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(false);
+  });
+
+  it('ends the wait on a protocol mismatch too, since the bridge did answer', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 1 },
+    });
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(false);
+  });
+
+  it('does not start the check after a mismatch that came before the frame loaded', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 1 },
+    });
+    h.shell.frameLoaded();
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(false);
+  });
+
+  it('fetches the overlay again on each page ready, and not only once per open', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    await vi.waitFor(() =>
+      expect(
+        h.calls.filter((url) => url.startsWith('/api/overlay')),
+      ).toHaveLength(2),
+    );
+  });
+
+  it('reloads the page the frame is on, not the homepage', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
+    });
+    h.shell.reload();
+    await vi.waitFor(() =>
+      expect(urlCalls(h)).toStrictEqual([
+        '/api/preview-url?path=%2F',
+        '/api/preview-url?path=%2Fblog',
+      ]),
+    );
+  });
+
+  it('removes its message listener when stopped', async () => {
+    const h = harness({ status: statusBody('ready') });
+    const stop = h.shell.start();
+    expect(h.listeners.get('message')?.size).toBe(1);
+    stop();
+    expect(h.listeners.get('message')?.size ?? 0).toBe(0);
+  });
+
+  it('reloads the preview with a new URL, and starts the check again at its load', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(true);
+    h.shell.reload();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    expect(h.shell.view.value.unanswered).toBe(false);
+    const created = h.timers.length;
+    h.shell.frameLoaded();
+    expect(h.timers.slice(created).map((timer) => timer.ms)).toStrictEqual([
+      5000,
+    ]);
+  });
+
+  it('ends the wait of the old load when the frame is reloaded', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.shell.reload();
+    await vi.waitFor(() => expect(urlCalls(h)).toHaveLength(2));
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(false);
+  });
+
+  it('does nothing on reload while the node is not ready', async () => {
+    const h = harness({ status: statusBody('starting') });
+    h.shell.start();
+    await settle();
+    h.shell.reload();
+    await settle();
+    expect(urlCalls(h)).toStrictEqual([]);
+  });
+});
+
+describe('the shell stops', () => {
+  it('stops its reads, its listener and its wait, and ignores the frame afterwards', async () => {
+    const h = harness({ status: statusBody('ready') });
+    const stop = h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    const calls = h.calls.length;
+    stop();
+    h.fireTimers();
+    await settle();
+    expect(h.calls).toHaveLength(calls);
+    expect(h.shell.view.value.unanswered).toBe(false);
+    expect(h.listeners.get('message')?.size ?? 0).toBe(0);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/late', protocol: 2 },
+    });
+    expect(h.shell.view.value.path).toBeUndefined();
+  });
+
+  it('listens to the page messages only', () => {
+    const h = harness();
+    h.shell.start();
+    expect(h.listenedTo).toStrictEqual(['message']);
+  });
+});
+
+describe('scheduleTimeout', () => {
+  it('runs once after the delay', async () => {
+    const run = vi.fn();
+    scheduleTimeout(run, 0);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('does not run when it is cancelled before the delay', async () => {
+    const run = vi.fn();
+    const cancel = scheduleTimeout(run, 0);
+    cancel();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(run).not.toHaveBeenCalled();
+  });
+});

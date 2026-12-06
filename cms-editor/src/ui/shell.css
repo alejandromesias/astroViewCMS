@@ -1,0 +1,89 @@
+/* The shell's one stylesheet (PHASE-3-DESIGN 13): plain and legible, system fonts, no component library. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: Canvas;
+  color: CanvasText;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(12rem, 18rem) 1fr;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.5rem 1rem;
+  min-height: 100vh;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+
+main > h1 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+main > p[data-testid="site-name"] {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+aside {
+  overflow: auto;
+}
+
+aside h2 {
+  font-size: 1rem;
+}
+
+aside ul {
+  padding-left: 1.25rem;
+}
+
+section[aria-label] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+iframe {
+  width: 100%;
+  min-height: 70vh;
+  border: 1px solid GrayText;
+}
+
+footer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: baseline;
+}
+
+footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+footer p[data-level="error"] {
+  color: #b00020;
+  margin: 0;
+}
+
+footer p[data-level="ok"] {
+  margin: 0;
+}
+
+@media (max-width: 40rem) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}

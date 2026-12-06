@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { en } from './en.ts';
+
+describe('en', () => {
+  it('has the text of every plain key, exactly', () => {
+    expect(en.appTitle).toBe('Editor');
+    expect(en.previewTitle).toBe('Site preview');
+    expect(en.documentsHeading).toBe('Documents on this page');
+    expect(en.noDocuments).toBe('This page reads no documents.');
+    expect(en.frameWaiting).toBe(
+      'The preview opens when the preview node is ready.',
+    );
+    expect(en.nodeStopped).toBe('The preview node is stopped.');
+    expect(en.nodeStarting).toBe('The preview node is starting.');
+    expect(en.nodeRestarting).toBe('The preview node is restarting.');
+    expect(en.previewUnanswered).toBe(
+      'The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview.',
+    );
+    expect(en.reloadPreview).toBe('Reload preview');
+    expect(en.notCmsOrigin).toBe(
+      'Open the editor on origins.cms. This address is another origin, where the preview and saving do not work.',
+    );
+    expect(en.previewMismatch).toBe(
+      'The preview bundle speaks another protocol version: rebuild the site, or update the editor.',
+    );
+    expect(en.renderTimeout).toBe(
+      'The render ran too long and was stopped. Reload the preview to try again.',
+    );
+    expect(en.neverSynced).toBe('Not synced yet');
+    expect(en.buildStates).toStrictEqual({
+      off: 'Builds are off',
+      idle: 'No build running',
+      building: 'Building the site',
+    });
+    expect(en.isolationModes).toStrictEqual({
+      fresh: 'fresh',
+      shared: 'shared',
+      'auto (checking)': 'auto, checking',
+    });
+  });
+
+  it('builds the texts with a name, a number or a line, exactly', () => {
+    expect(en.nodeFailed('boom')).toBe('The preview node failed: boom');
+    expect(en.pageReady('/blog')).toBe('Page ready: /blog');
+    expect(en.rendered('/blog', 12)).toBe('Rendered /blog in 12 ms');
+    expect(en.rendered('/blog', 1234)).toBe('Rendered /blog in 1,234 ms');
+    expect(en.renderFailed('/blog', 'bad')).toBe('Could not render /blog: bad');
+    expect(en.renderWorkerFailed('x is not a function')).toBe(
+      "The site's code did not load: x is not a function",
+    );
+    expect(en.requestFailed('offline')).toBe(
+      'Could not reach the server: offline',
+    );
+    expect(en.buildFailed('Error: x')).toBe('Build failed: Error: x');
+    expect(en.synced('10:05:09')).toBe('Synced at 10:05:09');
+    expect(en.syncFailed('git fetch failed')).toBe(
+      'Sync failed: git fetch failed',
+    );
+    expect(en.isolation('fresh')).toBe('Preview mode: fresh');
+  });
+
+  it('says the number of saved changes, with the singular for one', () => {
+    expect(en.savedChanges(0)).toBe('No saved changes');
+    expect(en.savedChanges(1)).toBe('1 saved change');
+    expect(en.savedChanges(2)).toBe('2 saved changes');
+    expect(en.savedChanges(1000)).toBe('1,000 saved changes');
+  });
+});

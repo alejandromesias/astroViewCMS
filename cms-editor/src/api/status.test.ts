@@ -9,6 +9,7 @@ import {
   STATUS_IDLE_POLL_MS,
   STATUS_POLL_MS,
   startStatusPolling,
+  withoutFailedPublish,
 } from './status.ts';
 
 /** The answer `fetch` gives in these tests: its JSON is read at once, so a test waits only for microtasks. */
@@ -448,5 +449,74 @@ describe('startStatusPolling', () => {
     await flush();
     expect(onChange).not.toHaveBeenCalled();
     expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('hands the whole answer of every read to onBody, changed or not, and needs no onChange', async () => {
+    const { schedule, runs } = manualSchedule();
+    const onBody = vi.fn<(body: StatusAnswerBody) => void>();
+    const stop = startStatusPolling({
+      fetchImpl: fetchAnswering(statusAnswer('idle'), statusAnswer('idle')),
+      onBody,
+      schedule,
+    });
+    await flush();
+    expect(onBody).toHaveBeenCalledExactlyOnceWith({
+      bundle: null,
+      publish: { state: 'idle', error: null },
+      errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
+    });
+    runs[0]?.run();
+    await flush();
+    expect(onBody).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('does not call onBody for a read that failed', async () => {
+    const onBody = vi.fn<(body: StatusAnswerBody) => void>();
+    const stop = startStatusPolling({
+      fetchImpl: fetchAnswering(answerWith({ error: 'x' }, 500)),
+      onBody,
+      schedule: manualSchedule().schedule,
+    });
+    await flush();
+    expect(onBody).not.toHaveBeenCalled();
+    stop();
+  });
+});
+
+describe('withoutFailedPublish', () => {
+  it('shows a failed publish as idle, with no error, and keeps every other state', () => {
+    expect(
+      withoutFailedPublish({
+        state: 'failed',
+        error: 'x',
+        upstreamBuildFailed: null,
+      }),
+    ).toStrictEqual({ state: 'idle', error: null, upstreamBuildFailed: null });
+    expect(
+      withoutFailedPublish({
+        state: 'publishing',
+        error: null,
+        upstreamBuildFailed: null,
+      }),
+    ).toStrictEqual({
+      state: 'publishing',
+      error: null,
+      upstreamBuildFailed: null,
+    });
+  });
+});
+
+describe('startStatusPolling default busy state', () => {
+  it('waits the idle interval after a first read that fails, unless the caller says the state was busy', async () => {
+    const { schedule, runs } = manualSchedule();
+    const stop = startStatusPolling({
+      fetchImpl: fetchAnswering(answerWith({ error: 'x' }, 500)),
+      onChange: vi.fn(),
+      schedule,
+    });
+    await flush();
+    expect(runs.map((run) => run.ms)).toStrictEqual([STATUS_IDLE_POLL_MS]);
+    stop();
   });
 });

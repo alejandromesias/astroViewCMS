@@ -84,7 +84,9 @@ export function withoutFailedPublish(status: PublishStatus): PublishStatus {
 export interface StatusPollOptions {
   readonly fetchImpl: FetchLike;
   /** Called with the status when it differs from the one reported before. A failed read reports nothing. */
-  readonly onChange: (status: PublishStatus) => void;
+  readonly onChange?: (status: PublishStatus) => void;
+  /** Called with the whole answer of every answered read, changed or not (the status bar reads more than the publish part). */
+  readonly onBody?: (body: StatusAnswerBody) => void;
   /** The milliseconds between two reads while a publish runs or the preview changes. */
   readonly intervalMs?: number;
   /** The milliseconds between two reads while nothing runs. */
@@ -112,6 +114,7 @@ export function startStatusPolling(options: StatusPollOptions): () => void {
   const {
     fetchImpl,
     onChange,
+    onBody,
     intervalMs = STATUS_POLL_MS,
     idleIntervalMs = STATUS_IDLE_POLL_MS,
     schedule = scheduleTimeout,
@@ -134,10 +137,11 @@ export function startStatusPolling(options: StatusPollOptions): () => void {
       const status = publishStatusOf(answer.body);
       const text = JSON.stringify(status);
       busy = status.state === 'publishing' || previewChanging(status);
+      onBody?.(answer.body);
       onRead?.(status);
       if (text !== reported) {
         reported = text;
-        onChange(status);
+        onChange?.(status);
       }
     }
     cancelNext = schedule(

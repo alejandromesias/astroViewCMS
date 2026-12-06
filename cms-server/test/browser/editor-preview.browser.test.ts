@@ -2,7 +2,6 @@
 // preview on preview.localhost. Two host names, so the preview cookie is the preview's own (PHASE-2-DESIGN 5.7). Node
 // runs the test and drives Chromium with Playwright, the one the workspace already has (preview-render-server's devDependency).
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import {
   type Browser,
@@ -12,13 +11,9 @@ import {
   type Page,
 } from 'playwright';
 import { bundleJsonSchema } from 'preview-contract';
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
-import { type CmsConfig, parseConfig } from '../../src/config/schema.ts';
-import { type Running, realDeps, run } from '../../src/run.ts';
-import { makeTestRoot, removeTestRoot, seedRemote } from '../helpers/git.ts';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { withRig } from './rig.ts';
 
-const CMS_DIR = path.resolve(import.meta.dirname, '../..');
-const RENDERER_DIR = path.resolve(CMS_DIR, '../preview-render-server');
 const BUNDLE = inject('bundleDir');
 // The page the editor opens: its author card is the author document, and its title is the post document.
 const PAGE = '/blog/blog-1';
@@ -41,66 +36,6 @@ afterAll(async () => {
 function browserOf(): Browser {
   if (browser === undefined) throw new Error('Chromium did not start');
   return browser;
-}
-
-/** A port that is free right now on 127.0.0.1. */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
-interface Rig {
-  readonly running: Running;
-  readonly cmsOrigin: string;
-  readonly previewOrigin: string;
-}
-
-/**
- * Starts the CMS on cms.localhost and its gated preview node on preview.localhost, from the built bundle (no build),
- * then runs `check`. Both are stopped, and the repo removed, whatever `check` does.
- */
-async function withRig(check: (rig: Rig) => Promise<void>): Promise<void> {
-  const root = await makeTestRoot();
-  const configPath = path.join(root, 'cms.config.ts');
-  const cmsOrigin = `http://cms.localhost:${await freePort()}`;
-  const previewOrigin = `http://preview.localhost:${await freePort()}`;
-  const config: CmsConfig = parseConfig({
-    site: 'sample-site',
-    remote: await seedRemote(root),
-    previewSiteConfig: 'preview-render-server/sites/sample-site.config.ts',
-    origins: { cms: cmsOrigin, preview: previewOrigin },
-  });
-  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  let running: Running | undefined;
-  try {
-    running = await run(
-      ['--bundle', BUNDLE, configPath],
-      {},
-      {
-        ...realDeps,
-        loadConfig: () =>
-          Promise.resolve({
-            ...config,
-            previewSiteConfig: path.join(
-              RENDERER_DIR,
-              'sites',
-              'sample-site.config.ts',
-            ),
-          }),
-        logger,
-      },
-    );
-    await check({ running, cmsOrigin, previewOrigin });
-  } finally {
-    await running?.stop();
-    await removeTestRoot(root);
-  }
 }
 
 /**
@@ -154,7 +89,7 @@ async function editValue(
 
 describe('the editor on the CMS origin drives the preview on its own origin', () => {
   it('the iframe fetches with the cookie of the token exchange, the same preview opened top-level answers 401, and a draft changes the preview', async () => {
-    await withRig(async ({ cmsOrigin, previewOrigin }) => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
         const page = await openEditor(context, cmsOrigin);
@@ -191,7 +126,7 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
         fs.readFileSync(path.join(BUNDLE, 'manifest', 'bundle.json'), 'utf8'),
       ),
     );
-    await withRig(async ({ running, cmsOrigin, previewOrigin }) => {
+    await withRig(BUNDLE, async ({ running, cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
         const page = await openEditor(context, cmsOrigin);
