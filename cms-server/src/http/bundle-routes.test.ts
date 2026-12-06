@@ -96,6 +96,8 @@ describe('GET /api/status with the preview status (2.9c)', () => {
     renamed: [],
     changesetSize: 3,
     publish: { state: 'idle', error: null },
+    renderMode: 'shared',
+    renderSpares: null,
     errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
   } as const;
 

@@ -119,6 +119,8 @@ function rig(options: RigOptions = {}) {
   const log = spyLog();
   const status: Status = createStatus({
     builder: 'on',
+    renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => ({
       state: 'ready',
       port: 4401,

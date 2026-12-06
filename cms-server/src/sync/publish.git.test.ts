@@ -138,6 +138,8 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
   const guard = createDeleteGuard();
   const status = createStatus({
     builder: 'on',
+    renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => ({
       state: 'ready',
       port: 4401,

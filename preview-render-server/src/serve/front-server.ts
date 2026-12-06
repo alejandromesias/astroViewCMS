@@ -4,6 +4,8 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http';
+import { handlePoolRoute } from '../pool/front.ts';
+import type { RenderPool } from '../pool/pool.ts';
 import type { Gate } from './gate.ts';
 import { serveStatic } from './static.ts';
 
@@ -20,10 +22,12 @@ interface FrontServerOptions {
   readonly handler: AdapterHandler;
   readonly csp: string;
   readonly gate: Gate;
+  /** The render pool: when set, `/__preview/render` and `/__preview/warm` go to it, not to the handler. */
+  readonly pool?: RenderPool;
 }
 
 // Order per PHASE-2-DESIGN 5.7: the CSP header on every response, the gate, static
-// files, then the adapter's routes.
+// files, the render pool's routes, then the adapter's routes.
 export function createFrontServer(options: FrontServerOptions): Server {
   return createServer((req, res) => {
     void respond(options, req, res);
@@ -57,6 +61,7 @@ async function respond(
       return;
     }
     if (serveStatic(options.clientDir, req, res)) return;
+    if (options.pool && (await handlePoolRoute(options.pool, req, res))) return;
     await options.handler(req, res, () => notFound(res));
   } catch (error) {
     console.error(error);

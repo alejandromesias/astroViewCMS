@@ -7,10 +7,11 @@
 // over CEILING_MB at SAVES saves (a backstop). Commit charge is read from outside the process (commitBytes), on Windows
 // only; elsewhere it is not measured and the budget is not checked. rss (the working set, which Windows trims under
 // load) and private memory are printed for information only. The weekly Windows job runs it.
+
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import {
   ask,
   childEnv,

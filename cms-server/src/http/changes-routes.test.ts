@@ -792,6 +792,8 @@ describe('PUT /api/changes: the publish gate (2.10l)', () => {
   it('answers 409 publish-in-progress and writes nothing while a publish holds the gate, and saves again once it answers', async () => {
     const status = createStatus({
       builder: 'off',
+      renderMode: () => 'shared',
+      renderSpares: () => null,
       node: () => ({
         state: 'ready',
         port: 4401,

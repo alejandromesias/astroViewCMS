@@ -4,6 +4,7 @@
 // from the repo once, then kept until an event that can change it calls `invalidateChangeset` (2.12d-3).
 import type { StatusBody } from 'cms-contract';
 import type { RenamedDocument } from '../documents/reapply.ts';
+import type { RenderModeName } from './render-mode.ts';
 import type { Supervisor } from './supervisor.ts';
 
 /** Where the builder stands: `off` with --bundle, otherwise idle, building, or failed (the last build failed). */
@@ -71,6 +72,10 @@ export interface Status extends StatusSource {
 export interface StatusOptions {
   readonly builder: 'on' | 'off';
   readonly node: () => ReturnType<Supervisor['status']>;
+  /** The render isolation mode to show (render-mode.ts), read on each snapshot. */
+  readonly renderMode: () => RenderModeName;
+  /** The warm spares the node keeps (render-mode.ts), or null before it has answered. */
+  readonly renderSpares: () => number | null;
   readonly changedPaths: () => Promise<readonly unknown[]>;
 }
 
@@ -90,7 +95,7 @@ interface Values {
 
 /** Makes the status holder. Its fields start empty, and the builder's state is `off` when the builder is off. */
 export function createStatus(options: StatusOptions): Status {
-  const { builder, node, changedPaths } = options;
+  const { builder, node, renderMode, renderSpares, changedPaths } = options;
   const values: Values = {
     buildState: builder === 'off' ? 'off' : 'idle',
     buildError: null,
@@ -177,6 +182,8 @@ export function createStatus(options: StatusOptions): Status {
         lastSync: values.lastSync,
         syncError: values.syncError,
         renamed: values.renamed,
+        renderMode: renderMode(),
+        renderSpares: renderSpares(),
         changesetSize: await changesetSize(),
         publish: values.publish,
         errors: {

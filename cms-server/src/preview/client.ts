@@ -45,6 +45,9 @@ interface PreviewClientOptions {
   readonly nodeState: () => ReturnType<Supervisor['status']>['state'];
   /** The status snapshot. It is read only when the node is not ready, to name the build or node error. */
   readonly status: StatusSource;
+  /** Gets the `x-avc-render-mode` and `x-avc-render-spares` headers of every answer of the node (null when it has none), so the
+   *  status can show them. */
+  readonly onRenderMode?: (mode: string | null, spares: string | null) => void;
   /** The HTTP call. Default: the global fetch. */
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
@@ -74,6 +77,7 @@ export function createPreviewClient(
 ): PreviewNodeClient {
   const { port, secret, nodeState, status } = options;
   const send = options.fetch ?? fetch;
+  const onRenderMode = options.onRenderMode ?? (() => undefined);
 
   /** The text of a 503 while the node is not ready: the build error first, then the node's error, then the generic text. */
   async function notReadyText(): Promise<string> {
@@ -92,7 +96,7 @@ export function createPreviewClient(
     if (nodeState() !== 'ready')
       throw new PreviewUnavailableError(await notReadyText());
     try {
-      return await send(`http://127.0.0.1:${port}${path}`, {
+      const response = await send(`http://127.0.0.1:${port}${path}`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${secret}`,
@@ -101,6 +105,11 @@ export function createPreviewClient(
         body,
         signal: AbortSignal.timeout(timeoutMs),
       });
+      onRenderMode(
+        response.headers.get('x-avc-render-mode'),
+        response.headers.get('x-avc-render-spares'),
+      );
+      return response;
     } catch {
       // The node can stop between the state check and the call, so a refused connection is no answer either.
       throw new PreviewUnavailableError(PREVIEW_UNAVAILABLE_TEXT);

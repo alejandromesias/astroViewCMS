@@ -7,6 +7,8 @@ import { createPublishGate, type WorkTx } from './publish-gate.ts';
 function statusOf() {
   return createStatus({
     builder: 'off',
+    renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => ({
       state: 'ready',
       port: 4401,

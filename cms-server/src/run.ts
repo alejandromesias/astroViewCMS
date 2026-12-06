@@ -3,6 +3,7 @@
 // call is a field of RunDeps, and the real one is the default, so a test can replace any of them.
 import type { Server } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
+import type { RenderIsolationSettings } from 'preview-contract';
 import { ZodError } from 'zod';
 import {
   type BundleSource,
@@ -35,6 +36,7 @@ import {
 } from './preview/bundle-lifecycle.ts';
 import { createPreviewClient } from './preview/client.ts';
 import { checkAstroResolves } from './preview/dependencies.ts';
+import { createRenderModeTracker } from './preview/render-mode.ts';
 import {
   createStateStore,
   readState,
@@ -54,6 +56,7 @@ import {
 import type { MediaFiles } from './save/context.ts';
 import { createDeleteGuard } from './save/delete-guard.ts';
 import { startServer } from './server.ts';
+import { readRenderIsolation } from './site/render-isolation.ts';
 import { readVersions } from './site/versions.ts';
 import { createPollLoop, type PollLoop } from './sync/poll.ts';
 import { type Builds, createPublish } from './sync/publish.ts';
@@ -90,6 +93,8 @@ export interface RunDeps {
   createBuilder: (options: BuildCommitOptions) => Builder;
   startServer: (deps: AppDeps, port: number) => Promise<Server>;
   createSupervisor: (options: SupervisorOptions) => Supervisor;
+  /** The render isolation settings of the site config file (3.0d). */
+  readRenderIsolation: (file: string) => Promise<RenderIsolationSettings>;
   logger: Logger;
 }
 
@@ -105,6 +110,7 @@ export const realDeps: RunDeps = {
   createBuilder,
   startServer,
   createSupervisor,
+  readRenderIsolation,
   logger,
 };
 
@@ -203,9 +209,16 @@ export async function run(
     siteConfig: resolve(configDir, config.previewSiteConfig),
   });
   // The builder is on unless --bundle names a folder. With --bundle there is no lifecycle: no trigger runs (2.9c).
+  // The render isolation settings of the site config, which the node reads too (3.0d).
+  const renderIsolation = await deps.readRenderIsolation(
+    resolve(configDir, config.previewSiteConfig),
+  );
+  const renderMode = createRenderModeTracker(renderIsolation.mode);
   const status = createStatus({
     builder: args.bundleDir === undefined ? 'on' : 'off',
     node: () => supervisor.status(),
+    renderMode: () => renderMode.current(),
+    renderSpares: () => renderMode.spares(),
     changedPaths: () => openedRepo.changedPaths(),
   });
   // The publish gate (2.10l): one per app, shared by the saves, the poll loop and the publish.
@@ -293,6 +306,7 @@ export async function run(
     secret: secrets.previewInternalSecret,
     nodeState: () => supervisor.status().state,
     status,
+    onRenderMode: (mode, spares) => renderMode.record(mode, spares),
   });
   const media: MediaFiles = {
     stagingDir: join(siteDir, 'staging'),
@@ -351,12 +365,14 @@ export async function run(
     site: {
       site: config.site,
       previewOrigin: config.origins.preview,
+      renderIsolation,
       versions,
     },
     // GET /api/diagnostics (3.3b): the scrubbed report. The preview secrets are never shown; the folder of cms.config.ts is `.`.
     diagnostics: {
       site: config.site,
       versions,
+      renderIsolation,
       remote: config.remote,
       siteFolder: configDir,
       secrets: [secrets.previewTokenSecret, secrets.previewInternalSecret],
