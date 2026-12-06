@@ -164,8 +164,9 @@ A pure function turns a collection's schema (with 2.14c's markers and `ui` hints
 | `boolean` | `boolean` | checkbox |
 | `array` | `list` | items with add, remove, move up, move down |
 | `object` | `group` | collapsible section |
-| `oneOf` with `cmsDiscriminator` | `union` | "add block" menu by type; each item shows its type's fields |
-| anything else, `unknown`, or a collection whose schema failed to export | `json` | the fallback of 5.3 |
+| `oneOf` with `cmsDiscriminator` | `union` | "add block" menu by type; each item shows its type's fields. The discriminator is a hidden field of its branch: changing a block's type is not offered (remove and add instead) |
+| `anyOf`/`oneOf` of one schema plus `{type: "null"}` | that schema's kind, `nullable: true` | the widget of that kind; clearing writes `null` (built in 3.4a) |
+| anything else (including a `oneOf`/`anyOf` without `cmsDiscriminator` and not a nullable), `unknown`, or a collection whose schema failed to export | `json` | the fallback of 5.3 |
 
 - **Labels:** `ui.label`, else the key made readable (`meta_title` becomes "Meta title").
 - **Hidden:** `ui.hidden` hides the field; its value is kept and saved unchanged.
@@ -193,6 +194,7 @@ This is what lets done-when item 2 be a test and not a hope.
 - **On load:** each stored draft is checked against the server's revision. Same revision: restored. Different: restored and flagged "changed since you started", with "keep mine" and "discard mine". This is the same choice a `409` offers at save, shown earlier.
 - *(Review amendment.)* **A stored draft whose document no longer exists** (deleted upstream, or renamed: identity is the path, A18) is not restored into a form. It is listed under "Drafts for missing documents" with "copy as JSON" and "discard", so the text is not lost and nothing is saved to a path that no longer exists.
 - *(Review amendment.)* **Two tabs on the same document** is a stated MVP limit: the last tab to write wins in `localStorage`. A tab that receives a `storage` event for a document it holds as dirty shows "this document is being edited in another tab" on that form. No locking.
+- *(Built in 3.1b.)* The persist debounce is `DRAFT_WRITE_PAUSE_MS` = 500 ms, apart from the 120 ms render debounce. The other-tab rule fires on any `storage` event for a dirty document's key, a removal (a save or discard in the other tab) included; `storage.clear()` (key null) is ignored, since the editor never calls it.
 - **The overlay sent to the bridge** is `GET /api/overlay` merged with the dirty drafts, drafts winning; the media map likewise. This is the test editor's rule, kept.
 - **Undo:** the browser's own, per field, and "discard changes" per document. Nothing more in the MVP.
 
@@ -265,7 +267,7 @@ This is common in templates, not an AstroWind oddity. Tina avoids it by never re
 *(Review amendment.)* **The pool, precisely:**
 
 - **Newest render wins, per page.** For each page at most one render runs and one waits. A new request for the same page replaces the waiting one, which answers `superseded` (the bridge already ignores a render that is not the newest). Typing therefore costs one render per worker load, not one per keystroke.
-- **Typing under `fresh` has its own budget.** With a 120 ms debounce and a worker load of about a second, each edit waits for a worker, so the 60 and 100 ms budgets of section 8 apply to `shared` only. The `fresh` budget is set from the spike (3.0a measures how often a render finds no ready worker while typing).
+- **Typing under `fresh` has its own budget.** A fresh worker's first render takes 1.6 to 4.9 s (3.0a), so the 60 and 100 ms budgets of section 8 apply to `shared` only. The `fresh` budget is in section 6.3 and section 8.
 - **A worker that fails while loading** (the site's code throws on import) is not respawned in a loop: the pool backs off (1, 2, 4 s, up to 30 s), the status reports `render-worker-failed` with the first error line, and a render asked meanwhile answers that error instead of waiting.
 
 Bonuses of workers: a render that hangs can be stopped (`worker.terminate()` after a timeout, 10 s to start with) instead of blocking the node, and an unhandled error in site code kills one worker, not the node.

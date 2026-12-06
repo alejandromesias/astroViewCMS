@@ -133,6 +133,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - Keys absent from the schema survive a set on another path.
 - *(Readiness answers, 2026-12-05.)* The rules are pure functions, so 3.1b does not wait for 3.0c: the overlay merge takes the overlay and the drafts and returns the envelope; the missing-document check takes the document list; the other-tab rule takes the `storage` event. Fetching comes later, in the preview controller.
 - **Done when:** unit tests cover each rule of PHASE-3-DESIGN 5.4; per-file mutation 80 or more.
+- **Result (2026-12-06):** PR #111 (head `eba32a5`), landed on main with #113 (`92fda51`). Six modules and tests under `cms-editor/src/model/`. CI mutation: draft-store 92.22, missing-documents 100.00, other-tab 85.71, overlay 100.00, paths 97.62, persist 88.60. Debounce `DRAFT_WRITE_PAUSE_MS` = 500 ms (the design is silent). `storage.clear()` (key null) is ignored on purpose; any other `storage` event for a dirty document's key, including a removal, marks it edited in another tab. `setPath` replaces a scalar on the way down, so callers pass only field-tree paths. Not wired to any UI: the preview controller connects it. First push failed knip on three unused exported types. Reviewed by Reviewer-12.05. #111 and #112 were stacked on #110 and merged after it, so they reached main only through #113.
 
 #### 3.8a `npm run doctor` — free
 
@@ -149,7 +150,6 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Result (2026-12-06):** PR #107, merged as `df675f1` (branch commit `c5670f3`). Root and the five workspaces set to `Apache-2.0`; `sample-site` stays `MIT`; lockfile 8 lines, no dependency changes. Reviewed by Reviewer-11.18 (approved, no findings); all seven checks passed (fast gates, e2e and browser, mutation on changed files, CodeQL, osv-scanner and its SARIF). Open: none. Worktree `avc-wt/3.8c` still present.
 
 ### Wave 16: shell and isolation
-- **Result (2026-12-06):** PR #111 (head `eba32a5`), landed on main with #113 (`92fda51`). Six modules and tests under `cms-editor/src/model/`. CI mutation: draft-store 92.22, missing-documents 100.00, other-tab 85.71, overlay 100.00, paths 97.62, persist 88.60. Debounce `DRAFT_WRITE_PAUSE_MS` = 500 ms (the design is silent). `storage.clear()` (key null) is ignored on purpose; any other `storage` event for a dirty document's key, including a removal, marks it edited in another tab. `setPath` replaces a scalar on the way down, so callers pass only field-tree paths. Not wired to any UI: the preview controller connects it. First push failed knip on three unused exported types. Reviewed by Reviewer-12.05. #111 and #112 were stacked on #110 and merged after it, so they reached main only through #113.
 
 
 #### 3.3b Server additions — after 3.1a (for the display name)
@@ -166,7 +166,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - The browser check (PHASE-3-DESIGN 9.4, *review amendment*): the frame's `load` event fired, the node is `ready`, and no `preview:ready` came within 5 s → the "The preview did not answer; this browser probably blocks the preview cookie" message with Reload preview. The editor cannot read the frame's `401` across origins, so the check does not try.
 - The origin message in one place: on a non-CMS origin the shell shows "open `origins.cms`" and nothing else, and no button replaces it (the 2.12c "Nothing to save" note).
 - The "Reload preview" button.
-- **Done when:** a browser test opens `/editor/`, waits for ready, navigates two pages of the sample in the frame and sees each page's documents listed; a browser test with the preview cookie blocked (the context drops it, so the gate answers `401` and no `preview:ready` comes) shows the message after 5 s; logic modules 80 or more.
+- **Done when:** a browser test opens `/editor/`, waits for ready, navigates two pages of the sample in the frame and sees each page's documents listed; a browser test with the preview cookie blocked (the context drops it, so the gate answers `401` and no `preview:ready` comes) shows the message after 5 s; the CI `mutation on changed files` run lists a `.tsx` file (`app.tsx`) with a score; if it does not, fix the Stryker config here (`.tsx` joined the mutate list in 3.0c and is unproven); logic modules 80 or more.
 
 #### 3.0d Render isolation — after 3.0a, D26 · `[build]`
 
@@ -184,6 +184,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 #### 3.4a Scalar widgets and the JSON fallback — after 3.1a, 3.1b, 3.3a · `[build]`
 
 - Widgets for `string`, `text`, `markdown`, `enum`, `number`, `boolean`, `date` (written back in the file's own form), `public-image` strings (text field with a thumbnail), the document body; the `json` fallback per field (PHASE-3-DESIGN 5.3), including "Other fields"; the field registry.
+- *(Wave 15 review, Architect, 2026-12-06.)* **Nullable fields.** 3.1a sends every `oneOf`/`anyOf` without `cmsDiscriminator` to `json`, but Zod 4 emits `.nullable()` as `anyOf: [X, {type: "null"}]`, so a nullable string, date or image would fall back to the JSON editor. Rule (PHASE-3-DESIGN 5.2): an `anyOf`/`oneOf` of exactly one schema plus `{type:"null"}` is that schema's kind with `nullable: true`, and clearing the field writes `null`; any other union without the discriminator stays `json`. Change `field-tree.ts` with a test, and check AstroWind's schema for other union shapes.
 - `required` marking; `422` paths mapped to fields and the "showing the last valid version" state (5.5).
 - **Done when:** every sample document opens (blocks and other structures in the fallback for now), a scalar edit reaches the preview, and a browser test covers a text edit and a fallback edit.
 
@@ -325,6 +326,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 | 2.14j part b | the actor seam | 3.3b |
 | 2.14k | reserve `base` in the envelope | 3.7a |
 | 2.14j backlog | the parsed bundle cached in four stores; the `queues` Map in `media/metadata.ts` | when a task touches them |
+| 3.0c | depcruise exception `cms-server/editor/` to `cms-editor/src/api/` | removed by 3.5b |
 | A18 | document identity across upstream renames | later; the 2.10j warning stays |
 
 **Later (non-blocking alpha feedback):** empty until the alpha.
