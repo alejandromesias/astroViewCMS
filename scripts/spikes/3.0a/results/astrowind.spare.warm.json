@@ -1,0 +1,66 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3355,
+    "at": "2026-12-06T00:04:51.551Z"
+  },
+  "runs": [
+    {
+      "warmMs": 2033.3,
+      "readyMs": 163.2,
+      "loadMs": 125.4,
+      "answerMs": 204.4,
+      "docs": 7,
+      "secondRenderMs": 10.6,
+      "secondDocs": 0
+    },
+    {
+      "warmMs": 2696.1,
+      "readyMs": 231.3,
+      "loadMs": 179,
+      "answerMs": 352.9,
+      "docs": 7,
+      "secondRenderMs": 23,
+      "secondDocs": 0
+    },
+    {
+      "warmMs": 2793.6,
+      "readyMs": 231.2,
+      "loadMs": 166.8,
+      "answerMs": 372.8,
+      "docs": 7,
+      "secondRenderMs": 21.1,
+      "secondDocs": 0
+    }
+  ],
+  "answerMs": {
+    "n": 3,
+    "mean": 310,
+    "min": 204.4,
+    "max": 372.8,
+    "median": 352.9,
+    "p95": 372.8
+  },
+  "readyMs": {
+    "n": 3,
+    "mean": 208.6,
+    "min": 163.2,
+    "max": 231.3,
+    "median": 231.2,
+    "p95": 231.3
+  },
+  "secondRenderMs": {
+    "n": 3,
+    "mean": 18.2,
+    "min": 10.6,
+    "max": 23,
+    "median": 21.1,
+    "p95": 23
+  }
+}

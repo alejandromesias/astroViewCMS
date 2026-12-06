@@ -1,0 +1,17 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 2883,
+    "at": "2026-12-06T00:19:16.169Z"
+  },
+  "baseMB": 26.8,
+  "afterEachWorkerExitMB": [
+    194, 195.6, 197.3, 203.9, 203.8, 192.6, 196.4, 196.2, 203.3, 203.9
+  ]
+}

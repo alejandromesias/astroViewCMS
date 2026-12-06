@@ -1,0 +1,60 @@
+{
+  "site": "sample-site",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 2879,
+    "at": "2026-12-05T23:59:04.520Z"
+  },
+  "runs": [
+    {
+      "totalMs": 1915.1,
+      "loadMs": 228.6,
+      "renderMs": 1639.1,
+      "docs": 5,
+      "status": 200
+    },
+    {
+      "totalMs": 2146.1,
+      "loadMs": 118.7,
+      "renderMs": 1995.8,
+      "docs": 5,
+      "status": 200
+    },
+    {
+      "totalMs": 2534.4,
+      "loadMs": 286.7,
+      "renderMs": 2167,
+      "docs": 5,
+      "status": 200
+    }
+  ],
+  "totalMs": {
+    "n": 3,
+    "mean": 2198.5,
+    "min": 1915.1,
+    "max": 2534.4,
+    "median": 2146.1,
+    "p95": 2534.4
+  },
+  "loadMs": {
+    "n": 3,
+    "mean": 211.3,
+    "min": 118.7,
+    "max": 286.7,
+    "median": 228.6,
+    "p95": 286.7
+  },
+  "renderMs": {
+    "n": 3,
+    "mean": 1934,
+    "min": 1639.1,
+    "max": 2167,
+    "median": 1995.8,
+    "p95": 2167
+  }
+}

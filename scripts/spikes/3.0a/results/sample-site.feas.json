@@ -1,0 +1,169 @@
+{
+  "site": "sample-site",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3003,
+    "at": "2026-12-06T00:00:02.164Z"
+  },
+  "rows": [
+    {
+      "page": "home (images)",
+      "path": "/",
+      "status": 200,
+      "hash": "17e58d1d3fd3",
+      "htmlBytes": 22242,
+      "docsMain": 5,
+      "docsSharedWorker": 5,
+      "docsFreshWorker": 5,
+      "mainVsSharedWorker": {
+        "identical": false,
+        "lenA": 22242,
+        "lenB": 22242,
+        "firstDiff": 10567,
+        "ctxA": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-00655ozas\" class=\"swiper astro-swiper-00655ozas .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\"",
+        "ctxB": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-r7tq0cq6p\" class=\"swiper astro-swiper-r7tq0cq6p .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\""
+      },
+      "mainVsFreshWorker": {
+        "identical": false,
+        "lenA": 22242,
+        "lenB": 22242,
+        "firstDiff": 10567,
+        "ctxA": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-00655ozas\" class=\"swiper astro-swiper-00655ozas .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\"",
+        "ctxB": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-1mbw5e707\" class=\"swiper astro-swiper-1mbw5e707 .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\""
+      },
+      "limits": []
+    },
+    {
+      "page": "blog list",
+      "path": "/blog",
+      "status": 200,
+      "hash": "0db081c4898d",
+      "htmlBytes": 17102,
+      "docsMain": 14,
+      "docsSharedWorker": 14,
+      "docsFreshWorker": 14,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 17102,
+        "lenB": 17102
+      },
+      "mainVsFreshWorker": {
+        "identical": true,
+        "lenA": 17102,
+        "lenB": 17102
+      },
+      "limits": []
+    },
+    {
+      "page": "blog post",
+      "path": "/blog/blog-1",
+      "status": 200,
+      "hash": "e2dcd184b0e8",
+      "htmlBytes": 14837,
+      "docsMain": 11,
+      "docsSharedWorker": 11,
+      "docsFreshWorker": 11,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 14837,
+        "lenB": 14837
+      },
+      "mainVsFreshWorker": {
+        "identical": true,
+        "lenA": 14837,
+        "lenB": 14837
+      },
+      "limits": []
+    },
+    {
+      "page": "island landing/home-v2",
+      "path": "/landing/home-v2",
+      "status": 200,
+      "hash": "3243ed1364cb",
+      "htmlBytes": 26385,
+      "docsMain": 18,
+      "docsSharedWorker": 18,
+      "docsFreshWorker": 18,
+      "mainVsSharedWorker": {
+        "identical": false,
+        "lenA": 26385,
+        "lenB": 26385,
+        "firstDiff": 10640,
+        "ctxA": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-l5w2niy9f\" class=\"swiper astro-swiper-l5w2niy9f .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\"",
+        "ctxB": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-mzue2tfdf\" class=\"swiper astro-swiper-mzue2tfdf .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\""
+      },
+      "mainVsFreshWorker": {
+        "identical": false,
+        "lenA": 26385,
+        "lenB": 26385,
+        "firstDiff": 10640,
+        "ctxA": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-l5w2niy9f\" class=\"swiper astro-swiper-l5w2niy9f .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\"",
+        "ctxB": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-3bjwa3y22\" class=\"swiper astro-swiper-3bjwa3y22 .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\""
+      },
+      "limits": []
+    },
+    {
+      "page": "landing/long",
+      "path": "/landing/long",
+      "status": 200,
+      "hash": "7e2cb8dc29a1",
+      "htmlBytes": 113002,
+      "docsMain": 11,
+      "docsSharedWorker": 11,
+      "docsFreshWorker": 11,
+      "mainVsSharedWorker": {
+        "identical": false,
+        "lenA": 113002,
+        "lenB": 113002,
+        "firstDiff": 10630,
+        "ctxA": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-v8b6s3w60\" class=\"swiper astro-swiper-v8b6s3w60 .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\"",
+        "ctxB": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-6zoirtk6g\" class=\"swiper astro-swiper-6zoirtk6g .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\""
+      },
+      "mainVsFreshWorker": {
+        "identical": false,
+        "lenA": 113002,
+        "lenB": 113002,
+        "firstDiff": 10630,
+        "ctxA": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-v8b6s3w60\" class=\"swiper astro-swiper-v8b6s3w60 .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\"",
+        "ctxB": "quot;clickable&quot;:true}}\" data-uniqueclass=\"astro-swiper-pq3m69knn\" class=\"swiper astro-swiper-pq3m69knn .service-carousel\"><div class=\"swiper-wrapper\"><div class=\"swiper-slide\""
+      },
+      "limits": []
+    },
+    {
+      "page": "overlay title on /blog/blog-1",
+      "path": "/blog/blog-1",
+      "status": 200,
+      "hash": "5f73cf2d81a0",
+      "htmlBytes": 14722,
+      "docsMain": 11,
+      "docsSharedWorker": 11,
+      "docsFreshWorker": 11,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 14722,
+        "lenB": 14722
+      },
+      "mainVsFreshWorker": {
+        "identical": true,
+        "lenA": 14722,
+        "lenB": 14722
+      },
+      "limits": []
+    }
+  ],
+  "image": {
+    "url": "/_image?href=%2F_astro%2Fnoor-haddad.DicU11Jd.png&w=24&h=24&f=webp",
+    "mainStatus": 200,
+    "workerStatus": 200,
+    "mainType": "image/webp",
+    "workerType": "image/webp",
+    "mainBytes": 190,
+    "workerBytes": 190,
+    "identical": true
+  }
+}

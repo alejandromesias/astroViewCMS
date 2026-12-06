@@ -1,0 +1,27 @@
+┌─────────┬──────────────────────────────────────┬─────────────────┬────────────────────┬────────────────┬───────────────────┐
+│ (index) │ page                                 │ rawMainVsShared │ maskedMainVsShared │ rawMainVsFresh │ maskedMainVsFresh │
+├─────────┼──────────────────────────────────────┼─────────────────┼────────────────────┼────────────────┼───────────────────┤
+│ 0       │ 'astrowind.0-home'                   │ 0               │ 0                  │ 0              │ 0                 │
+│ 1       │ 'astrowind.1-build-websites-with-ai' │ 0               │ 0                  │ 0              │ 0                 │
+│ 2       │ 'astrowind.2-blog'                   │ 0               │ 0                  │ 0              │ 0                 │
+│ 3       │ 'astrowind.3-homes_mobile-app'       │ 5               │ 0                  │ 5              │ 0                 │
+│ 4       │ 'astrowind.4-about'                  │ 0               │ 0                  │ 0              │ 0                 │
+│ 5       │ 'astrowind.5-build-websites-with-ai' │ 0               │ 0                  │ 1464           │ 1464              │
+│ 6       │ 'sample-site.0-home'                 │ 3               │ 0                  │ 3              │ 0                 │
+│ 7       │ 'sample-site.1-blog'                 │ 0               │ 0                  │ 0              │ 0                 │
+│ 8       │ 'sample-site.2-blog_blog-1'          │ 0               │ 0                  │ 0              │ 0                 │
+│ 9       │ 'sample-site.3-landing_home-v2'      │ 3               │ 0                  │ 3              │ 0                 │
+│ 10      │ 'sample-site.4-landing_long'         │ 15              │ 0                  │ 15             │ 0                 │
+│ 11      │ 'sample-site.5-blog_blog-1'          │ 0               │ 0                  │ 0              │ 0                 │
+└─────────┴──────────────────────────────────────┴─────────────────┴────────────────────┴────────────────┴───────────────────┘
+baseline (main vs main, one node):
+astrowind.base0-about raw chunks differing: 0 masked: 0
+astrowind.base0-blog raw chunks differing: 0 masked: 0
+astrowind.base0-build-websites-with-ai raw chunks differing: 0 masked: 0
+astrowind.base0-home raw chunks differing: 0 masked: 0
+astrowind.base0-homes_mobile-app raw chunks differing: 5 masked: 0
+sample-site.base0-blog raw chunks differing: 0 masked: 0
+sample-site.base0-blog_blog-1 raw chunks differing: 0 masked: 0
+sample-site.base0-home raw chunks differing: 3 masked: 0
+sample-site.base0-landing_home-v2 raw chunks differing: 3 masked: 0
+sample-site.base0-landing_long raw chunks differing: 15 masked: 0

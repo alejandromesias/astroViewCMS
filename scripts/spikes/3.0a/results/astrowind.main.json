@@ -1,0 +1,65 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3205,
+    "at": "2026-12-06T00:00:39.329Z"
+  },
+  "importMs": 146.8,
+  "loadMemoryMB": {
+    "before": {
+      "privateMB": 26.8,
+      "workingSetMB": 47
+    },
+    "afterImport": {
+      "privateMB": 51.5,
+      "workingSetMB": 82.7
+    },
+    "afterRenders": {
+      "privateMB": 230.3,
+      "workingSetMB": 229
+    }
+  },
+  "sequence": [
+    {
+      "path": "/",
+      "ms": 3154.6,
+      "docs": 7,
+      "status": 200,
+      "serverRenderMs": 436.9
+    },
+    {
+      "path": "/",
+      "ms": 55.4,
+      "docs": 0,
+      "status": 200,
+      "serverRenderMs": 40.5
+    },
+    {
+      "path": "/",
+      "ms": 28.9,
+      "docs": 0,
+      "status": 200,
+      "serverRenderMs": 19.1
+    },
+    {
+      "path": "/build-websites-with-ai",
+      "ms": 39.4,
+      "docs": 0,
+      "status": 200,
+      "serverRenderMs": 30.7
+    },
+    {
+      "path": "/build-websites-with-ai",
+      "ms": 16.6,
+      "docs": 0,
+      "status": 200,
+      "serverRenderMs": 8.7
+    }
+  ]
+}

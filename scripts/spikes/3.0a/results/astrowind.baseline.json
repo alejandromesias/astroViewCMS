@@ -1,0 +1,20 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3384,
+    "at": "2026-12-06T00:04:06.178Z"
+  },
+  "pages": [
+    "/",
+    "/build-websites-with-ai",
+    "/blog",
+    "/homes/mobile-app",
+    "/about"
+  ]
+}

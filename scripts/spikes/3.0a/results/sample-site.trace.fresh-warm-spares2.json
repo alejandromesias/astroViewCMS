@@ -1,0 +1,158 @@
+{
+  "site": "sample-site",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3292,
+    "at": "2026-12-06T00:12:14.413Z"
+  },
+  "mode": "fresh",
+  "warm": true,
+  "spares": 2,
+  "page": "/landing/long",
+  "edits": 67,
+  "rendersRun": 12,
+  "superseded": 55,
+  "rendersWithNoReadyWorker": 5,
+  "keystrokeToPreviewMs": {
+    "n": 67,
+    "mean": 1449.8,
+    "min": 137.5,
+    "max": 2320.7,
+    "median": 1517.5,
+    "p95": 2267.4
+  },
+  "unansweredEdits": 0,
+  "renderMs": {
+    "n": 12,
+    "mean": 299.3,
+    "min": 134.3,
+    "max": 356.1,
+    "median": 321.6,
+    "p95": 356.1
+  },
+  "workerWaitMs": {
+    "n": 12,
+    "mean": 706.2,
+    "min": 0.6,
+    "max": 1741.2,
+    "median": 1.1,
+    "p95": 1741.2
+  },
+  "lastRenderHasFinalTitle": true,
+  "allStatus200": true,
+  "completions": [
+    {
+      "edit": 0,
+      "at": 137.7,
+      "waitedForWorker": false,
+      "workerWaitMs": 1.2,
+      "renderMs": 134.3,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 1,
+      "at": 336.5,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.8,
+      "renderMs": 179.3,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 2,
+      "at": 2400.7,
+      "waitedForWorker": true,
+      "workerWaitMs": 1741.2,
+      "renderMs": 321.7,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 15,
+      "at": 2746.1,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.8,
+      "renderMs": 342.9,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 18,
+      "at": 4716.3,
+      "waitedForWorker": true,
+      "workerWaitMs": 1635.4,
+      "renderMs": 333.3,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 31,
+      "at": 5075.5,
+      "waitedForWorker": false,
+      "workerWaitMs": 1.1,
+      "renderMs": 356.1,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 33,
+      "at": 7067.7,
+      "waitedForWorker": true,
+      "workerWaitMs": 1672.9,
+      "renderMs": 317.3,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 47,
+      "at": 7379.1,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.7,
+      "renderMs": 309,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 49,
+      "at": 9431.8,
+      "waitedForWorker": true,
+      "workerWaitMs": 1733,
+      "renderMs": 317.9,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 62,
+      "at": 9755.8,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.6,
+      "renderMs": 321.6,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 65,
+      "at": 11770.9,
+      "waitedForWorker": true,
+      "workerWaitMs": 1685.8,
+      "renderMs": 327.4,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 66,
+      "at": 12105.7,
+      "waitedForWorker": false,
+      "workerWaitMs": 1.1,
+      "renderMs": 331.4,
+      "status": 200,
+      "hasTitle": true
+    }
+  ]
+}

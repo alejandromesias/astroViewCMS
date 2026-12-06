@@ -1,0 +1,86 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3325,
+    "at": "2026-12-06T00:07:22.807Z"
+  },
+  "mode": "fresh",
+  "warm": false,
+  "spares": 1,
+  "page": "/build-websites-with-ai",
+  "edits": 67,
+  "rendersRun": 4,
+  "superseded": 63,
+  "rendersWithNoReadyWorker": 0,
+  "keystrokeToPreviewMs": {
+    "n": 67,
+    "mean": 6354.9,
+    "min": 2984.3,
+    "max": 8548.4,
+    "median": 6450.9,
+    "p95": 8256
+  },
+  "unansweredEdits": 0,
+  "renderMs": {
+    "n": 4,
+    "mean": 3973.7,
+    "min": 2982.7,
+    "max": 4487.4,
+    "median": 4166.5,
+    "p95": 4487.4
+  },
+  "workerWaitMs": {
+    "n": 4,
+    "mean": 1.1,
+    "min": 0.5,
+    "max": 1.4,
+    "median": 1,
+    "p95": 1.4
+  },
+  "lastRenderHasFinalTitle": true,
+  "allStatus200": true,
+  "completions": [
+    {
+      "edit": 0,
+      "at": 2984.4,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.5,
+      "renderMs": 2982.7,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 19,
+      "at": 7244.9,
+      "waitedForWorker": false,
+      "workerWaitMs": 1,
+      "renderMs": 4258,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 48,
+      "at": 11414.2,
+      "waitedForWorker": false,
+      "workerWaitMs": 1.4,
+      "renderMs": 4166.5,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 66,
+      "at": 15904.5,
+      "waitedForWorker": false,
+      "workerWaitMs": 1.4,
+      "renderMs": 4487.4,
+      "status": 200,
+      "hasTitle": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3348,
+    "at": "2026-12-06T00:01:59.215Z"
+  },
+  "freshDocs": {
+    "/": [7, 7, 7],
+    "/build-websites-with-ai": [7, 7, 7]
+  },
+  "freshSameLists": {
+    "/": true,
+    "/build-websites-with-ai": true
+  },
+  "sharedWorkerDocs": {
+    "/": [7, 0, 0],
+    "/build-websites-with-ai": [0, 0, 0]
+  },
+  "overlay": {
+    "key": "post/build-websites-with-ai",
+    "page": "/build-websites-with-ai",
+    "title": "SPIKE-TITLE-1796515312427",
+    "inHtmlWithOverlay": true,
+    "inHtmlWithout": false,
+    "status": 200,
+    "docsWithOverlay": 7
+  }
+}

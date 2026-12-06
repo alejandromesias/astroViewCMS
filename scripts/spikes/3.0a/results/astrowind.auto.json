@@ -1,0 +1,65 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3289,
+    "at": "2026-12-06T00:02:37.426Z"
+  },
+  "homeTwice": [
+    {
+      "path": "/",
+      "docs": 7
+    },
+    {
+      "path": "/",
+      "docs": 0
+    }
+  ],
+  "homeFlagged": true,
+  "blogRouteTwiceOnly": [
+    {
+      "path": "/build-websites-with-ai",
+      "docs": 7
+    },
+    {
+      "path": "/build-websites-with-ai",
+      "docs": 0
+    }
+  ],
+  "blogRouteFlaggedAlone": true,
+  "homeTwiceThenBlogTwice": [
+    {
+      "path": "/",
+      "docs": 7
+    },
+    {
+      "path": "/",
+      "docs": 0
+    },
+    {
+      "path": "/build-websites-with-ai",
+      "docs": 0
+    },
+    {
+      "path": "/build-websites-with-ai",
+      "docs": 0
+    }
+  ],
+  "blogFlaggedAfterHome": false,
+  "blogListTwice": [
+    {
+      "path": "/blog",
+      "docs": 7
+    },
+    {
+      "path": "/blog",
+      "docs": 0
+    }
+  ],
+  "blogListFlagged": true
+}

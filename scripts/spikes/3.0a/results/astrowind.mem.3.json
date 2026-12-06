@@ -1,0 +1,38 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3363,
+    "at": "2026-12-06T00:01:31.219Z"
+  },
+  "baseline": {
+    "privateMB": 26.3,
+    "workingSetMB": 46.8
+  },
+  "loaded": {
+    "privateMB": 69.2,
+    "workingSetMB": 94.3
+  },
+  "rendered": {
+    "privateMB": 243.8,
+    "workingSetMB": 237.3
+  },
+  "twoWorkers": {
+    "privateMB": 278.4,
+    "workingSetMB": 263.7
+  },
+  "afterExit": {
+    "privateMB": 207.4,
+    "workingSetMB": 207.7
+  },
+  "workerLoadedMB": 42.9,
+  "workerRenderedMB": 217.5,
+  "secondWorkerMB": 34.6,
+  "releasedMB": 36.4,
+  "docs": 7
+}

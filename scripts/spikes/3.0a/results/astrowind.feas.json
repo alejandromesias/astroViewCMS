@@ -1,0 +1,160 @@
+{
+  "site": "astrowind",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3155,
+    "at": "2026-12-06T00:02:25.081Z"
+  },
+  "rows": [
+    {
+      "page": "home",
+      "path": "/",
+      "status": 200,
+      "hash": "831bf84eee6f",
+      "htmlBytes": 114705,
+      "docsMain": 7,
+      "docsSharedWorker": 7,
+      "docsFreshWorker": 7,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 114705,
+        "lenB": 114705
+      },
+      "mainVsFreshWorker": {
+        "identical": true,
+        "lenA": 114705,
+        "lenB": 114705
+      },
+      "limits": []
+    },
+    {
+      "page": "post /build-websites-with-ai",
+      "path": "/build-websites-with-ai",
+      "status": 200,
+      "hash": "17970aef4aa2",
+      "htmlBytes": 56445,
+      "docsMain": 0,
+      "docsSharedWorker": 0,
+      "docsFreshWorker": 7,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 56445,
+        "lenB": 56445
+      },
+      "mainVsFreshWorker": {
+        "identical": true,
+        "lenA": 56445,
+        "lenB": 56445
+      },
+      "limits": []
+    },
+    {
+      "page": "blog list /blog",
+      "path": "/blog",
+      "status": 200,
+      "hash": "cfb36c029a79",
+      "htmlBytes": 56342,
+      "docsMain": 0,
+      "docsSharedWorker": 0,
+      "docsFreshWorker": 7,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 56342,
+        "lenB": 56342
+      },
+      "mainVsFreshWorker": {
+        "identical": true,
+        "lenA": 56342,
+        "lenB": 56342
+      },
+      "limits": []
+    },
+    {
+      "page": "image page /homes/mobile-app",
+      "path": "/homes/mobile-app",
+      "status": 200,
+      "hash": "02abd2054feb",
+      "htmlBytes": 63384,
+      "docsMain": 0,
+      "docsSharedWorker": 0,
+      "docsFreshWorker": 0,
+      "mainVsSharedWorker": {
+        "identical": false,
+        "lenA": 63384,
+        "lenB": 63384,
+        "firstDiff": 50340,
+        "ctxA": ":opacity-0 motion-safe:md:intersect:animate-fade\" name=\"faq-wuo869\" open><summary class=\"flex cursor-pointer list-none items-center justify-between gap-4 py-5 outline-offset-4 [&am",
+        "ctxB": ":opacity-0 motion-safe:md:intersect:animate-fade\" name=\"faq-0h7pf9\" open><summary class=\"flex cursor-pointer list-none items-center justify-between gap-4 py-5 outline-offset-4 [&am"
+      },
+      "mainVsFreshWorker": {
+        "identical": false,
+        "lenA": 63384,
+        "lenB": 63384,
+        "firstDiff": 50340,
+        "ctxA": ":opacity-0 motion-safe:md:intersect:animate-fade\" name=\"faq-wuo869\" open><summary class=\"flex cursor-pointer list-none items-center justify-between gap-4 py-5 outline-offset-4 [&am",
+        "ctxB": ":opacity-0 motion-safe:md:intersect:animate-fade\" name=\"faq-r6d84q\" open><summary class=\"flex cursor-pointer list-none items-center justify-between gap-4 py-5 outline-offset-4 [&am"
+      },
+      "limits": []
+    },
+    {
+      "page": "about",
+      "path": "/about",
+      "status": 200,
+      "hash": "9721f96e1737",
+      "htmlBytes": 64285,
+      "docsMain": 0,
+      "docsSharedWorker": 0,
+      "docsFreshWorker": 0,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 64285,
+        "lenB": 64285
+      },
+      "mainVsFreshWorker": {
+        "identical": true,
+        "lenA": 64285,
+        "lenB": 64285
+      },
+      "limits": []
+    },
+    {
+      "page": "overlay title on /build-websites-with-ai",
+      "path": "/build-websites-with-ai",
+      "status": 200,
+      "hash": "17970aef4aa2",
+      "htmlBytes": 56445,
+      "docsMain": 0,
+      "docsSharedWorker": 0,
+      "docsFreshWorker": 7,
+      "mainVsSharedWorker": {
+        "identical": true,
+        "lenA": 56445,
+        "lenB": 56445
+      },
+      "mainVsFreshWorker": {
+        "identical": false,
+        "lenA": 56445,
+        "lenB": 55974,
+        "firstDiff": 3652,
+        "ctxA": "p', () => applyTheme(resolveTheme()));\n})();</script><title>Build a Website with an AI Coding Assistant and Astro — AstroWind</title><link rel=\"canonical\" href=\"https://astrowind.v",
+        "ctxB": "p', () => applyTheme(resolveTheme()));\n})();</script><title>SPIKE-TITLE-FEAS — AstroWind</title><link rel=\"canonical\" href=\"https://astrowind.vercel.app/build-websites-with-ai\"><me"
+      },
+      "limits": []
+    }
+  ],
+  "image": {
+    "url": "/_image?href=%2F_astro%2Fhero-image.DwIC_L_T.png&w=1024&h=576&f=webp&fit=cover&position=center",
+    "mainStatus": 200,
+    "workerStatus": 200,
+    "mainType": "image/webp",
+    "workerType": "image/webp",
+    "mainBytes": 69450,
+    "workerBytes": 69450,
+    "identical": true
+  }
+}

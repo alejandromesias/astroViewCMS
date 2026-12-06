@@ -1,0 +1,113 @@
+{
+  "site": "sample-site",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3611,
+    "at": "2026-12-06T00:09:03.452Z"
+  },
+  "mode": "fresh",
+  "warm": false,
+  "spares": 2,
+  "page": "/landing/long",
+  "edits": 67,
+  "rendersRun": 7,
+  "superseded": 60,
+  "rendersWithNoReadyWorker": 0,
+  "keystrokeToPreviewMs": {
+    "n": 67,
+    "mean": 3161.3,
+    "min": 952.4,
+    "max": 4936.5,
+    "median": 3229,
+    "p95": 4485.6
+  },
+  "unansweredEdits": 0,
+  "renderMs": {
+    "n": 7,
+    "mean": 1855.2,
+    "min": 950.8,
+    "max": 2526.7,
+    "median": 2014.6,
+    "p95": 2526.7
+  },
+  "workerWaitMs": {
+    "n": 7,
+    "mean": 0.6,
+    "min": 0.4,
+    "max": 0.8,
+    "median": 0.7,
+    "p95": 0.8
+  },
+  "lastRenderHasFinalTitle": true,
+  "allStatus200": true,
+  "completions": [
+    {
+      "edit": 0,
+      "at": 952.5,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.5,
+      "renderMs": 950.8,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 6,
+      "at": 1998.1,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.7,
+      "renderMs": 1043.5,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 13,
+      "at": 4526.7,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.5,
+      "renderMs": 2526.7,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 30,
+      "at": 7044.8,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.8,
+      "renderMs": 2515.8,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 46,
+      "at": 9061.3,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.4,
+      "renderMs": 2014.6,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 60,
+      "at": 11179.8,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.8,
+      "renderMs": 2115.9,
+      "status": 200,
+      "hasTitle": true
+    },
+    {
+      "edit": 66,
+      "at": 13001.5,
+      "waitedForWorker": false,
+      "workerWaitMs": 0.8,
+      "renderMs": 1819.4,
+      "status": 200,
+      "hasTitle": true
+    }
+  ]
+}
