@@ -36,6 +36,7 @@ import {
   portOf,
   type RunDeps,
   type Running,
+  realDeps,
   run,
 } from './run.ts';
 import type { DeleteGuard } from './save/context.ts';
@@ -743,7 +744,12 @@ describe('run', () => {
 
   it('uses the real config loader by default, which rejects a missing file', async () => {
     const missing = resolve('no-such-folder', 'cms.config.ts');
-    await expect(run([missing], {})).rejects.toMatchObject({
+    // The real editor dist is swapped for a fake: the test is about the config loader, and dist/ needs a build.
+    const deps: RunDeps = {
+      ...realDeps,
+      openEditorDist: () => Promise.resolve(DIST),
+    };
+    await expect(run([missing], {}, deps)).rejects.toMatchObject({
       code: 'ERR_MODULE_NOT_FOUND',
     });
   });
