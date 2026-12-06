@@ -21,6 +21,13 @@ export {
 } from './manifest.ts';
 export type { PreviewConfig } from './preview-config.ts';
 export { previewConfigSchema } from './preview-config.ts';
+export type {
+  RenderIsolation,
+  RenderIsolationConfig,
+  RenderIsolationSettings,
+  Spares,
+} from './render-isolation.ts';
+export { resolveRenderIsolation } from './render-isolation.ts';
 export {
   canonicalEntryText,
   revisionOf,

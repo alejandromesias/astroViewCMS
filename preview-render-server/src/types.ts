@@ -1,6 +1,14 @@
 // Site configuration: what the preview render server needs to know about one
 // site (see sites/*.config.ts).
 
+import type { RenderIsolationConfig } from 'preview-contract';
+
+export type {
+  RenderIsolation,
+  RenderIsolationConfig,
+  Spares,
+} from 'preview-contract';
+
 interface RegionConfig {
   /** The component that renders the region, relative to the site root. */
   component: string;
@@ -19,6 +27,8 @@ export interface UiHint {
 export interface SiteConfig {
   /** Site folder, relative to the config file. */
   root: string;
+  /** Render isolation of the preview node. Default `auto` with 2 spares. */
+  renderIsolation?: RenderIsolationConfig;
   regions: Record<string, RegionConfig>;
   /** UI hints for the CMS forms, keyed `'<collection>.<path>'`. A path is dot-separated and `[]` marks array items
    *  (`landing.blocks[].title`); a path through a union applies to every branch that has the field. A hint whose
