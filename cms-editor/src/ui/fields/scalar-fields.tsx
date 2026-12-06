@@ -140,7 +140,7 @@ export function NumberField(props: FieldProps) {
 }
 
 /** A nullable boolean: a select with a clear choice that writes null, as a nullable enum has (PHASE-3-DESIGN 5.2). */
-export function NullableBooleanField(props: FieldProps) {
+function NullableBooleanField(props: FieldProps) {
   return (
     <FieldFrame {...props}>
       <select
