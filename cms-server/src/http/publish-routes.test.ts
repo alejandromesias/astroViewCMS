@@ -1,11 +1,12 @@
+import type { PublishAnswer } from 'cms-contract';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestApp, fakeAppDeps } from '../../test/helpers/app-deps.ts';
-import type { PublishAnswer } from 'cms-contract';
+import type { Identity } from '../git/repo.ts';
 import { createApp } from './app.ts';
 
 // The app with only the publish route, over a publish that answers `answer`.
 function appOver(answer: PublishAnswer = ok()) {
-  const publish = vi.fn(async () => answer);
+  const publish = vi.fn(async (_author: Identity) => answer);
   const app = createTestApp({ ...fakeAppDeps(), publish: { publish } });
   return { app, publish };
 }
@@ -29,6 +30,16 @@ function post(
 }
 
 describe('POST /api/publish', () => {
+  it('gives the publish the actor of the request, which is the author of its commit', async () => {
+    const { app, publish } = appOver();
+    expect((await post(app)).status).toBe(200);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith({
+      name: 'astroViewCMS',
+      email: 'cms@localhost',
+    });
+  });
+
   it.each<[string, PublishAnswer]>([
     ['200', ok()],
     [

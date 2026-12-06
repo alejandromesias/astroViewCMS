@@ -11,6 +11,7 @@ import {
 import { git, makeTestRoot, removeTestRoot } from '../../test/helpers/git.ts';
 import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
 import {
+  AUTHOR,
   bundleOf,
   fakeTx,
   previewSays,
@@ -28,10 +29,23 @@ import { checkRevisions } from './conflicts.ts';
 import type { DeleteGuard, SaveStage, SaveStop } from './context.ts';
 import { checkDeleteGuard, createDeleteGuard } from './delete-guard.ts';
 import { rewriteStagedImages } from './images.ts';
-import { runStages, SAVE_STAGES, saveChanges } from './pipeline.ts';
+import {
+  runStages,
+  SAVE_STAGES,
+  type SaveDeps,
+  type SaveInput,
+  saveChanges as saveAs,
+} from './pipeline.ts';
 import { planChanges } from './plan.ts';
 import { validateChanges } from './validate.ts';
 import { writeChanges } from './write.ts';
+
+// A save takes its author from the request's actor (3.3b). These tests save as the CMS, so the wrapper gives that author.
+const saveChanges = (
+  input: Omit<SaveInput, 'author'>,
+  repo: Repo,
+  deps?: SaveDeps,
+) => saveAs({ ...input, author: AUTHOR }, repo, deps);
 
 const folders: string[] = [];
 
@@ -252,7 +266,11 @@ describe('a document upstream added and the bundle lacks (2.10h)', () => {
     const edited = '{"name":"Edited"}\n';
     await writeFile(file, edited);
     await repo.locked('save', (tx) =>
-      tx.commitSave(['src/content/authors/new-one.json'], 'cms: edit new-one'),
+      tx.commitSave(
+        ['src/content/authors/new-one.json'],
+        'cms: edit new-one',
+        AUTHOR,
+      ),
     );
     const deleted = await save([
       {

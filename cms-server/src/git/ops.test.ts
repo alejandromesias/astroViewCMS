@@ -18,6 +18,7 @@ import {
   makeTestRoot,
   removeTestRoot,
 } from '../../test/helpers/git.ts';
+import { AUTHOR } from '../../test/helpers/save-context.ts';
 import type { Bundle } from '../bundle/read.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { type BundleStore, createBundleStore } from '../bundle/store.ts';
@@ -144,7 +145,7 @@ function save(
   paths: string[],
   message: string,
 ): Promise<string | null> {
-  return repo.locked('save', (tx) => tx.commitSave(paths, message));
+  return repo.locked('save', (tx) => tx.commitSave(paths, message, AUTHOR));
 }
 
 // The sha of HEAD in the clone.
@@ -162,6 +163,50 @@ async function worktreeRecords(fixture: Fixture): Promise<number> {
   return listing.split('\n').filter((line) => line.startsWith('worktree '))
     .length;
 }
+
+// An author other than the clone's identity, so a test can tell the two apart (3.3b).
+const ADA = { name: 'Ada Lovelace', email: 'ada@example.test' } as const;
+
+describe('openRepo: the author of a commit (3.3b)', () => {
+  it('commits a save as the author it is given, and keeps the clone identity as the committer', async () => {
+    const fixture = await fixtureIn(await newRoot(), 'site');
+    const repo = repoOf(fixture);
+    await edit(fixture, 'notes/a.md', 'alpha 2\n');
+    const sha = await repo.locked('save', (tx) =>
+      tx.commitSave(['notes/a.md'], 'cms: save as Ada', ADA),
+    );
+    expect(
+      (
+        await git(fixture.state.repoDir, [
+          'log',
+          '-1',
+          '--format=%an <%ae>|%cn <%ce>',
+          sha ?? '',
+        ])
+      ).trim(),
+    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+  });
+
+  it('builds a publish commit with the author it is given, and keeps the clone identity as the committer', async () => {
+    const fixture = await fixtureIn(await newRoot(), 'site');
+    const repo = repoOf(fixture);
+    await edit(fixture, 'notes/a.md', 'alpha 2\n');
+    await save(repo, ['notes/a.md'], 'cms: save');
+    const commit = await repo.locked('publish', (tx) =>
+      tx.squash('cms: publish 1 documents', ADA),
+    );
+    expect(
+      (
+        await git(fixture.state.repoDir, [
+          'log',
+          '-1',
+          '--format=%an <%ae>|%cn <%ce>',
+          commit ?? '',
+        ])
+      ).trim(),
+    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+  });
+});
 
 describe('openRepo: commitSave', () => {
   it('treats glob characters in a path as literal: a save never commits the files that match them', async () => {
@@ -2275,7 +2320,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
         (await git(fixture.state.repoDir, ['count-objects'])).trim();
       const before = await objects();
       await expect(
-        repoOf(fixture).locked('t', (tx) => tx.squash(MESSAGE)),
+        repoOf(fixture).locked('t', (tx) => tx.squash(MESSAGE, AUTHOR)),
       ).resolves.toBeNull();
       await expect(objects()).resolves.toBe(before);
     });
@@ -2285,7 +2330,8 @@ describe('openRepo: publish primitives (2.10d)', () => {
       await edit(fixture, 'notes/b.md', 'beta, saved\n');
       await save(repo, ['notes/b.md'], 'cms: save notes/b');
       const tip = await headOf(fixture);
-      const commit = (await repo.locked('t', (tx) => tx.squash(MESSAGE))) ?? '';
+      const commit =
+        (await repo.locked('t', (tx) => tx.squash(MESSAGE, AUTHOR))) ?? '';
       expect(commit).toMatch(/^[0-9a-f]{40}$/);
       const dir = fixture.state.repoDir;
       await expect(
@@ -2304,7 +2350,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
     it('changes no branch, index or file: cms/work and the working copy stay as they were', async () => {
       const { fixture, repo } = await savedFixture();
       const tip = await headOf(fixture);
-      await repo.locked('t', (tx) => tx.squash(MESSAGE));
+      await repo.locked('t', (tx) => tx.squash(MESSAGE, AUTHOR));
       await expect(headOf(fixture)).resolves.toBe(tip);
       await expect(
         git(fixture.state.repoDir, ['status', '--porcelain']),
@@ -2318,7 +2364,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
       const { fixture, repo } = await savedFixture();
       const commit =
         (await repo.locked('t', (tx) =>
-          tx.squash('cms: publish 1 documents\n\nsecond paragraph'),
+          tx.squash('cms: publish 1 documents\n\nsecond paragraph', AUTHOR),
         )) ?? '';
       await expect(
         git(fixture.state.repoDir, ['log', '-1', '--format=%B', commit]),
@@ -2334,7 +2380,8 @@ describe('openRepo: publish primitives (2.10d)', () => {
         ok: true,
         upstream: pushed,
       });
-      const commit = (await repo.locked('t', (tx) => tx.squash(MESSAGE))) ?? '';
+      const commit =
+        (await repo.locked('t', (tx) => tx.squash(MESSAGE, AUTHOR))) ?? '';
       const parents = await git(fixture.state.repoDir, [
         'log',
         '-1',
@@ -2349,7 +2396,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
     it('pushes the commit to the branch of origin, and origin/<branch> follows', async () => {
       const { fixture, repo } = await savedFixture();
       const result = await repo.locked('t', async (tx) => {
-        const commit = await tx.squash(MESSAGE);
+        const commit = await tx.squash(MESSAGE, AUTHOR);
         return { commit, pushed: await tx.push(commit ?? '') };
       });
       expect(result.pushed).toStrictEqual({ ok: true });
@@ -2368,7 +2415,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
       };
       const repo = openRepo({ ...fixture, exec: recording });
       const commit = await repo.locked('t', async (tx) => {
-        const made = (await tx.squash(MESSAGE)) ?? '';
+        const made = (await tx.squash(MESSAGE, AUTHOR)) ?? '';
         await tx.push(made);
         return made;
       });
@@ -2389,7 +2436,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
         writeFiles(dir, { 'site/notes/b.md': 'beta, by a developer\n' }),
       );
       const result = await repo.locked('t', async (tx) =>
-        tx.push((await tx.squash(MESSAGE)) ?? ''),
+        tx.push((await tx.squash(MESSAGE, AUTHOR)) ?? ''),
       );
       expect(result).toMatchObject({ ok: false, race: true });
       await expect(remoteHead(fixture)).resolves.toBe(pushed);
@@ -2452,7 +2499,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
     it('moves cms/work and the working copy to the commit', async () => {
       const { fixture, repo } = await savedFixture();
       const commit = await repo.locked('t', async (tx) => {
-        const made = (await tx.squash(MESSAGE)) ?? '';
+        const made = (await tx.squash(MESSAGE, AUTHOR)) ?? '';
         await tx.push(made);
         await tx.resetWork(made);
         return made;

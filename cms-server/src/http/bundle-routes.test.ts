@@ -251,6 +251,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'json',
           editable: false,
           buildTime: false,
+          title: 'define-vars',
         },
       ],
     });
@@ -269,6 +270,8 @@ describe('GET /api/documents?collection=', () => {
           format: 'yaml',
           editable: true,
           buildTime: false,
+          // No title or name: the first string field of the entry, its id.
+          title: 'editors',
         },
         {
           key: 'stats/sites',
@@ -277,6 +280,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'yaml',
           editable: true,
           buildTime: false,
+          title: 'sites',
         },
         {
           key: 'stats/uptime',
@@ -285,6 +289,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'yaml',
           editable: true,
           buildTime: false,
+          title: 'uptime',
         },
       ],
     });
@@ -321,6 +326,7 @@ describe('GET /api/documents?collection=', () => {
           editable: true,
           buildTime: true,
           buildTimeFields: ['*'],
+          title: 'a',
           error: true,
         },
         {
@@ -329,6 +335,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'other',
           editable: false,
           buildTime: false,
+          title: 'b',
           error: true,
         },
       ],
@@ -363,6 +370,7 @@ describe('GET /api/documents?collection=', () => {
           format: 'md',
           editable: true,
           buildTime: false,
+          title: 'a',
           error: true,
         },
       ],
@@ -807,7 +815,7 @@ describe('GET /api/documents?key=', () => {
 });
 
 describe('GET /api/documents?collection= reads the working copy', () => {
-  it('takes the title from title or name, only from a string, and gives none to a read-only document', async () => {
+  it('takes the display name from title or name, only from a string, and names a read-only document by its id', async () => {
     const files = {
       'src/a.md': '---\ntitle: Alpha\n---\nx\n',
       'src/b.json': '{"title":5,"name":"Beta"}',
@@ -859,12 +867,13 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: false,
           buildTime: false,
+          title: 'c',
         },
       ],
     });
   });
 
-  it('takes an MDX title from its data, and gives no title to a name that is not a string or to a null value', async () => {
+  it('takes an MDX name from its data, and names a document with no string name by its id, also for a null value', async () => {
     const files = {
       'src/d.mdx': '---\ntitle: Delta\n---\nx\n',
       'src/e.json': '{"name":5}',
@@ -898,6 +907,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
+          title: 'e',
         },
         {
           key: 'pages/f',
@@ -906,12 +916,13 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
+          title: 'f',
         },
       ],
     });
   });
 
-  it('lists a document whose file does not parse with no title and the error flag, and the other documents as they are', async () => {
+  it('lists a document whose file does not parse with its id as the name and the error flag, and the other documents as they are', async () => {
     const text = '+++\ntitle = "x"\n+++\nBody\n';
     const root = await sampleWorkingCopy({
       'src/content/blog/blog-1.md': text,
@@ -936,6 +947,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'md',
           editable: true,
           buildTime: false,
+          title: 'blog-1',
           error: true,
         },
       ],
@@ -967,6 +979,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
+          title: 't-ana',
           error: true,
         },
       ],
@@ -998,6 +1011,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
+          title: 'gone',
           error: true,
         },
         {
@@ -1007,6 +1021,7 @@ describe('GET /api/documents?collection= reads the working copy', () => {
           format: 'json',
           editable: true,
           buildTime: false,
+          title: 'nope',
           error: true,
         },
       ],

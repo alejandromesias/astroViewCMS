@@ -16,6 +16,7 @@ import {
 } from '../test/helpers/git.ts';
 import { fetchLocal } from '../test/helpers/local-fetch.ts';
 import { saveRepoIn } from '../test/helpers/repo.ts';
+import { AUTHOR } from '../test/helpers/save-context.ts';
 import { type BundleSource, directoryBundleSource } from './bundle/source.ts';
 import { type CmsConfig, parseConfig } from './config/schema.ts';
 import type { Env, Secrets } from './config/secrets.ts';
@@ -307,6 +308,25 @@ describe('run', () => {
             cmsOrigin: CMS_ORIGIN,
           },
           cmsOrigin: CMS_ORIGIN,
+          // The actor is git.author, and the report and the site answer the versions read at start (3.3b).
+          actor: { name: 'astroViewCMS', email: 'cms@localhost' },
+          site: {
+            site: 'sample-site',
+            previewOrigin: PREVIEW_ORIGIN,
+            versions: expect.objectContaining({ protocol: 2 }),
+          },
+          diagnostics: {
+            site: 'sample-site',
+            versions: expect.objectContaining({ protocol: 2 }),
+            remote: 'C:/remotes/sample-site.git',
+            siteFolder: configDir,
+            secrets: [
+              SECRETS.previewTokenSecret,
+              SECRETS.previewInternalSecret,
+            ],
+            bundle: expect.any(Object),
+            status: expect.any(Object),
+          },
           bundle: expect.any(Object) as BundleSource,
           workingCopy: 'repo',
           repo: expect.any(Object) as Repo,
@@ -456,7 +476,7 @@ describe('run', () => {
       );
       try {
         const appDeps = vi.mocked(h.deps.startServer).mock.calls[0]?.[0];
-        const answer = await appDeps?.publish?.publish();
+        const answer = await appDeps?.publish?.publish(AUTHOR);
         expect(answer?.status).toBe(502);
         expect(answer).toMatchObject({ body: { error: 'sync-failed' } });
         const snapshot = await appDeps?.status?.snapshot();
@@ -1253,7 +1273,7 @@ describe('run: sync and publish on a real clone', () => {
     try {
       await saveAna(real);
       const appDeps = vi.mocked(real.h.deps.startServer).mock.calls[0]?.[0];
-      const answer = await appDeps?.publish?.publish();
+      const answer = await appDeps?.publish?.publish(AUTHOR);
       const head = await remoteHead(real);
       expect(answer).toStrictEqual({
         status: 200,
@@ -1276,7 +1296,7 @@ describe('run: sync and publish on a real clone', () => {
     try {
       await saveAna(real);
       const appDeps = vi.mocked(real.h.deps.startServer).mock.calls[0]?.[0];
-      const answer = await appDeps?.publish?.publish();
+      const answer = await appDeps?.publish?.publish(AUTHOR);
       expect(answer).toMatchObject({ status: 200 });
       const head = await remoteHead(real);
       expect(answer).toMatchObject({ body: { commit: head } });
@@ -1325,7 +1345,7 @@ describe('run: sync and publish on a real clone', () => {
               },
       );
       const appDeps = vi.mocked(real.h.deps.startServer).mock.calls[0]?.[0];
-      expect(await appDeps?.publish?.publish()).toStrictEqual({
+      expect(await appDeps?.publish?.publish(AUTHOR)).toStrictEqual({
         status: 424,
         body: {
           error: 'build-failed',

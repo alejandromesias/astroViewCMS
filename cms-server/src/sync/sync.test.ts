@@ -14,6 +14,7 @@ import {
   removeTestRoot,
 } from '../../test/helpers/git.ts';
 import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
+import { AUTHOR } from '../../test/helpers/save-context.ts';
 import type { Bundle } from '../bundle/read.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { type BundleStore, createBundleStore } from '../bundle/store.ts';
@@ -102,7 +103,7 @@ async function saveOn(
     else await writeFile(target, text);
   }
   await fixture.repo.locked('save', (tx) =>
-    tx.commitSave(Object.keys(edits), 'save: the CMS user'),
+    tx.commitSave(Object.keys(edits), 'save: the CMS user', AUTHOR),
   );
 }
 

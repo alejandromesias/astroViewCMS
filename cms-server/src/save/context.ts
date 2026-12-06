@@ -8,6 +8,7 @@ import type { ChangesetRepo } from '../documents/changeset.ts';
 import type { FileOp } from '../documents/plan-write.ts';
 import type { FileReads } from '../documents/read.ts';
 import type { RepoTx } from '../git/ops.ts';
+import type { Identity } from '../git/repo.ts';
 import type { Logger } from '../log.ts';
 import type { ReferenceIndex } from '../references/reference-index.ts';
 import type { SaveChange } from './body.ts';
@@ -94,6 +95,8 @@ export interface SaveContext {
   /** The reads of the changeset (the created documents, and the commits they compare). The save takes the lock itself. */
   readonly repo: ChangesetRepo;
   readonly tx: RepoTx;
+  /** The author of the save's commit: the actor of the request (3.3b). */
+  readonly author: Identity;
   readonly config: Pick<CmsConfig, 'collections' | 'media'>;
   readonly preview: PreviewClient;
   readonly media: MediaFiles;

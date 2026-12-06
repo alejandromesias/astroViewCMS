@@ -6,6 +6,7 @@ import {
   apiError,
   type DocumentBody,
   type DocumentListItem,
+  documentDisplayName,
   documentsQuerySchema,
   type SchemaBody,
   type StatusAnswerBody,
@@ -205,7 +206,7 @@ async function documentOf(
   return createdRecords.find((record) => record.key === key);
 }
 
-/** One list item. The revision and error come from the working copy, and a document that cannot be read has no title. Only an editable document is parsed, for its title. */
+/** One list item. The revision and error come from the working copy. The title is the display name (PHASE-3-DESIGN 5.2) and is always set: a document with no value (unreadable, or read-only) is named by its id. */
 async function listItem(
   workingCopy: string,
   document: DocumentEntry,
@@ -219,8 +220,7 @@ async function listItem(
     reads,
     editable,
   );
-  const title =
-    facts?.value === undefined ? undefined : titleOf(facts.value, format);
+  const title = documentDisplayName(fieldsOf(facts?.value, format), idOf(key));
   return {
     key,
     file,
@@ -229,23 +229,21 @@ async function listItem(
     editable,
     buildTime,
     buildTimeFields,
-    ...(title === undefined ? {} : { title }),
+    title,
     ...(facts === null || facts.error !== undefined ? { error: true } : {}),
   };
 }
 
-/** The title of a document: its `title`, or else its `name`, when it is a string. Markdown and MDX keep their fields under `data`. */
-function titleOf(
-  value: unknown,
-  format: DocumentEntry['format'],
-): string | undefined {
-  const fields =
-    (format === 'md' || format === 'mdx') && isRecord(value)
-      ? value.data
-      : value;
-  if (!isRecord(fields)) return undefined;
-  if (typeof fields.title === 'string') return fields.title;
-  return typeof fields.name === 'string' ? fields.name : undefined;
+/** The fields a document's name is read from: a Markdown or MDX document keeps them under `data`. */
+function fieldsOf(value: unknown, format: DocumentEntry['format']): unknown {
+  return (format === 'md' || format === 'mdx') && isRecord(value)
+    ? value.data
+    : value;
+}
+
+/** The id of a key: the part after its collection (`blog/first` is `first`). A key with no slash is its own id. */
+function idOf(key: string): string {
+  return key.slice(key.indexOf('/') + 1);
 }
 
 /** True for a plain object: not null and not an array. */

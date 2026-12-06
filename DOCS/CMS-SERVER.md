@@ -54,6 +54,8 @@ cms-server/src/
 ├─ config/               cms.config.ts schema (Zod, strict) and loader
 ├─ http/                 the only place that imports Hono: one file per route group, plus guards and the editor page routes
 ├─ editor/               the test editor: page, CSS and script served at `/`
+├─ diagnostics/          GET /api/diagnostics: the report, its redaction (by value, paths relative to the site) and the remote's URL
+├─ site/                 the versions GET /api/site and the diagnostics report: the CMS, the protocol, the site's Astro, Node
 ├─ bundle/               reads a bundle's manifests (`documents.json`, `schema.json`, `bundle.json`); the bundle store
 ├─ documents/            reading documents, revisions, the changeset, the overlay, write plans, re-apply
 ├─ codecs/               JSON, YAML, Markdown and MDX codecs; `file()` entries
@@ -128,7 +130,7 @@ A bundle is not self-running: it starts through `start.ts --out <bundle>`.
 ```
 
   `rebuild` is `true` when a build-time field changed or a document that has build-time fields was deleted; the save then asks for a build (reason `save-rebuild`). A create never sets it. A validation error of kind `refinement-threw` does not block the save.
-- **The commit** has the subject `CMS save: N document(s)` and a line per document, with the author of `git.author`.
+- **The commit** has the subject `CMS save: N document(s)` and a line per document. Its author is the request's actor, which is `git.author` in phase 3 (the actor seam, 3.3b).
 - **Deleting a referenced document** is blocked unless the same save changes or deletes every referrer. The reference index is built by walking each document along the `reference` markers of `schema.json`, with no site code; it is rebuilt at start and after a sync, and updated on each save. A read-only referrer says `needsDeveloper`. Publish checks again after its sync.
 - **New documents** use the collection's `newEntryFormat`, else the first extension of the loader's pattern; the path comes from the loader's `base` and the id.
 
@@ -167,7 +169,7 @@ Remote is the truth; on a conflict in the same document, the CMS change wins and
 - **Save:** one local commit on `cms/work`. Atomic, survives a crash, never pushed by itself.
 - **The changeset** is the set of documents that differ between the merge base and `cms/work`: each with its saved value (or deleted) and the base revision it was saved over. `GET /api/changes` answers it.
 - **Sync** is a `git fetch` (no repo lock held; one fetch at a time) every `syncIntervalSeconds` (60 by default, at most 299) while an editor session is open, and always at the start of a publish. A session is five minutes long and every `/api` call extends it. If `origin/<branch>` moved, the server takes the lock and rebuilds `cms/work` as upstream plus the saved changeset **re-applied per document**, not with `git rebase`: each saved value is written into the upstream version of its file with its codec (for a `file()` entry only that entry changes), a deleted document is removed, and where upstream changed a document since its base revision the CMS value still wins and the document is recorded as **overwritten**. The result is one commit, `cms: saved changes (re-applied on <sha>)`. Code that changed upstream asks for a build (reason `sync-code`).
-- **Publish** squashes `cms/work` into one commit on top of the commit it sits on and pushes it without force. The message is `cms: publish N documents`, with the overwritten documents and the commit each replaced. Afterwards `cms/work` is reset to the pushed commit and the overlay drops back to empty.
+- **Publish** squashes `cms/work` into one commit on top of the commit it sits on and pushes it without force. The message is `cms: publish N documents`, with the overwritten documents and the commit each replaced. Its author is the request's actor. Afterwards `cms/work` is reset to the pushed commit and the overlay drops back to empty.
 - **A schema change by the developer** that the saved content no longer fits stops the publish at validation, with ordinary field errors to fix.
 
 ## Publish
@@ -267,7 +269,7 @@ Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`,
 | --- | --- | --- |
 | `GET /`, `/editor.css`, `/editor.js` | The test editor, with a CSP that frames only `origins.preview` and lets nothing frame it | 200 |
 | `GET /api/schema` | The collections of the bundle, each with its loader, JSON Schema, `error` and `readOnly` | 200, 503 `no-bundle`, 500 `bundle-invalid` |
-| `GET /api/documents?collection=` | The list: key, file, revision, format, `editable`, `buildTime`, title | 200, 400 `missing-query`, 404 `unknown-collection`, plus the bundle errors |
+| `GET /api/documents?collection=` | The list: key, file, revision, format, `editable`, `buildTime` and `title`, the display name (the `title`, else the `name`, else the first string field, else the id; always set, PHASE-3-DESIGN 5.2) | 200, 400 `missing-query`, 404 `unknown-collection`, plus the bundle errors |
 | `GET /api/documents?key=` | One document with its value (`{ data, body }` for Markdown and MDX) | 200 (a file that does not parse carries `error` and no value), 404 `unknown-document` or `document-missing`, 500 `changes-unavailable` |
 | `GET /api/changes` | The saved changeset: the documents that differ, the documents `cms/work` created, and the broken shared files | 200, 500 `changes-unavailable`, plus the bundle errors |
 | `PUT /api/changes` | A save (see the pipeline above) | 200, 400, 409, 413, 422, 500, 503 |
@@ -276,7 +278,9 @@ Every request must carry a `Host` that names this CMS (`localhost`, `127.0.0.1`,
 | `GET /media/staging/<file>` | A staged image, immutable and cacheable, readable cross-origin | 200, plain-text 404 |
 | `GET /api/preview-url?path=` | `{ url, origin }`: the iframe URL with a fresh token (60 s). The first call of a session warms the node. Only for a page served on the host of `origins.cms` | 200, 400 `invalid-path`, 403 `cross-origin` |
 | `GET /api/status` | `{ bundle, builder, build, node, lastSync, syncError, renamed, changesetSize, publish, errors }`. Read every 5 s while idle and every second while a publish, build or node change runs | 200 |
-| `POST /api/publish` | A publish (see above) | 200, 409, 422, 424, 500, 502, 503 |
+| `GET /api/site` | The site's name, the preview origin and the versions (`avc`, `protocol`, `astro`, `node`), read once at start. Needs no bundle; no `ui` hints and no isolation mode yet (3.0d) | 200 |
+| `GET /api/diagnostics` | The problem report: the site, the versions, the OS, the remote without its user, password or query, the bundle's identity, the builder, build, sync and publish state, and the status errors (the build's error as its first line). No content, no secrets; every path is relative to the site (3.3b) | 200 |
+| `POST /api/publish` | A publish (see above); its squash commit's author is the request's actor | 200, 409, 422, 424, 500, 502, 503 |
 
 Any route can also answer `421`, `403 cross-origin` (writes), `404 not_found`, `503 busy` (the repo lock stayed busy for 30 s) and `500 internal_error`. Keys travel as query parameters (D10), and every key-indexed table uses `Map` or `Object.hasOwn` (D15).
 
@@ -331,6 +335,6 @@ The fields of `cms.config.ts` (`site`, `remote`, `branch`, `siteDir`, `previewSi
 
 ## What is not here
 
-- **No login, no per-user actor, one site per process.** Phase 4 adds auth and hosting; phase 5 the multi-tenant shape. The author of every commit is `git.author`; an `actor` seam was checked in 2.14j and deferred to phase 3.
+- **No login, one site per process.** Phase 4 adds auth and hosting; phase 5 the multi-tenant shape. Every request has an `actor` (the seam of 2.14j, built in 3.3b): one middleware sets it from `git.author`, and save and publish commit with its author. Phase 4 sets it from the session.
 - **Saves during a publish** (design 1), **a backup ref for saves** (`refs/cms/work`, decided U5, built in phase 4) and **sites that carry their own packages** (U3 option B) are later work; see SYSTEM-DESIGN section 12.
 - **Windows is the platform it was built and run on** (Node 26). CI runs the main jobs on Linux, a weekly Windows job, and a weekly macOS smoke job.

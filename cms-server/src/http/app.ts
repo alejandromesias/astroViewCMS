@@ -1,11 +1,14 @@
 import { apiError } from 'cms-contract';
 import { Hono } from 'hono';
 import type { BundleSource } from '../bundle/source.ts';
+import type { DiagnosticsInput } from '../diagnostics/report.ts';
 import type { Repo } from '../git/ops.ts';
 import type { StatusSource } from '../preview/status.ts';
 import type { PollLoop } from '../sync/poll.ts';
+import { type Actor, actorMiddleware } from './actor.ts';
 import { registerBundleRoutes } from './bundle-routes.ts';
 import { registerChangeRoutes, type SaveRouteDeps } from './changes-routes.ts';
+import { registerDiagnosticsRoutes } from './diagnostics-routes.ts';
 import { type EditorRouteDeps, editorRoutes } from './editor-routes.ts';
 import { errorJson } from './errors.ts';
 import { rejectForeignOrigin, rejectUnlessHostAllowed } from './guard.ts';
@@ -22,6 +25,7 @@ import {
   type PublishRouteDeps,
   registerPublishRoutes,
 } from './publish-routes.ts';
+import { registerSiteRoutes, type SiteRouteDeps } from './site-routes.ts';
 
 // What the routes need from the outside. Each route group adds its own field.
 export interface AppDeps {
@@ -29,6 +33,12 @@ export interface AppDeps {
   readonly media: MediaRouteDeps;
   // The CMS's own origin (origins.cms). The Host check (2.9f) allows its host; run.ts sets it.
   readonly cmsOrigin: string;
+  // The actor of every request (3.3b, the actor seam): save and publish take the commit author from it. run.ts sets it from git.author.
+  readonly actor: Actor;
+  // GET /api/site (3.3b). Registered whenever it is given.
+  readonly site?: SiteRouteDeps | undefined;
+  // GET /api/diagnostics (3.3b). Registered whenever it is given.
+  readonly diagnostics?: DiagnosticsInput | undefined;
   // Optional until 2.9c: the bundle routes are registered only when this and `workingCopy` are given.
   readonly bundle?: BundleSource;
   // The site folder of the working copy: the files of the bundle's documents are read from it (WORKPLAN 2.4b).
@@ -64,6 +74,8 @@ export function createApp(deps: AppDeps): Hono {
     if (refused !== null) return refused;
     await next();
   });
+  // After the two guards, so a refused request gets no actor. Save and publish read it (3.3b).
+  app.use('*', actorMiddleware(deps.actor));
   // After the Host check, so a refused request is not activity. Every /api call counts (2.10g item 2).
   app.use('/api/*', async (_c, next) => {
     deps.activity?.touch();
@@ -108,6 +120,9 @@ export function createApp(deps: AppDeps): Hono {
   if (deps.previewUrl !== undefined)
     registerPreviewUrlRoutes(app, deps.previewUrl);
   if (deps.publish !== undefined) registerPublishRoutes(app, deps.publish);
+  if (deps.site !== undefined) registerSiteRoutes(app, deps.site);
+  if (deps.diagnostics !== undefined)
+    registerDiagnosticsRoutes(app, deps.diagnostics);
   app.notFound((c) => errorJson(c, apiError('not_found', {})));
   return app;
 }

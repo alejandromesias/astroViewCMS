@@ -19,6 +19,7 @@ import { openRepo, type Repo } from './git/ops.ts';
 import {
   type EnsureRepoOptions,
   ensureRepo,
+  identityOf,
   type RepoState,
 } from './git/repo.ts';
 import type { AppDeps } from './http/app.ts';
@@ -53,6 +54,7 @@ import {
 import type { MediaFiles } from './save/context.ts';
 import { createDeleteGuard } from './save/delete-guard.ts';
 import { startServer } from './server.ts';
+import { readVersions } from './site/versions.ts';
 import { createPollLoop, type PollLoop } from './sync/poll.ts';
 import { type Builds, createPublish } from './sync/publish.ts';
 import { createPublishGate } from './sync/publish-gate.ts';
@@ -331,6 +333,10 @@ export async function run(
     },
     log: deps.logger,
   });
+  // The actor of every request (3.3b): the commit author from git.author, the same for each request of this start.
+  const actor = identityOf(config.git.author);
+  // The versions GET /api/site and GET /api/diagnostics report, read once: the root package and the site's Astro (3.3b).
+  const versions = await readVersions(repo.siteFolder);
   const appDeps: AppDeps = {
     editor: {
       page: editorPage,
@@ -340,6 +346,23 @@ export async function run(
     },
     media,
     cmsOrigin: config.origins.cms,
+    actor,
+    // GET /api/site (3.3b): the name, the preview origin and the versions.
+    site: {
+      site: config.site,
+      previewOrigin: config.origins.preview,
+      versions,
+    },
+    // GET /api/diagnostics (3.3b): the scrubbed report. The preview secrets are never shown; the folder of cms.config.ts is `.`.
+    diagnostics: {
+      site: config.site,
+      versions,
+      remote: config.remote,
+      siteFolder: configDir,
+      secrets: [secrets.previewTokenSecret, secrets.previewInternalSecret],
+      bundle: source,
+      status,
+    },
     bundle: source,
     // The repo's site folder (repoDir joined with the config's siteDir): where the bundle's document files are.
     workingCopy: repo.siteFolder,

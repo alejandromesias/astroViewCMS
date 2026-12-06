@@ -13,6 +13,7 @@ import { saveRepoIn } from '../../test/helpers/repo.ts';
 import { previewSays } from '../../test/helpers/save-context.ts';
 import { type BundleSource, directoryBundleSource } from '../bundle/source.ts';
 import type { Repo } from '../git/ops.ts';
+import { createStatus } from '../preview/status.ts';
 import { createApp } from './app.ts';
 import { registerOverlayRoutes } from './overlay-routes.ts';
 
@@ -38,6 +39,41 @@ describe('createApp', () => {
     expect(await page.text()).toContain('<title>Test editor</title>');
     expect((await app.request('/editor.css')).status).toBe(200);
     expect((await app.request('/editor.js')).status).toBe(200);
+  });
+
+  it('registers the site and the diagnostics routes only when they are given (3.3b)', async () => {
+    const bare = createTestApp(fakeAppDeps());
+    expect((await bare.request('/api/site')).status).toBe(404);
+    expect((await bare.request('/api/diagnostics')).status).toBe(404);
+    const given = createTestApp({
+      ...fakeAppDeps(),
+      site: {
+        site: 'demo',
+        previewOrigin: 'http://preview.localhost:4401',
+        versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+      },
+      diagnostics: {
+        site: 'demo',
+        versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+        remote: 'https://host/repo.git',
+        siteFolder: WORKING_COPY,
+        secrets: [],
+        bundle: noBundle,
+        status: createStatus({
+          builder: 'off',
+          node: () => ({
+            state: 'stopped',
+            port: 0,
+            bundleId: null,
+            failures: 0,
+            error: null,
+          }),
+          changedPaths: async () => [],
+        }),
+      },
+    });
+    expect((await given.request('/api/site')).status).toBe(200);
+    expect((await given.request('/api/diagnostics')).status).toBe(200);
   });
 
   it('registers no bundle routes without a bundle source', async () => {

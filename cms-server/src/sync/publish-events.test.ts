@@ -9,6 +9,7 @@ import type { FieldError } from 'preview-protocol';
 import { describe, expect, it } from 'vitest';
 import { silentLog } from '../../test/helpers/repo.ts';
 import {
+  AUTHOR,
   bundleOf,
   emptyChangeset,
   fakeTx,
@@ -351,7 +352,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
       },
       readChangeset: async () => m.changeset(),
     });
-    return { gate, sync, publish, status };
+    return { gate, sync, publish: () => publish(AUTHOR), status };
   }
 
   let current = world();
@@ -397,6 +398,7 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
       return saveChanges(
         {
           changes: [],
+          author: AUTHOR,
           bundles,
           siteFolder: 'unused-site',
           config: { collections: {}, media: MEDIA_CONFIG },

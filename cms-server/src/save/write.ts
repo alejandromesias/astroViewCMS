@@ -29,7 +29,7 @@ export async function writeChanges(
   try {
     await copyImages(ctx);
     for (const op of ctx.plan) await applyOp(ctx, op);
-    await ctx.tx.commitSave(paths, commitMessageOf(ctx.changes));
+    await ctx.tx.commitSave(paths, commitMessageOf(ctx.changes), ctx.author);
   } catch (error) {
     let message = `The save was not written: ${messageOf(error)}`;
     try {

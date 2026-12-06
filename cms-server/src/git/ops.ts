@@ -37,6 +37,7 @@ import { createMutex, type Mutex } from './mutex.ts';
 import { isPushRace, type PushResult } from './push.ts';
 import {
   cloneEnv,
+  type Identity,
   moveWork,
   type RepoErrorKind,
   type RepoState,
@@ -55,6 +56,12 @@ import {
 
 // The types live in sync.ts, which this file imports. sync.ts cannot import this file back (a cycle).
 export type { ChangedPath } from './sync.ts';
+
+// The author of one commit (3.3b). Git reads GIT_AUTHOR_NAME and GIT_AUTHOR_EMAIL for `commit` and for `commit-tree`, which
+// has no `--author` flag. The committer stays the clone's identity (repo.ts `setConfig`).
+function authorEnv(author: Identity): NodeJS.ProcessEnv {
+  return { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email };
+}
 
 /** Why a fetch failed. The kinds are `ensureRepo`'s `RepoError` kinds, and the message is redacted. */
 interface SyncError {
@@ -111,9 +118,14 @@ export interface OpenRepoOptions {
 export interface RepoTx {
   /**
    * Stages `paths` and commits those paths alone with `message`, unchanged. Returns the new commit's sha,
-   * or `null` when the paths did not change. Refuses an empty list, so nothing else gets staged.
+   * or `null` when the paths did not change. Refuses an empty list, so nothing else gets staged. The author is
+   * `author` (3.3b); the committer stays the clone's identity.
    */
-  commitSave(paths: readonly string[], message: string): Promise<string | null>;
+  commitSave(
+    paths: readonly string[],
+    message: string,
+    author: Identity,
+  ): Promise<string | null>;
   /** Adds a detached worktree at `ref`. `dir` is a folder name directly inside the worktrees folder. Returns its path. */
   worktreeAdd(ref: string, dir: string): Promise<string>;
   /** Removes a worktree made by `worktreeAdd`, forcibly, and prunes its record. */
@@ -157,11 +169,11 @@ export interface RepoTx {
   /**
    * The squash of a publish (2.10d): one commit with `message`, the tree of `cms/work`, and the merge base of `cms/work`
    * and `origin/<branch>` as its only parent. It is built with plumbing, so no branch, index or working copy changes, and
-   * the author is the clone's identity (`git.author`). Returns its sha, or `null` when there are no saved changes. The
-   * parent is the commit `cms/work` was re-applied on, not the ref's current tip: if a fetch moved the ref since, the
-   * push is refused as a non-fast-forward instead of undoing upstream's change.
+   * the author is `author` (3.3b, the actor of the request); the committer is the clone's identity. Returns its sha, or
+   * `null` when there are no saved changes. The parent is the commit `cms/work` was re-applied on, not the ref's current
+   * tip: if a fetch moved the ref since, the push is refused as a non-fast-forward instead of undoing upstream's change.
    */
-  squash(message: string): Promise<string | null>;
+  squash(message: string, author: Identity): Promise<string | null>;
   /**
    * Pushes `commit` to `refs/heads/<branch>` of `origin`, never forced (2.10d). A refusal because the remote moved is
    * `race: true`; any other failure is `race: false`. Both carry git's redacted message. Never throws for a git failure.
@@ -524,11 +536,14 @@ export function openRepo({
       const { tree, baseTree } = await publishTrees();
       return tree !== baseTree;
     },
-    async squash(message) {
+    async squash(message, author) {
       const { base, tree, baseTree } = await publishTrees();
       if (tree === baseTree) return null;
       return (
-        await git(['commit-tree', tree, '-p', base, '-m', message])
+        await git(
+          ['commit-tree', tree, '-p', base, '-m', message],
+          authorEnv(author),
+        )
       ).trim();
     },
     // `origin`, by name, so git updates `origin/<branch>` too. No `+` and no `--force`: a moved remote is refused.
@@ -599,7 +614,7 @@ export function openRepo({
         await git(['clean', '-f', '-x', '--', ...created]);
     },
     // Refuses a save off `cms/work`: committing there would put the save on another branch.
-    async commitSave(paths, message) {
+    async commitSave(paths, message, author) {
       if (paths.length === 0)
         throw new Error('commitSave needs at least one path');
       const head = (await git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
@@ -618,7 +633,10 @@ export function openRepo({
         ...full,
       ]);
       if (staged === '') return null;
-      await git(['commit', '--message', message, '--', ...full]);
+      await git(
+        ['commit', '--message', message, '--', ...full],
+        authorEnv(author),
+      );
       return (await git(['rev-parse', 'HEAD'])).trim();
     },
     // Checks the folder, makes the parent folder, then adds the worktree detached at `ref`.
