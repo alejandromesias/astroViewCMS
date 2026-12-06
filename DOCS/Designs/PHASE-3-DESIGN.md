@@ -252,7 +252,7 @@ This is common in templates, not an AstroWind oddity. Tina avoids it by never re
 | | Option | Fixes it | Cost |
 |---|---|---|---|
 | a | Re-import the bundle per render, with a version on every module path | Yes | Node never unloads a module: memory grows by a copy of the site per render, which needs a restart scheme; which modules to version is easy to get wrong |
-| **b** | **A fresh worker thread per render.** The front server stays on the main thread; each render runs in a worker that imports the site's render module, renders once and exits. One spare worker is always loading, so a render does not wait for a load | **Yes, for any site** | One spare worker in memory; a render waits if edits come faster than a worker loads; the render call crosses a thread boundary |
+| **b** | **A fresh worker thread per render.** The front server stays on the main thread; each render runs in a worker that imports the site's render module, renders once and exits. One spare worker is always loading, so a render does not wait for a load | **Yes, for any site** | One spare worker in memory (two with warm-up, below); a render may wait behind the running render of its page; the render call crosses a thread boundary |
 | c | Restart the node on each save | No: drafts and the read log are still stale between saves | A few seconds per save |
 | d | Document it as a limit | No | Such sites cannot be edited |
 
@@ -272,7 +272,8 @@ Bonuses of workers: a render that hangs can be stopped (`worker.terminate()` aft
 
 *(Spike decisions, 2026-12-05, Architect; the spike is `spike/3.0a-render-isolation` at `b855a25`.)*
 
-- **Warm-up.** `POST /__preview/warm` is part of the pool, not a new surface: it carries no site state. A spare is *ready* only when it is loaded and has run the warm-up. The pool keeps two spares, warmed one at a time. A render that finds no ready spare takes a loaded-only worker, or a cold one if none is loaded. It does not wait for a warm one. This replaces the "a render waits for a worker load" cost above for `fresh`.
+- **Warm-up.** `POST /__preview/warm` is part of the pool, not a new surface: it carries no site state. A spare is *ready* only when it is loaded and has run the warm-up. The pool keeps two spares, warmed one at a time. A render that finds no ready spare takes a loaded-only worker, or a cold one if none is loaded. It does not wait for a warm one.
+- **Waiting, per mode.** Under `fresh`, a render never waits for a spare: with no ready spare it takes a loaded-only worker, or a cold one. It may wait behind the running render of the same page. Per page, one render runs and one waits, and a newer edit replaces the waiting one, which answers `superseded`. Under `shared`, renders queue in the one worker.
 - **Crash safety.** Every worker lifecycle step (load, warm, exit) is serialized: at most one worker is loading, warming or exiting at a time. The spike saw two warm spares crash in 4 of 6 repeats on sample-site; the cause is not known yet. A native crash in a worker must show as `render-worker-failed` or the restart state, and lose no drafts (drafts live in the browser). The cms-server supervisor restarts the preview node with backoff as the safety net. If serialized workers still crash, the pool moves to a child process (more memory, survives a crash). That is a return to the Architect, not a silent change.
 - **Budgets.** Section 6.3 and section 8.
 
