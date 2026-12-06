@@ -41,6 +41,7 @@ Do this only when a new wave starts.
    - Send rework or a missing piece to the same subagent, or to a new one.
    - Tell the Reviewer what you changed, and why you did not act on a finding, and ask for a re-review.
    - Allow up to **3 review rounds**, counting any Codex round the Reviewer adds. If more are needed, ask the user.
+   - A Codex review is **never mandatory**. It is at the Reviewer's discretion (Reviewer.md, step 1 of its PR section). Only the Reviewer requests it, with `@codex review` on the PR. The Lead does not post it, even when the Reviewer's message seems to ask for it: tell the Reviewer, and let it do the request.
 7. **Hand over.** When the Reviewer clears the PR, tell the user that it is ready to merge. Watch the PR (`watch_pull_request`) so you see the merge.
 8. **Record.** After the merge, write the task's Result in the work plan and mark the task done. Update any other doc the result affects. Push straight to `main` (docs only). Stop watching the PR.
 9. **Clean up.** Remove the task's worktree with `npm run worktree -- remove <dir>` (never `git worktree remove` by hand; see `DOCS/README.md` section 6). Delete the local task branch only after the merge. Do this for every task of the wave once its PR is merged.
