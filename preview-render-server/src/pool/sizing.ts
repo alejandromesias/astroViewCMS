@@ -76,21 +76,76 @@ function parseLimit(text: string | undefined): number | undefined {
   return Number(trimmed);
 }
 
+/** The directories from a cgroup path up to the mount root, the process's own first. */
+function ancestors(mount: string, path: string): string[] {
+  const dirs: string[] = [];
+  let current = path;
+  for (;;) {
+    dirs.push(current === '/' ? mount : `${mount}${current}`);
+    if (current === '/') return dirs;
+    current = current.slice(0, current.lastIndexOf('/')) || '/';
+  }
+}
+
+/** The lowest limit of `file` in the given directories: the process's group can sit under a tighter ancestor. */
+function lowestLimit(
+  environment: CapEnvironment,
+  dirs: readonly string[],
+  file: string,
+): number | undefined {
+  let lowest: number | undefined;
+  for (const dir of dirs) {
+    const limit = parseLimit(environment.readFile(`${dir}/${file}`));
+    if (limit !== undefined && (lowest === undefined || limit < lowest)) {
+      lowest = limit;
+    }
+  }
+  return lowest;
+}
+
+/** This process's cgroup paths from /proc/self/cgroup: `0::<path>` for v2, the `memory` line for v1. */
+function ownCgroupPaths(environment: CapEnvironment): {
+  v2: string;
+  v1: string;
+} {
+  const paths = { v2: '/', v1: '/' };
+  for (const line of (environment.readFile('/proc/self/cgroup') ?? '').split(
+    '\n',
+  )) {
+    const match = /^(\d+):([^:]*):(.*)$/.exec(line.trim());
+    if (match === null) continue;
+    const [, id, controllers, path] = match;
+    if (id === '0' && controllers === '') paths.v2 = path ?? '/';
+    if ((controllers ?? '').split(',').includes('memory')) {
+      paths.v1 = path ?? '/';
+    }
+  }
+  return paths;
+}
+
 /**
- * The memory the node may use: the cgroup limit on Linux when there is one below the machine's RAM (v2 `memory.max`, then v1
- * `memory.limit_in_bytes`), else the total RAM. Windows has no cgroup and answers the total RAM.
+ * The memory the node may use: the cgroup limit on Linux when there is one below the machine's RAM, read along the process's own
+ * cgroup path up to the mount root (v2 `memory.max`, then v1 `memory.limit_in_bytes`), else the total RAM. Windows has no cgroup
+ * and answers the total RAM.
  */
 export function readMemoryCap(
   environment: CapEnvironment = realEnvironment,
 ): MemoryCap {
   const total = environment.totalMemory();
   if (environment.platform === 'linux') {
-    const v2 = parseLimit(environment.readFile('/sys/fs/cgroup/memory.max'));
+    const own = ownCgroupPaths(environment);
+    const v2 = lowestLimit(
+      environment,
+      ancestors('/sys/fs/cgroup', own.v2),
+      'memory.max',
+    );
     if (v2 !== undefined && v2 < total) {
       return { bytes: v2, source: 'cgroup v2' };
     }
-    const v1 = parseLimit(
-      environment.readFile('/sys/fs/cgroup/memory/memory.limit_in_bytes'),
+    const v1 = lowestLimit(
+      environment,
+      ancestors('/sys/fs/cgroup/memory', own.v1),
+      'memory.limit_in_bytes',
     );
     if (v1 !== undefined && v1 < total) {
       return { bytes: v1, source: 'cgroup v1' };

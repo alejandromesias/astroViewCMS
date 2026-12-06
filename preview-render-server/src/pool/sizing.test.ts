@@ -77,6 +77,44 @@ function environment(
 }
 
 describe('readMemoryCap', () => {
+  it('reads the limit of the process cgroup, not the mount root', () => {
+    const own = { '/proc/self/cgroup': '0::/kubepods/pod1/abc\n' };
+    expect(
+      readMemoryCap(
+        environment('linux', {
+          ...own,
+          '/sys/fs/cgroup/memory.max': 'max',
+          '/sys/fs/cgroup/kubepods/pod1/abc/memory.max': String(2 * GB),
+        }),
+      ),
+    ).toEqual({ bytes: 2 * GB, source: 'cgroup v2' });
+  });
+
+  it('takes the lowest limit along the path to the mount root', () => {
+    expect(
+      readMemoryCap(
+        environment('linux', {
+          '/proc/self/cgroup': '0::/kubepods/pod1/abc\n',
+          '/sys/fs/cgroup/kubepods/memory.max': String(1 * GB),
+          '/sys/fs/cgroup/kubepods/pod1/abc/memory.max': String(3 * GB),
+        }),
+      ),
+    ).toEqual({ bytes: 1 * GB, source: 'cgroup v2' });
+  });
+
+  it('reads the cgroup v1 limit of the process group', () => {
+    expect(
+      readMemoryCap(
+        environment('linux', {
+          '/proc/self/cgroup': '4:memory:/kubepods/pod1\n',
+          '/sys/fs/cgroup/memory/kubepods/pod1/memory.limit_in_bytes': String(
+            1 * GB,
+          ),
+        }),
+      ),
+    ).toEqual({ bytes: 1 * GB, source: 'cgroup v1' });
+  });
+
   it('reads the cgroup v2 limit on Linux', () => {
     expect(
       readMemoryCap(
