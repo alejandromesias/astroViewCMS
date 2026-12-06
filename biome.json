@@ -12,6 +12,7 @@
       "preview-contract/**",
       "cms-contract/**",
       "cms-server/**",
+      "cms-editor/**",
       "scripts/**",
       "vitest.*.ts",
       "!**/dist",

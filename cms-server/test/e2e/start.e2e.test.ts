@@ -134,6 +134,23 @@ describe('run() with the real parts', () => {
         fs.readFileSync(path.join(CMS_DIR, 'editor', 'index.html'), 'utf8'),
       );
 
+      // The built editor (3.0b): the page, then its hashed script, with the cache headers.
+      const editor = await fetch(`${cmsOrigin}/editor/`);
+      expect(editor.status).toBe(200);
+      expect(editor.headers.get('cache-control')).toBe('no-cache');
+      const scriptPath = /src="(\/editor\/[^"]+\.js)"/.exec(
+        await editor.text(),
+      )?.[1];
+      expect(scriptPath).toMatch(/^\/editor\/main-[\w-]+\.js$/);
+      const script = await fetch(`${cmsOrigin}${scriptPath}`);
+      expect(script.status).toBe(200);
+      expect(script.headers.get('cache-control')).toBe(
+        'public, max-age=31536000, immutable',
+      );
+      expect((await fetch(`${cmsOrigin}/editor/manifest.json`)).status).toBe(
+        404,
+      );
+
       const secrets = readJson(
         path.join(root, '.cms', 'sample-site', 'secrets.json'),
       ) as { previewInternalSecret: string };

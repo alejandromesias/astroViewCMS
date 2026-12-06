@@ -46,6 +46,7 @@ describe('groupOf', () => {
     ['cms-server/src/http/changes-routes.ts', 'cms-server'],
     ['cms-server/src/run.ts', 'cms-server'],
     ['cms-server/editor/editor.ts', 'cms-editor'],
+    ['cms-editor/src/model/paths.ts', 'cms-editor-app'],
   ])('puts %s in group %s', (file, group) => {
     expect(groupOf(file)).toBe(group);
   });
@@ -80,6 +81,7 @@ describe('the cms-server groups', () => {
       'cms-codecs',
       'cms-server',
       'cms-editor',
+      'cms-editor-app',
     ]);
     expect(groupOf('cms-server/src/brand-new/x.ts')).toBe('cms-server');
     expect(groupOf('cms-server/editor/brand-new.ts')).toBe('cms-editor');

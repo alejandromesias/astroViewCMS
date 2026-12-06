@@ -1,7 +1,7 @@
 // Module-graph rules. DOCS/Historic/QUALITY-TOOLING-PLAN.md step 9 has the reasoning;
 // DOCS/MODULE-GRAPH.md lists the hand checks these rules replaced.
 const SRC = '^preview-render-server/src/';
-const TESTS = '(\\.test\\.ts$|/test/)';
+const TESTS = '(\\.test\\.tsx?$|/test/)';
 // Files that serve preview requests. build-time code (manifest, schema, build.ts,
 // integration.ts) and dev/** (PREVIEW_DEV only) write files and are out of scope.
 const REQUEST_PATH = `${SRC}(render/|overlay/|client/|serve/|[^/]+-route\\.ts$|request-guard\\.ts$)`;
@@ -26,7 +26,7 @@ module.exports = {
       comment: 'preview-protocol is the shared contract; the CMS app imports it too.',
       severity: 'error',
       from: { path: '^preview-protocol/src/' },
-      to: { path: ['preview-render-server', '^cms-server/'] },
+      to: { path: ['preview-render-server', '^cms-server/', '^cms-editor/'] },
     },
     {
       name: 'contract-is-a-leaf',
@@ -34,7 +34,7 @@ module.exports = {
         'preview-contract (manifests, schema.json, render request) imports no other workspace package but preview-protocol. Zod is the only external dependency.',
       severity: 'error',
       from: { path: '^preview-contract/src/', pathNot: TESTS },
-      to: { path: ['^preview-render-server/', '^sample-site/', '^cms-server/'] },
+      to: { path: ['^preview-render-server/', '^sample-site/', '^cms-server/', '^cms-editor/'] },
     },
     {
       name: 'cms-contract-is-a-leaf',
@@ -49,6 +49,7 @@ module.exports = {
           '^preview-protocol/',
           '^sample-site/',
           '^cms-server/',
+          '^cms-editor/',
         ],
       },
     },
@@ -66,9 +67,45 @@ module.exports = {
           '^preview-render-server/',
           '^preview-contract/',
           '^cms-server/src/',
+          '^cms-editor/',
           '^sample-site/',
         ],
       },
+    },
+    {
+      name: 'cms-editor-imports-only-the-allowed',
+      comment:
+        'The editor SPA (PHASE-3-DESIGN 5.1) imports its own files, cms-contract, preview-protocol, preact and @preact/signals, ' +
+        'and preview-contract for types only (the next rule). No node builtin, no cms-server or renderer module. ' +
+        'Tests are exempt: they import vitest and happy-dom.',
+      severity: 'error',
+      from: { path: '^cms-editor/src/', pathNot: TESTS },
+      to: {
+        pathNot: [
+          '^cms-editor/src/',
+          '^cms-contract/',
+          '^preview-protocol/',
+          '^preview-contract/',
+          'node_modules/preact/',
+          'node_modules/@preact/signals(-core)?/',
+        ],
+      },
+    },
+    {
+      name: 'cms-editor-preview-contract-is-type-only',
+      comment:
+        "preview-contract's index pulls in node:crypto and Zod, so the browser bundle may use it as `import type` only (the schema.json types).",
+      severity: 'error',
+      from: { path: '^cms-editor/src/', pathNot: TESTS },
+      to: { path: '^preview-contract/', dependencyTypesNot: ['type-only'] },
+    },
+    {
+      name: 'cms-server-never-imports-cms-editor',
+      comment:
+        'cms-server serves the editor from its built files (cms-editor/dist/, read by src/editor/dist.ts) and never imports its code.',
+      severity: 'error',
+      from: { path: '^cms-server/src/' },
+      to: { path: '^cms-editor/' },
     },
     {
       name: 'request-path-no-process-or-git',
@@ -139,7 +176,7 @@ module.exports = {
       name: 'no-test-in-production',
       comment: 'Production code must not import tests, helpers or fixtures.',
       severity: 'error',
-      from: { path: '^(preview-render-server|preview-protocol|preview-contract|cms-contract|cms-server)/', pathNot: [TESTS, '^preview-render-server/test/'] },
+      from: { path: '^(preview-render-server|preview-protocol|preview-contract|cms-contract|cms-server|cms-editor)/', pathNot: [TESTS, '^preview-render-server/test/'] },
       to: { path: TESTS },
     },
     {
@@ -157,6 +194,8 @@ module.exports = {
           `${SRC}client/bridge\\.ts$`,
           `${SRC}overlay/(content-shim|image-service|data-proxy)\\.ts$`,
           `${SRC}start\\.ts$`,
+          // the browser entry: scripts/build.ts bundles it by path
+          '^cms-editor/src/main\\.tsx$',
           '^preview-render-server/sites/[^/]+\\.config\\.ts$',
           'vitest[^/]*\\.config\\.ts$',
         ],

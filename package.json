@@ -12,6 +12,7 @@
     "cms-contract",
     "preview-render-server",
     "cms-server",
+    "cms-editor",
     "sample-site"
   ],
   "devDependencies": {
@@ -29,13 +30,15 @@
   },
   "scripts": {
     "check": "node scripts/check.ts",
+    "build:editor": "npm run build -w cms-editor",
+    "start": "npm run build -w cms-editor && npm start -w cms-server",
     "doctor": "node scripts/doctor.ts",
     "preinstall": "node scripts/worktree.ts guard",
     "worktree": "node scripts/worktree.ts",
     "audit": "osv-scanner scan source -L package-lock.json --config osv-scanner.toml",
     "knip": "knip",
     "coverage": "vitest run --coverage",
-    "depcruise": "depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src cms-server/editor --config .dependency-cruiser.cjs",
+    "depcruise": "depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src cms-server/editor cms-editor/src --config .dependency-cruiser.cjs",
     "lint": "biome lint",
     "format:check": "biome format",
     "graph": "node scripts/graph.ts",
@@ -44,6 +47,6 @@
     "measure:cms-publish": "node scripts/measure-cms-publish.mjs",
     "measure:reapply": "node scripts/measure-cms-reapply.mjs",
     "measure:listing": "node scripts/measure-listing-routes.mjs",
-    "deps": "depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src --config .dependency-cruiser-graph.cjs -T text"
+    "deps": "depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src cms-editor/src --config .dependency-cruiser-graph.cjs -T text"
   }
 }

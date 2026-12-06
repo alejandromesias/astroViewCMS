@@ -19,6 +19,7 @@ import { saveRepoIn } from '../test/helpers/repo.ts';
 import { type BundleSource, directoryBundleSource } from './bundle/source.ts';
 import { type CmsConfig, parseConfig } from './config/schema.ts';
 import type { Env, Secrets } from './config/secrets.ts';
+import type { EditorDist } from './editor/dist.ts';
 import type { EditorPage } from './editor/page.ts';
 import type { Repo } from './git/ops.ts';
 import type { EnsureRepoOptions, RepoState } from './git/repo.ts';
@@ -35,6 +36,7 @@ import {
   portOf,
   type RunDeps,
   type Running,
+  realDeps,
   run,
 } from './run.ts';
 import type { DeleteGuard } from './save/context.ts';
@@ -50,6 +52,11 @@ const PAGE: EditorPage = {
   html: '<!doctype html><title>Editor</title>',
   css: 'body {}',
   script: 'export {};',
+};
+/** A stand-in for the built editor; the real reader is tested in editor/dist.test.ts. */
+const DIST: EditorDist = {
+  html: (siteName) => Promise.resolve(`<div data-site="${siteName}"></div>`),
+  file: () => Promise.resolve(undefined),
 };
 const SECRETS: Secrets = {
   previewTokenSecret: 'a'.repeat(64),
@@ -142,6 +149,7 @@ function harness(
         : Promise.reject(options.repoError),
     ),
     loadEditorPage: vi.fn(() => Promise.resolve(PAGE)),
+    openEditorDist: vi.fn(() => Promise.resolve(DIST)),
     directoryBundleSource: vi.fn(
       (_dir: string) =>
         options.bundle ?? { current: () => Promise.resolve(null) },
@@ -287,7 +295,12 @@ describe('run', () => {
       });
       expect(h.deps.startServer).toHaveBeenCalledWith(
         {
-          editor: { page: PAGE, previewOrigin: PREVIEW_ORIGIN },
+          editor: {
+            page: PAGE,
+            dist: DIST,
+            siteName: 'sample-site',
+            previewOrigin: PREVIEW_ORIGIN,
+          },
           media: {
             stagingDir: join(siteDir, 'staging'),
             mediaFile: join(siteDir, 'media.json'),
@@ -681,6 +694,21 @@ describe('run', () => {
     expect(h.deps.createSupervisor).not.toHaveBeenCalled();
   });
 
+  it('rejects with the build command before it reads the config when the editor is not built', async () => {
+    const h = harness();
+    const deps: RunDeps = {
+      ...h.deps,
+      openEditorDist: vi.fn(() =>
+        Promise.reject(new Error('The editor is not built. Run the build.')),
+      ),
+    };
+    await expect(run(['cms.config.ts'], {}, deps)).rejects.toThrow(
+      new Error('The editor is not built. Run the build.'),
+    );
+    expect(h.deps.loadConfig).not.toHaveBeenCalled();
+    expect(h.deps.startServer).not.toHaveBeenCalled();
+  });
+
   it('closes the server and rejects when the bundle is invalid', async () => {
     const h = harness({
       bundle: {
@@ -716,7 +744,12 @@ describe('run', () => {
 
   it('uses the real config loader by default, which rejects a missing file', async () => {
     const missing = resolve('no-such-folder', 'cms.config.ts');
-    await expect(run([missing], {})).rejects.toMatchObject({
+    // The real editor dist is swapped for a fake: the test is about the config loader, and dist/ needs a build.
+    const deps: RunDeps = {
+      ...realDeps,
+      openEditorDist: () => Promise.resolve(DIST),
+    };
+    await expect(run([missing], {}, deps)).rejects.toMatchObject({
       code: 'ERR_MODULE_NOT_FOUND',
     });
   });

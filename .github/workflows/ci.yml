@@ -83,6 +83,8 @@ jobs:
         run: npm ci
       - name: Install Chromium for the browser suite
         run: npx playwright install --with-deps chromium
+      - name: Build the editor (cms-server serves it and refuses to start without it)
+        run: npm run build -w cms-editor
       # Each run keeps Vitest's output (the failure diagnostics) in e2e-output/. shell: bash
       # sets pipefail, so a failing suite still fails the step through tee.
       - name: cms-server end-to-end

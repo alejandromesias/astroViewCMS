@@ -33,6 +33,8 @@ const RULES: ReadonlyArray<{ group: string; prefixes: readonly string[] }> = [
   { group: 'cms-server', prefixes: ['cms-server/src/'] },
   // The browser editor is not under cms-server/src/ (WORKPLAN 2.11e).
   { group: 'cms-editor', prefixes: ['cms-server/editor/'] },
+  // The new editor SPA (3.0b). A new name: 3.0c moves the test editor's logic here and re-points `cms-editor`.
+  { group: 'cms-editor-app', prefixes: ['cms-editor/src/'] },
 ];
 
 export const GROUP_NAMES: readonly string[] = RULES.map((rule) => rule.group);

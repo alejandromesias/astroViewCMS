@@ -28,6 +28,9 @@ jobs:
         run: npm ci
       - name: Unit tests and coverage floors
         run: npm run coverage
+      - name: Build the editor (cms-server serves it and refuses to start without it)
+        if: always()
+        run: npm run build -w cms-editor
       - name: start end-to-end test
         if: always()
         run: npm run test:e2e -w cms-server -- test/e2e/start.e2e.test.ts
