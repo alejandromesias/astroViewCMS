@@ -536,6 +536,32 @@ describe('fieldTree: $ref into $defs', () => {
       },
     ]);
   });
+
+  it('cuts a cycle that runs through a nullable $ref too', () => {
+    const schema = {
+      type: 'object',
+      properties: { self: { $ref: '#/$defs/node' } },
+      $defs: {
+        node: {
+          type: 'object',
+          properties: {
+            child: { anyOf: [{ $ref: '#/$defs/node' }, { type: 'null' }] },
+          },
+        },
+      },
+    };
+    expect(fieldsOf(schema)).toStrictEqual([
+      {
+        kind: 'group',
+        path: 'self',
+        label: 'Self',
+        hidden: false,
+        fields: [
+          { kind: 'json', path: 'self.child', label: 'Child', hidden: false },
+        ],
+      },
+    ]);
+  });
 });
 
 /** A schema with a string `title` and a list of objects with a string `text`. */

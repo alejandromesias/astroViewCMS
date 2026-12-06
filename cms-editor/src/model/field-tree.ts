@@ -186,7 +186,7 @@ function nodeOf(
   refs: ReadonlySet<string>,
 ): FieldNode {
   if (!isObject(node)) return jsonNode(slot.path, slot.label, ctx);
-  const ref = typeof node.$ref === 'string' ? node.$ref : undefined;
+  const ref = refOf(node);
   // A `$ref` already followed on this path is a cycle: the recursive part is the json fallback.
   const target =
     ref !== undefined && refs.has(ref) ? undefined : resolve(node, ctx.root);
@@ -400,6 +400,23 @@ function singleType(type: unknown): string | undefined {
   const others = names.filter((name) => name !== 'null');
   const [only] = others;
   return others.length === 1 && typeof only === 'string' ? only : undefined;
+}
+
+/** The `$ref` a node follows: its own, or the one of its non-null branch when the node is nullable, so that a cycle
+ *  through a nullable field is cut too (5.3). */
+function refOf(node: Obj): string | undefined {
+  if (typeof node.$ref === 'string') return node.$ref;
+  const branches: unknown = node.anyOf ?? node.oneOf;
+  if (!Array.isArray(branches) || branches.length !== 2) return undefined;
+  const [first, second] = branches;
+  const other = isNullSchema(first)
+    ? second
+    : isNullSchema(second)
+      ? first
+      : undefined;
+  return isObject(other) && typeof other.$ref === 'string'
+    ? other.$ref
+    : undefined;
 }
 
 /** The non-null schema of a nullable one (PHASE-3-DESIGN 5.2): an `anyOf` or `oneOf` of one schema and `{type: "null"}`
