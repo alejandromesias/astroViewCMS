@@ -83,7 +83,9 @@ describe('openEditorDist', () => {
   it('rejects a manifest that is not a cms-editor manifest, and invalid JSON', async () => {
     await build({ entry: 1 });
     await expect(openEditorDist(dir)).rejects.toThrow(
-      'is not a cms-editor manifest',
+      new Error(
+        `${path.join(dir, 'manifest.json')} is not a cms-editor manifest`,
+      ),
     );
     await writeFile(path.join(dir, 'manifest.json'), '{');
     await expect(openEditorDist(dir)).rejects.toThrow(SyntaxError);
@@ -114,7 +116,9 @@ describe('openEditorDist', () => {
   ])('rejects a manifest with %s', async (_what, manifest) => {
     await build(manifest);
     await expect(openEditorDist(dir)).rejects.toThrow(
-      `${path.join(dir, 'manifest.json')} is not a cms-editor manifest`,
+      new Error(
+        `${path.join(dir, 'manifest.json')} is not a cms-editor manifest`,
+      ),
     );
   });
 
