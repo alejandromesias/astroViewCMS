@@ -165,6 +165,8 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   let failure: { message: string; retryAt: number } | null = null;
   let failures = 0;
   let running = false;
+  /** Warm calls in flight: a session with a warm-up in flight does not end. */
+  let warming = 0;
   const waiting = new Map<string, Waiting>();
 
   // ---- failures ----------------------------------------------------------------------------
@@ -429,9 +431,10 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   async function takeWorker(): Promise<WorkerHandle> {
     // A render that was queued when the pool closed must not start a child.
     if (closed) throw new PoolError('render-worker-failed', CLOSED_MESSAGE);
-    assertNotBackedOff();
     const spare = [...spares].sort((a, b) => RANK[a.state] - RANK[b.state])[0];
     if (spare === undefined) {
+      // Backoff applies only when a new child is needed: a usable spare serves the render.
+      assertNotBackedOff();
       const handle = options.createWorker();
       watchExit(handle);
       await loadWorker(handle, 'urgent');
@@ -518,6 +521,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     // A render that runs or waits, or the check of `auto` that has not decided, keeps the session.
     if (
       running ||
+      warming > 0 ||
       waiting.size > 0 ||
       (configured === 'auto' && effective === null)
     ) {
@@ -574,9 +578,16 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     async warm() {
       start();
       if (effective === 'fresh' || configured === 'fresh') return;
-      await ensureShared();
-      // Under auto the answer waits for the check, so the node's answer to the warm call already carries the mode.
-      await decided;
+      warming += 1;
+      try {
+        await ensureShared();
+        // Under auto the answer waits for the check, so the node's answer to the warm call already carries the mode.
+        await decided;
+      } finally {
+        warming -= 1;
+        // The idle time counts from the end of the warm-up, not from its start.
+        if (!closed) touch();
+      }
     },
     mode() {
       return { configured, effective, spares: spareTarget };

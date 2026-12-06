@@ -453,6 +453,21 @@ describe('createRenderPool: a worker that fails to load', () => {
     expect(harness.workers).toHaveLength(1);
   });
 
+  it('renders on a healthy spare while another spare backs off', async () => {
+    const harness = new Harness({
+      load: (w) =>
+        w.id === 2
+          ? Promise.reject(new Error("Cannot find module 'left-pad'\n    at x"))
+          : undefined,
+    });
+    const pool = poolOf(harness, 'fresh', { now: () => now });
+    await pool.warm();
+    await settle();
+    // The backoff holds no render back while a usable spare exists.
+    expect(await outcome(pool.render(jobFor('/')))).toBe('ok');
+    expect(harness.workers[0]?.rendered).toHaveLength(1);
+  });
+
   it('tries again after 1, 2, 4 s, up to 30 s, and does not try by itself', async () => {
     const { harness, pool } = failingPool('shared', 99);
     const waits: number[] = [];
@@ -765,6 +780,27 @@ describe('createRenderPool: the editing session', () => {
       [],
     ]);
     expect(harness.events.filter((e) => e.endsWith('warm end')).length).toBe(4);
+  });
+
+  it('keeps the session while a shared warm-up runs past the idle time', async () => {
+    const gate = deferred<void>();
+    const harness = new Harness({ load: () => gate.promise });
+    const pool = idlePool(harness, 'shared');
+    const warming = pool.warm();
+    await advance(3 * IDLE);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    gate.resolve();
+    await warming;
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    // The idle time counts from the end of the warm-up.
+    await advance(IDLE - 1);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    await advance(1);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([false]);
   });
 
   it('restarts the idle time at every render and every warm call', async () => {
