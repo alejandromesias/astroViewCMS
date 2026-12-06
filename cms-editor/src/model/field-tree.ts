@@ -1,0 +1,408 @@
+// The field tree (PHASE-3-DESIGN 5.2): a pure function from one collection's schema.json entry, with its `ui` hints,
+// and the document's record to the nodes the form renders. The view renders these nodes and never reads JSON Schema.
+// The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
+// module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
+import type { DocumentRecord } from 'preview-contract';
+
+/** A note the form shows beside a field: a build-time field (D1), or the body of an MDX document. */
+type FieldNote = 'applies-after-rebuild' | 'body-preview-after-save';
+
+/** Why a whole document is read-only: its collection is listed as read-only, or its format is not written (D13). */
+type ReadOnlyReason = 'collection' | 'format';
+
+/** One variant of a union: the constant of its discriminator and the fields of that variant. */
+interface UnionBranch {
+  readonly type: string;
+  readonly fields: readonly FieldNode[];
+}
+
+interface FieldBase {
+  /** The dotted path (`site.base_url`, `blocks[].title`). `[]` marks a list item, and `''` the whole file. */
+  readonly path: string;
+  readonly label: string;
+  readonly hidden: boolean;
+  readonly note?: FieldNote;
+}
+
+/** A node of the field tree, by its `kind` (PHASE-3-DESIGN 5.2). */
+export type FieldNode = FieldBase &
+  (
+    | {
+        readonly kind:
+          | 'string'
+          | 'text'
+          | 'markdown'
+          | 'date'
+          | 'image'
+          | 'number'
+          | 'boolean'
+          | 'json';
+      }
+    | { readonly kind: 'enum'; readonly options: readonly string[] }
+    | { readonly kind: 'reference'; readonly collection: string }
+    | { readonly kind: 'list'; readonly item: FieldNode }
+    | { readonly kind: 'group'; readonly fields: readonly FieldNode[] }
+    | {
+        readonly kind: 'union';
+        readonly discriminator: string;
+        readonly branches: readonly UnionBranch[];
+      }
+  );
+
+/** The field tree of one document. */
+export interface FieldTree {
+  /** The fields in the schema's order. A document with no usable schema has one `json` node for the whole file. */
+  readonly fields: readonly FieldNode[];
+  /** The body of a Markdown or MDX document: one more `markdown` node, outside its data. */
+  readonly body?: FieldNode;
+  /** Set when the whole document is read-only: every widget is disabled and the reason is shown. */
+  readonly readOnly?: ReadOnlyReason;
+}
+
+/** What a field tree is built from. */
+interface FieldTreeInput {
+  /** The document's record in documents.json: its format, its `editable` flag and its build-time fields. */
+  readonly document: Pick<
+    DocumentRecord,
+    'format' | 'editable' | 'buildTimeFields'
+  >;
+  /** The document's collection in schema.json, as /api/schema answers it; undefined when the collection has none. */
+  readonly entry: unknown;
+  /** The document's data, when the caller has it. Only the line-break rule of string fields reads it. */
+  readonly value?: unknown;
+}
+
+type Obj = Readonly<Record<string, unknown>>;
+
+/** The `buildTimeFields` entry that covers the whole file (D1). */
+const WHOLE_FILE = '*';
+/** The only `$ref` form that is followed: a name in the root's `$defs`. */
+const DEFS = '#/$defs/';
+const LINE_BREAK = /[\r\n]/;
+
+/** What the walk shares: the schema root for `$ref`, the build-time fields and the paths whose value holds a line break. */
+interface Context {
+  readonly root: Obj;
+  readonly buildTime: readonly string[];
+  readonly multiline: ReadonlySet<string>;
+}
+
+/** The field tree of one document. Pure: the same input always gives the same tree. */
+export function fieldTree(input: FieldTreeInput): FieldTree {
+  const { document: record, entry, value } = input;
+  const schema = schemaOf(entry);
+  const ctx: Context = {
+    root: schema ?? {},
+    buildTime: record.buildTimeFields ?? [],
+    multiline: multilinePaths(value),
+  };
+  const root =
+    schema === undefined
+      ? undefined
+      : buildNode(schema, '', 'Document', ctx, new Set());
+  const body = bodyOf(record.format, ctx);
+  const readOnly = readOnlyOf(record.editable, entry);
+  return {
+    fields:
+      root?.kind === 'group' ? root.fields : [jsonNode('', 'Document', ctx)],
+    ...(body === undefined ? {} : { body }),
+    ...(readOnly === undefined ? {} : { readOnly }),
+  };
+}
+
+/** The schema of an entry, when the entry is an object and its `schema` is an object. */
+function schemaOf(entry: unknown): Obj | undefined {
+  if (!isObject(entry)) return undefined;
+  const schema: unknown = entry.schema;
+  return isObject(schema) ? schema : undefined;
+}
+
+/** Why the document is read-only, if it is: its collection is listed as read-only, else its format is not written. */
+function readOnlyOf(
+  editable: false | undefined,
+  entry: unknown,
+): ReadOnlyReason | undefined {
+  if (isObject(entry) && entry.readOnly === true) return 'collection';
+  return editable === false ? 'format' : undefined;
+}
+
+/** The body node of a Markdown or MDX document. The MDX form says its preview comes after a save. */
+function bodyOf(
+  format: DocumentRecord['format'],
+  ctx: Context,
+): FieldNode | undefined {
+  if (format !== 'md' && format !== 'mdx') return undefined;
+  const note =
+    noteOf('body', ctx) ??
+    (format === 'mdx' ? 'body-preview-after-save' : undefined);
+  return {
+    kind: 'markdown',
+    path: 'body',
+    label: 'Body',
+    hidden: false,
+    ...noteField(note),
+  };
+}
+
+/** The node of a schema node at `path`. `fallbackLabel` names it when its `ui` gives no label. */
+function buildNode(
+  node: unknown,
+  path: string,
+  fallbackLabel: string,
+  ctx: Context,
+  refs: ReadonlySet<string>,
+): FieldNode {
+  if (!isObject(node)) return jsonNode(path, fallbackLabel, ctx);
+  const ref = typeof node.$ref === 'string' ? node.$ref : undefined;
+  // A `$ref` already followed on this path is a cycle: the recursive part is the json fallback.
+  const target =
+    ref !== undefined && refs.has(ref) ? undefined : resolve(node, ctx.root);
+  if (target === undefined) return jsonNode(path, fallbackLabel, ctx);
+  const ui: Obj = isObject(target.ui) ? target.ui : {};
+  const base: FieldBase = {
+    path,
+    label: typeof ui.label === 'string' ? ui.label : fallbackLabel,
+    hidden: ui.hidden === true,
+    ...noteField(noteOf(path, ctx)),
+  };
+  return shape(
+    target,
+    base,
+    ctx,
+    ref === undefined ? refs : new Set(refs).add(ref),
+  );
+}
+
+/** The node of a resolved schema node, by its shape (PHASE-3-DESIGN 5.2). Any shape the table does not name is json. */
+function shape(
+  target: Obj,
+  base: FieldBase,
+  ctx: Context,
+  refs: ReadonlySet<string>,
+): FieldNode {
+  if (target.oneOf !== undefined || target.anyOf !== undefined)
+    return union(target, base, ctx, refs);
+  const type = singleType(target.type);
+  // A marker (`cms`) or an enum belongs to a string only; on any other type it makes the field json.
+  if (
+    (target.cms !== undefined || target.enum !== undefined) &&
+    type !== 'string'
+  )
+    return { ...base, kind: 'json' };
+  switch (type) {
+    case 'string':
+      return stringNode(target, base, ctx);
+    case 'boolean':
+      return { ...base, kind: 'boolean' };
+    case 'number':
+    case 'integer':
+      return { ...base, kind: 'number' };
+    case 'array':
+      return isObject(target.items)
+        ? {
+            ...base,
+            kind: 'list',
+            item: buildNode(
+              target.items,
+              `${base.path}[]`,
+              base.label,
+              ctx,
+              refs,
+            ),
+          }
+        : { ...base, kind: 'json' };
+    case 'object':
+      return isObject(target.properties)
+        ? {
+            ...base,
+            kind: 'group',
+            fields: fieldsOf(target.properties, base.path, ctx, refs),
+          }
+        : { ...base, kind: 'json' };
+    default:
+      return { ...base, kind: 'json' };
+  }
+}
+
+/** A string: its `cms` marker or its enum decides the kind; `ui.widget` or a line break picks the text widget. */
+function stringNode(target: Obj, base: FieldBase, ctx: Context): FieldNode {
+  if (target.cms !== undefined) return cmsNode(target, base);
+  if (target.enum !== undefined) {
+    const options = stringsOf(target.enum);
+    return options === undefined
+      ? { ...base, kind: 'json' }
+      : { ...base, kind: 'enum', options };
+  }
+  const ui: unknown = target.ui;
+  const widget = isObject(ui) ? ui.widget : undefined;
+  if (widget === 'markdown') return { ...base, kind: 'markdown' };
+  if (widget === 'textarea' || ctx.multiline.has(base.path))
+    return { ...base, kind: 'text' };
+  return { ...base, kind: 'string' };
+}
+
+/** The `cms` marker of a string: a date, an image, or a reference to a collection. Any other marker is json. */
+function cmsNode(target: Obj, base: FieldBase): FieldNode {
+  if (target.cms === 'date') return { ...base, kind: 'date' };
+  if (target.cms === 'image') return { ...base, kind: 'image' };
+  if (target.cms === 'reference' && typeof target.collection === 'string') {
+    return { ...base, kind: 'reference', collection: target.collection };
+  }
+  return { ...base, kind: 'json' };
+}
+
+/** A `oneOf` with a `cmsDiscriminator`: each branch is an object whose discriminator is a string constant. */
+function union(
+  target: Obj,
+  base: FieldBase,
+  ctx: Context,
+  refs: ReadonlySet<string>,
+): FieldNode {
+  const discriminator: unknown = target.cmsDiscriminator;
+  const branches: unknown = target.oneOf;
+  if (
+    typeof discriminator !== 'string' ||
+    !Array.isArray(branches) ||
+    branches.length === 0
+  ) {
+    return { ...base, kind: 'json' };
+  }
+  const variants: UnionBranch[] = [];
+  for (const branch of branches) {
+    if (!isObject(branch) || !isObject(branch.properties))
+      return { ...base, kind: 'json' };
+    const type = constOf(branch.properties, discriminator);
+    if (type === undefined) return { ...base, kind: 'json' };
+    // The discriminator stays in the branch but hidden: a change of type is not offered (3.4c), and hidden keeps the value.
+    const discriminatorPath = joinPath(base.path, discriminator);
+    variants.push({
+      type,
+      fields: fieldsOf(branch.properties, base.path, ctx, refs).map((node) =>
+        node.path === discriminatorPath ? { ...node, hidden: true } : node,
+      ),
+    });
+  }
+  return { ...base, kind: 'union', discriminator, branches: variants };
+}
+
+/** The fields of an object's properties, in their order. A property whose schema is not an object is a json field. */
+function fieldsOf(
+  properties: Obj,
+  prefix: string,
+  ctx: Context,
+  refs: ReadonlySet<string>,
+): FieldNode[] {
+  return Object.entries(properties).map(([key, child]) =>
+    buildNode(child, joinPath(prefix, key), readableLabel(key), ctx, refs),
+  );
+}
+
+/** A `$ref` followed into the root's `$defs`. The node's own keywords (a `ui`, say) win over the target's. */
+function resolve(node: Obj, root: Obj): Obj | undefined {
+  const { $ref: ref, ...own } = node;
+  if (ref === undefined) return node;
+  if (typeof ref !== 'string' || !ref.startsWith(DEFS)) return undefined;
+  const name = ref.slice(DEFS.length);
+  const defs: unknown = root.$defs;
+  if (!isObject(defs) || !Object.hasOwn(defs, name)) return undefined;
+  const target: unknown = defs[name];
+  return isObject(target) ? { ...target, ...own } : undefined;
+}
+
+/** The one JSON type a node names, ignoring `null` (a nullable field). Undefined when there is none or several. */
+function singleType(type: unknown): string | undefined {
+  const names: unknown[] = Array.isArray(type) ? type : [type];
+  const others = names.filter((name) => name !== 'null');
+  const [only] = others;
+  return others.length === 1 && typeof only === 'string' ? only : undefined;
+}
+
+/** The strings of an enum, or undefined when it is empty or holds a value that is not a string. */
+function stringsOf(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const strings = value.filter(isString);
+  return strings.length === value.length ? strings : undefined;
+}
+
+/** The constant of a discriminator, when the object has that property as its own and the property is a string constant. */
+function constOf(properties: Obj, key: string): string | undefined {
+  if (!Object.hasOwn(properties, key)) return undefined;
+  const property: unknown = properties[key];
+  return isObject(property) && typeof property.const === 'string'
+    ? property.const
+    : undefined;
+}
+
+/** A key made readable: `meta_title` becomes "Meta title" (PHASE-3-DESIGN 5.2). */
+function readableLabel(key: string): string {
+  const words = key.replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The paths, in the schema's notation, of every string in `value` that holds a line break. */
+function multilinePaths(value: unknown): ReadonlySet<string> {
+  const paths = new Set<string>();
+  const visit = (node: unknown, path: string): void => {
+    if (typeof node === 'string') {
+      if (LINE_BREAK.test(node)) paths.add(path);
+    } else if (Array.isArray(node)) {
+      for (const item of node) visit(item, `${path}[]`);
+    } else if (isObject(node)) {
+      for (const [key, child] of Object.entries(node))
+        visit(child, joinPath(path, key));
+    }
+  };
+  visit(value, '');
+  return paths;
+}
+
+/** The node of a field that is not understood: a json editor for that field alone (PHASE-3-DESIGN 5.3). */
+function jsonNode(path: string, label: string, ctx: Context): FieldNode {
+  return {
+    kind: 'json',
+    path,
+    label,
+    hidden: false,
+    ...noteField(noteOf(path, ctx)),
+  };
+}
+
+/** The note of a field read at build time, if it is one. */
+function noteOf(path: string, ctx: Context): FieldNote | undefined {
+  return isBuildTime(path, ctx.buildTime) ? 'applies-after-rebuild' : undefined;
+}
+
+/** Whether a field is read at build time: the whole file is listed, or the field is listed, lies under a listed field,
+ *  or holds one. The whole document's node (path '') is one when any field is listed. */
+function isBuildTime(path: string, listed: readonly string[]): boolean {
+  if (listed.includes(WHOLE_FILE)) return true;
+  if (path === '') return listed.length > 0;
+  return listed.some((field) => within(field, path) || within(path, field));
+}
+
+/** Whether `child` is `parent` or lies under it: `a.b` under `a`, and `a[].b` under `a[]` or `a`. */
+function within(child: string, parent: string): boolean {
+  return (
+    child === parent ||
+    child.startsWith(`${parent}.`) ||
+    child.startsWith(`${parent}[]`)
+  );
+}
+
+/** The note as an optional property, so that a field with no note has no `note` key at all. */
+function noteField(note: FieldNote | undefined): { readonly note?: FieldNote } {
+  return note === undefined ? {} : { note };
+}
+
+function joinPath(prefix: string, key: string): string {
+  return prefix === '' ? key : `${prefix}.${key}`;
+}
+
+/** A JSON object: a plain object that is not an array. `null` is not one. */
+function isObject(value: unknown): value is Obj {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
