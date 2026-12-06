@@ -273,9 +273,13 @@ function union(
       return { ...base, kind: 'json' };
     const type = constOf(branch.properties, discriminator);
     if (type === undefined) return { ...base, kind: 'json' };
+    // The discriminator stays in the branch but hidden: a change of type is not offered (3.4c), and hidden keeps the value.
+    const discriminatorPath = joinPath(base.path, discriminator);
     variants.push({
       type,
-      fields: fieldsOf(branch.properties, base.path, ctx, refs),
+      fields: fieldsOf(branch.properties, base.path, ctx, refs).map((node) =>
+        node.path === discriminatorPath ? { ...node, hidden: true } : node,
+      ),
     });
   }
   return { ...base, kind: 'union', discriminator, branches: variants };

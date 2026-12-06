@@ -362,7 +362,7 @@ describe('fieldTree: the shape of each node', () => {
                   kind: 'string',
                   path: 'blocks[].type',
                   label: 'Type',
-                  hidden: false,
+                  hidden: true,
                 },
                 {
                   kind: 'string',
