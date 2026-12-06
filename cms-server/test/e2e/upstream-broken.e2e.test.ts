@@ -65,7 +65,9 @@ describe('a broken upstream does not hold back a content publish (2.10f)', () =>
       const root = await makeTestRoot();
       const configPath = path.join(root, 'cms.config.ts');
       const cmsPort = await freePort();
-      const previewPort = await freePort();
+      // Two probes can get the same free port: the origins must differ, so draw again.
+      let previewPort = await freePort();
+      while (previewPort === cmsPort) previewPort = await freePort();
       const cmsOrigin = `http://127.0.0.1:${cmsPort}`;
       const previewOrigin = `http://127.0.0.1:${previewPort}`;
       const remote = await seedRemote(root);
