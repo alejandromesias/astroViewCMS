@@ -44,7 +44,7 @@ export const documentListItemSchema = z.object({
   editable: z.boolean(),
   buildTime: z.boolean(),
   buildTimeFields: z.array(z.string()).readonly().optional(),
-  title: z.string().optional(),
+  title: z.string(),
   error: z.literal(true).optional(),
 });
 
@@ -115,6 +115,67 @@ export const statusAnswerSchema = statusBodySchema.partial().extend({
 });
 
 export type StatusAnswerBody = z.infer<typeof statusAnswerSchema>;
+
+// GET /api/site: the site's name, the preview origin and the versions (PHASE-3-DESIGN 5.8). Without the render isolation
+// mode (3.0d adds it) and without the `ui` hints (they stay in GET /api/schema).
+export const versionsSchema = z.object({
+  avc: z.string(),
+  protocol: z.number().int().positive(),
+  astro: z.string().nullable(),
+  node: z.string(),
+});
+
+export type VersionsBody = z.infer<typeof versionsSchema>;
+
+export const siteAnswerSchema = z.object({
+  site: z.string(),
+  previewOrigin: z.string(),
+  versions: versionsSchema,
+});
+
+export type SiteBody = z.infer<typeof siteAnswerSchema>;
+
+// GET /api/diagnostics: what a problem report needs, and no content and no secrets. Every path in it is relative to the
+// site, and the remote has no credentials or query (PHASE-3-DESIGN 5.8). `errors.build` is the first line of the build's
+// error; the other errors are the status fields as they are.
+export const diagnosticsAnswerSchema = z.object({
+  site: z.string(),
+  versions: versionsSchema,
+  os: z.object({
+    platform: z.string(),
+    release: z.string(),
+    arch: z.string(),
+  }),
+  remote: z.string(),
+  bundle: z
+    .object({
+      bundleId: z.string(),
+      siteCommit: z.string().nullable(),
+      protocolVersion: z.number().int().positive(),
+      schemaVersion: z.number().int().positive().nullable(),
+      astroVersion: z.string(),
+      builtAt: z.string(),
+    })
+    .nullable(),
+  build: z.object({
+    builder: statusBodySchema.shape.builder,
+    state: statusBodySchema.shape.build.shape.state,
+    failedCommit: z.string().nullable(),
+  }),
+  sync: z.object({ lastSync: z.string().nullable() }),
+  publish: z.object({ state: publishStateSchema }),
+  errors: z.object({
+    build: z.string().nullable(),
+    sync: z.string().nullable(),
+    publish: z.string().nullable(),
+    swap: z.string().nullable(),
+    protocolMismatch: z.string().nullable(),
+    upstreamBuildFailed:
+      statusBodySchema.shape.errors.shape.upstreamBuildFailed,
+  }),
+});
+
+export type DiagnosticsBody = z.infer<typeof diagnosticsAnswerSchema>;
 
 // GET /api/changes: the documents that differ from the merge base, the documents cms/work created, and the broken shared files.
 export const changedDocumentSchema = z.object({

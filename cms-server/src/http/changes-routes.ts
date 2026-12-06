@@ -130,6 +130,8 @@ export function registerChangeRoutes(app: Hono, deps: ChangeRouteDeps): void {
         const answer = await saveChanges(
           {
             changes: body.changes,
+            // The commit's author is the request's actor (the actor seam, http/actor.ts).
+            author: c.get('actor'),
             bundles: store,
             siteFolder: deps.siteFolder,
             config: save.config,

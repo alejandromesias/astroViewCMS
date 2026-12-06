@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   changesAnswerSchema,
+  diagnosticsAnswerSchema,
   documentAnswerSchema,
   documentListAnswerSchema,
   mediaAnswerSchema,
@@ -9,8 +10,42 @@ import {
   publishAnswerSchema,
   saveAnswerSchema,
   schemaAnswerSchema,
+  siteAnswerSchema,
   statusAnswerSchema,
 } from './answers.ts';
+
+const VERSIONS = {
+  avc: '0.1.0-alpha.0',
+  protocol: 2,
+  astro: '5.0.0',
+  node: '26.0.0',
+};
+
+const DIAGNOSTICS = {
+  site: 'demo',
+  versions: VERSIONS,
+  os: { platform: 'linux', release: '6.8.0', arch: 'x64' },
+  remote: 'https://host/repo.git',
+  bundle: {
+    bundleId: 'b-1',
+    siteCommit: 'a'.repeat(40),
+    protocolVersion: 2,
+    schemaVersion: 1,
+    astroVersion: '5.0.0',
+    builtAt: '2026-12-06T10:00:00.000Z',
+  },
+  build: { builder: 'on', state: 'idle', failedCommit: null },
+  sync: { lastSync: null },
+  publish: { state: 'idle' },
+  errors: {
+    build: null,
+    sync: null,
+    publish: null,
+    swap: null,
+    protocolMismatch: null,
+    upstreamBuildFailed: null,
+  },
+};
 
 describe('answer schemas accept the bodies the routes send', () => {
   it.each([
@@ -46,6 +81,7 @@ describe('answer schemas accept the bodies the routes send', () => {
             format: 'json',
             editable: false,
             buildTime: true,
+            title: 'b',
             error: true,
           },
         ],
@@ -139,6 +175,51 @@ describe('answer schemas accept the bodies the routes send', () => {
         format: 'png',
       },
     ],
+    [
+      'GET /api/site',
+      siteAnswerSchema,
+      {
+        site: 'demo',
+        previewOrigin: 'http://preview.localhost:4401',
+        versions: VERSIONS,
+      },
+    ],
+    [
+      'GET /api/site with no Astro installed',
+      siteAnswerSchema,
+      {
+        site: 'demo',
+        previewOrigin: 'http://preview.localhost:4401',
+        versions: { ...VERSIONS, astro: null },
+      },
+    ],
+    ['GET /api/diagnostics', diagnosticsAnswerSchema, DIAGNOSTICS],
+    [
+      'GET /api/diagnostics with no schema version or commit',
+      diagnosticsAnswerSchema,
+      {
+        ...DIAGNOSTICS,
+        bundle: {
+          ...DIAGNOSTICS.bundle,
+          schemaVersion: null,
+          siteCommit: null,
+        },
+      },
+    ],
+    [
+      'GET /api/diagnostics with no bundle and errors',
+      diagnosticsAnswerSchema,
+      {
+        ...DIAGNOSTICS,
+        bundle: null,
+        build: { builder: 'off', state: 'off', failedCommit: null },
+        errors: {
+          ...DIAGNOSTICS.errors,
+          build: 'The build failed',
+          upstreamBuildFailed: { sha: 'b'.repeat(40), firstError: 'bad' },
+        },
+      },
+    ],
   ])('%s', (_route, schema, body) => {
     expect(schema.safeParse(body).success).toBe(true);
   });
@@ -176,8 +257,78 @@ describe('answer schemas refuse what the routes never send', () => {
     ['GET /api/preview-url', previewUrlAnswerSchema],
     ['POST /api/publish, 200', publishAnswerSchema],
     ['POST /api/media, 201', mediaAnswerSchema],
+    ['GET /api/site', siteAnswerSchema],
+    ['GET /api/diagnostics', diagnosticsAnswerSchema],
   ])('refuses an empty body for %s', (_route, schema) => {
     expect(schema.safeParse({}).success).toBe(false);
+  });
+
+  it.each([
+    [
+      'a site answer with no versions',
+      siteAnswerSchema,
+      { site: 'demo', previewOrigin: 'http://p' },
+    ],
+    [
+      'a site answer whose Astro version is a number',
+      siteAnswerSchema,
+      {
+        site: 'demo',
+        previewOrigin: 'http://p',
+        versions: { ...VERSIONS, astro: 5 },
+      },
+    ],
+    [
+      'a diagnostics answer whose build state is not one of the four',
+      diagnosticsAnswerSchema,
+      {
+        ...DIAGNOSTICS,
+        build: { builder: 'on', state: 'queued', failedCommit: null },
+      },
+    ],
+    [
+      'a diagnostics answer with no operating system',
+      diagnosticsAnswerSchema,
+      { ...DIAGNOSTICS, os: undefined },
+    ],
+    [
+      'a diagnostics answer whose protocol is not a positive integer',
+      diagnosticsAnswerSchema,
+      { ...DIAGNOSTICS, versions: { ...VERSIONS, protocol: 0 } },
+    ],
+    [
+      'a site answer whose protocol is not a positive integer',
+      siteAnswerSchema,
+      {
+        site: 'demo',
+        previewOrigin: 'http://p',
+        versions: { ...VERSIONS, protocol: 1.5 },
+      },
+    ],
+    [
+      'a diagnostics answer whose bundle has no bundleId',
+      diagnosticsAnswerSchema,
+      {
+        ...DIAGNOSTICS,
+        bundle: { ...DIAGNOSTICS.bundle, bundleId: undefined },
+      },
+    ],
+    [
+      'a diagnostics answer whose errors leave out the swap error',
+      diagnosticsAnswerSchema,
+      {
+        ...DIAGNOSTICS,
+        errors: {
+          build: null,
+          sync: null,
+          publish: null,
+          protocolMismatch: null,
+          upstreamBuildFailed: null,
+        },
+      },
+    ],
+  ])('refuses %s', (_name, schema, body) => {
+    expect(schema.safeParse(body).success).toBe(false);
   });
 
   it.each([

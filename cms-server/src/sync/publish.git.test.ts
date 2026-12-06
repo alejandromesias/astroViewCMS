@@ -19,6 +19,7 @@ import {
   removeTestRoot,
 } from '../../test/helpers/git.ts';
 import { saveRepoIn, silentLog } from '../../test/helpers/repo.ts';
+import { AUTHOR } from '../../test/helpers/save-context.ts';
 import { directoryBundleSource } from '../bundle/source.ts';
 import { createBundleStore } from '../bundle/store.ts';
 import { type ExecFn, realExec } from '../git/exec.ts';
@@ -54,7 +55,10 @@ interface Rig {
   readonly siteFolder: string;
   readonly repoDir: string;
   readonly seed: string;
-  readonly publish: () => Promise<PublishAnswer>;
+  readonly publish: (author?: {
+    readonly name: string;
+    readonly email: string;
+  }) => Promise<PublishAnswer>;
   readonly put: (body: unknown) => Promise<Response>;
   readonly pushes: () => number;
   readonly trigger: ReturnType<typeof vi.fn>;
@@ -245,7 +249,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
     siteFolder: state.siteFolder,
     repoDir: state.repoDir,
     seed,
-    publish,
+    publish: (author = AUTHOR) => publish(author),
     put: async (body) =>
       app.request('/api/changes', {
         method: 'PUT',
@@ -318,6 +322,27 @@ const builtOf = (commit: string): CandidateOutcome => ({
 });
 
 describe('publish against a bare remote (R3)', () => {
+  it('makes the commit on the remote with the author the publish is given, and the clone identity as committer (3.3b)', async () => {
+    const rig = await rigOf();
+    await saveAna(rig, 'Ana T.');
+    const answer = await rig.publish({
+      name: 'Ada Lovelace',
+      email: 'ada@example.test',
+    });
+    expect(answer.status).toBe(200);
+    await git(rig.devClone, ['fetch', 'origin']);
+    expect(
+      (
+        await git(rig.devClone, [
+          'log',
+          '-1',
+          '--format=%an <%ae>|%cn <%ce>',
+          'origin/main',
+        ])
+      ).trim(),
+    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+  });
+
   it('makes one commit on the remote for two saves of two documents, and cms/work moves to it', async () => {
     const rig = await rigOf();
     await saveAna(rig, 'Ana T.');

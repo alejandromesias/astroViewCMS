@@ -13,6 +13,7 @@ import {
   makeTestRoot,
   removeTestRoot,
 } from '../../test/helpers/git.ts';
+import { AUTHOR } from '../../test/helpers/save-context.ts';
 import type { Bundle, DocumentEntry } from '../bundle/read.ts';
 import { parseConfig } from '../config/schema.ts';
 import { openRepo, type Repo } from '../git/ops.ts';
@@ -177,7 +178,7 @@ async function edit(h: Harness, path: string, text: string): Promise<void> {
 
 // Commits the given site paths on cms/work, as a save does.
 function save(h: Harness, paths: string[], message: string): Promise<unknown> {
-  return h.repo.locked('save', (tx) => tx.commitSave(paths, message));
+  return h.repo.locked('save', (tx) => tx.commitSave(paths, message, AUTHOR));
 }
 
 function changes(h: Harness) {

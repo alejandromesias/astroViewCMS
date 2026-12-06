@@ -2,6 +2,7 @@ import { type PublishAnswer, publishAnswerSchema } from 'cms-contract';
 import type { FieldError, MediaInfo } from 'preview-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUTHOR,
   bundleOf,
   fakeTx,
   MEDIA,
@@ -303,7 +304,7 @@ function rig(options: RigOptions = {}) {
       : { buildWaitMs: options.buildWaitMs }),
   });
   return {
-    publish,
+    publish: () => publish(AUTHOR),
     events,
     status,
     gate,

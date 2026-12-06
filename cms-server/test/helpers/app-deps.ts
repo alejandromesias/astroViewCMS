@@ -50,6 +50,7 @@ export function fakeAppDeps(): AppDeps {
       cmsOrigin: 'http://cms.localhost:4400',
     },
     cmsOrigin: 'http://cms.localhost:4400',
+    actor: { name: 'astroViewCMS', email: 'cms@localhost' },
   };
 }
 

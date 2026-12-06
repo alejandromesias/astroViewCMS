@@ -8,6 +8,7 @@ import type { BundleStore } from '../bundle/store.ts';
 import type { CmsConfig } from '../config/schema.ts';
 import { writeFileAtomic } from '../fs/atomic.ts';
 import type { Repo } from '../git/ops.ts';
+import type { Identity } from '../git/repo.ts';
 import type { Logger } from '../log.ts';
 import type { PublishGate } from '../sync/publish-gate.ts';
 import type { SaveChange } from './body.ts';
@@ -42,6 +43,8 @@ export const SAVE_STAGES: readonly SaveStage[] = [
 /** What a save needs from the outside. The bundle is read inside the lock, so a sync cannot change it mid-save. */
 export interface SaveInput {
   readonly changes: readonly SaveChange[];
+  /** The author of the commit: the request's actor (3.3b). */
+  readonly author: Identity;
   readonly bundles: BundleStore;
   readonly siteFolder: string;
   readonly config: Pick<CmsConfig, 'collections' | 'media'>;
@@ -118,6 +121,7 @@ export async function saveChanges(
         // Taken under the lock, so every read of this save's changeset sees one origin tip (2.10c).
         repo: await repo.changesetReader(),
         tx,
+        author: input.author,
         config: input.config,
         preview: input.preview,
         media: input.media,

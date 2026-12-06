@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { revisionOf } from 'preview-contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUTHOR,
   authorsCollections,
   bundleOf,
   documentOf,
@@ -69,6 +70,7 @@ describe('writeChanges', () => {
     expect(tx.commitSave).toHaveBeenCalledWith(
       [ANA],
       'CMS save: 1 document(s)\n\nmodified authors/ana',
+      AUTHOR,
     );
     expect(ctx.revisions).toStrictEqual(
       new Map([['authors/ana', revisionOf(ANA_NEW)]]),
@@ -97,6 +99,7 @@ describe('writeChanges', () => {
     expect(ctx.tx.commitSave).toHaveBeenCalledWith(
       ['src/content/extra/lee.json', ANA],
       'CMS save: 1 document(s)\n\ndeleted authors/ana',
+      AUTHOR,
     );
     expect(ctx.revisions.size).toBe(0);
   });
@@ -368,6 +371,7 @@ describe('writeChanges with staged image copies', () => {
     expect(tx.commitSave).toHaveBeenCalledWith(
       [PHOTO, ANA],
       'CMS save: 1 document(s)\n\nmodified authors/ana',
+      AUTHOR,
     );
   });
 
@@ -497,6 +501,7 @@ describe('writeChanges with staged image copies', () => {
     expect(tx.commitSave).toHaveBeenCalledWith(
       [PHOTO, ANA],
       'CMS save: 1 document(s)\n\nmodified authors/ana',
+      AUTHOR,
     );
   });
 
@@ -518,6 +523,7 @@ describe('writeChanges with staged image copies', () => {
     expect(tx.commitSave).toHaveBeenCalledWith(
       [ANA],
       'CMS save: 1 document(s)\n\nmodified authors/ana',
+      AUTHOR,
     );
   });
 });

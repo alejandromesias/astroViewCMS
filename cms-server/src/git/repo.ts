@@ -70,7 +70,8 @@ export interface RepoState {
   recovered: boolean;
 }
 
-interface Identity {
+/** A git identity: the name and the email of `git.author`. The actor of a request is one (3.3b, the actor seam). */
+export interface Identity {
   readonly name: string;
   readonly email: string;
 }
@@ -270,7 +271,8 @@ async function setConfig(
 }
 
 // Checked before any git call. A missing `<email>` part is a config error, so it is reported as `failed`.
-function identityOf(author: string): Identity {
+// Exported for run.ts, which makes the actor from `git.author` (3.3b).
+export function identityOf(author: string): Identity {
   const [, name, email] = AUTHOR.exec(author.trim()) ?? [];
   if (name === undefined || email === undefined)
     throw new RepoError('failed', 'git.author must look like "Name <email>"');

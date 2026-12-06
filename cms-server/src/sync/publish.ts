@@ -21,7 +21,7 @@ import {
 } from '../documents/changeset.ts';
 import { redact } from '../git/exec.ts';
 import type { Repo, RepoTx } from '../git/ops.ts';
-import { WORK_REF } from '../git/repo.ts';
+import { type Identity, WORK_REF } from '../git/repo.ts';
 import { MAX_BODY_BYTES } from '../http/changes-routes.ts';
 import type { Logger } from '../log.ts';
 import type {
@@ -197,7 +197,7 @@ export function createPublish({
   buildWaitMs = BUILD_WAIT_MS,
   maxBatchBytes = MAX_BODY_BYTES,
   readChangeset = changesetOf,
-}: PublishDeps): () => Promise<PublishAnswer> {
+}: PublishDeps): (author: Identity) => Promise<PublishAnswer> {
   const buildInProgress: SaveStop = apiError('build-in-progress', {
     message: BUILD_IN_PROGRESS,
   });
@@ -264,7 +264,11 @@ export function createPublish({
 
   // Step 3 of the order: runs under the lock, after the wait. It validates once, then decides the build (2.10m). With no
   // build, the 2.10d path runs under this lock; with one, the squash is the candidate, which is built with the lock released.
-  async function publishLocked(tx: RepoTx, sync: Synced): Promise<Decided> {
+  async function publishLocked(
+    tx: RepoTx,
+    sync: Synced,
+    author: Identity,
+  ): Promise<Decided> {
     // A save made while the lock was free can have started another rebuild: wait for none, answer instead (one wait only).
     if (builds.busy()) return { kind: 'answer', answer: buildInProgress };
     const first = await prepare();
@@ -274,8 +278,9 @@ export function createPublish({
     if (checked.stop !== undefined)
       return { kind: 'answer', answer: checked.stop };
     const decision = await buildDecided(first, checked.errors, sync);
-    if (!decision.build) return pushWithoutBuild(tx, first, decision.skipped);
-    return squashCandidate(tx, first);
+    if (!decision.build)
+      return pushWithoutBuild(tx, first, decision.skipped, author);
+    return squashCandidate(tx, first, author);
   }
 
   // Whether the build check builds the candidate (2.10m). With no builder nothing builds. `always` and `never` answer alone,
@@ -313,10 +318,11 @@ export function createPublish({
   async function squashCandidate(
     tx: RepoTx,
     prepared: Prepared,
+    author: Identity,
   ): Promise<Decided> {
     const { message, overwritten } = publishMessage(prepared.changeset);
     const base = await tx.revParse(WORK_REF);
-    const commit = await tx.squash(message);
+    const commit = await tx.squash(message, author);
     if (commit === null)
       return {
         kind: 'answer',
@@ -341,6 +347,7 @@ export function createPublish({
     tx: RepoTx,
     first: Prepared,
     skipped: BuildSkip | undefined,
+    author: Identity,
   ): Promise<Decided> {
     let prepared: Prepared = first;
     let check = skipped;
@@ -362,14 +369,14 @@ export function createPublish({
         if (checked.stop !== undefined)
           return { kind: 'answer', answer: checked.stop };
         const decision = await buildDecided(again, checked.errors, outcome);
-        if (decision.build) return squashCandidate(tx, again);
+        if (decision.build) return squashCandidate(tx, again, author);
         check = decision.skipped;
         prepared = again;
       }
       const { message, overwritten } = publishMessage(prepared.changeset);
       // The snapshot `S` of this attempt: the gate keeps saves out, so `cms/work` stays at `base` until the push (2.10l).
       const base = await tx.revParse(WORK_REF);
-      const commit = await tx.squash(message);
+      const commit = await tx.squash(message, author);
       if (commit === null)
         return {
           kind: 'answer',
@@ -455,7 +462,7 @@ export function createPublish({
   }
 
   // Steps 1 and 2 of the order, then step 3, and the candidate build (2.10m) when the build check decides one.
-  async function run(): Promise<PublishAnswer> {
+  async function run(author: Identity): Promise<PublishAnswer> {
     const first = await repo.locked(
       'publish',
       async (
@@ -472,7 +479,7 @@ export function createPublish({
     // With the lock released: the rebuild that the sync asked for needs it.
     if (!(await builds.waitForIdle(buildWaitMs))) return buildInProgress;
     const decided = await repo.locked('publish', (tx) =>
-      publishLocked(tx, first.sync),
+      publishLocked(tx, first.sync, author),
     );
     if (decided.kind === 'answer') return decided.answer;
     return buildAndPush(decided.plan);
@@ -582,14 +589,15 @@ export function createPublish({
     return { kind: 'pushed', adoption, renamed };
   }
 
-  return async function publish(): Promise<PublishAnswer> {
+  // `author` is the actor of the request (3.3b): the author of the squash commit.
+  return async function publish(author: Identity): Promise<PublishAnswer> {
     // The click closes the gate before anything waits, so a save or a poll tick that comes from now on is refused (2.10l).
     // A second click while one runs gets the 409 from `begin`, and touches neither the gate nor the status.
     const refused = gate.begin();
     if (refused !== undefined) return refused;
     status.setPublish('publishing');
     try {
-      const answer = await run();
+      const answer = await run(author);
       status.setPublish('idle');
       return answer;
     } catch (error: unknown) {

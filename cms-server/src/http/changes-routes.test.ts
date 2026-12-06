@@ -317,6 +317,36 @@ describe('PUT /api/changes', () => {
     );
   });
 
+  it('commits the save as the actor of the request, and the clone identity stays the committer (3.3b)', async () => {
+    const root = await makeTestRoot();
+    folders.push(root);
+    const { repo: saves, state, config } = await saveRepoIn(root);
+    const app = createTestApp({
+      ...fakeAppDeps(),
+      actor: { name: 'Ada Lovelace', email: 'ada@example.test' },
+      media: {
+        stagingDir: join(root, 'staging'),
+        mediaFile: join(root, 'media.json'),
+        cmsOrigin: 'http://cms.localhost:4400',
+      },
+      bundle: directoryBundleSource(await bundleFolder()),
+      workingCopy: state.siteFolder,
+      repo: saves,
+      save: {
+        config,
+        preview: previewSays(),
+        gate: { saveStop: () => undefined, clearFailed: () => undefined },
+      },
+    });
+    const before = await readFile(join(state.siteFolder, ANA), 'utf8');
+    expect((await put(app, anaUpdate(before, 'Ana T.'))).status).toBe(200);
+    expect(
+      (
+        await git(state.repoDir, ['log', '-1', '--format=%an <%ae>|%cn <%ce>'])
+      ).trim(),
+    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+  });
+
   it('calls onCommit once for a committed save, and not for a refused one (2.12d-3)', async () => {
     const onCommit = vi.fn();
     const { app, siteFolder } = await saveApp(
