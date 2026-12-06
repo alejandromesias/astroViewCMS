@@ -62,7 +62,7 @@ only changes `DOCS/` starts no workflow run (WORKPLAN 2.14m), so CI shows nothin
 
 The local pre-commit hook (`.githooks/pre-commit`, about 7 seconds) is the fast tier
 in front of CI: a gitleaks scan of the staged changes, two typechecks, `lint`,
-`format:check` and `depcruise`; `fast` runs all but the scan again. CI is the gate; the hook only saves a red run. Enable it per
+`format:check` and `depcruise`; `fast` runs all of them again. CI is the gate; the hook only saves a red run. Enable it per
 clone with `git config core.hooksPath .githooks`, and keep that setting: the
 Stryker tripwire (`.githooks/reference-transaction`) needs it too.
 
@@ -249,7 +249,8 @@ config file.
 ## 8. Hardening and extras
 
 - **Repository (2.1o).** Done in the repo: every action pinned to a full commit SHA
-  with its version in a comment; `actionlint` as a step of `fast`; CodeQL and the
+  with its version in a comment; `actionlint` and a `gitleaks dir .` secret scan
+  (config `.gitleaks.toml`, version and sha256 pinned in the workflow) as steps of `fast`; CodeQL and the
   osv-scanner SARIF in `security.yml`; Dependabot for npm and github-actions
   (`.github/dependabot.yml`, weekly, minor and patch grouped). The ruleset
   `main protection` is active, with admin bypass (section 2), and a red pull request
