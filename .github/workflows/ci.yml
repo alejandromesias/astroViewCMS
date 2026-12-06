@@ -52,6 +52,17 @@ jobs:
           tar -xzf "actionlint_${VER}_linux_amd64.tar.gz" actionlint
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/actionlint"
+      - name: Scan for secrets (gitleaks, pinned version, checksum checked)
+        run: |
+          VER=8.30.1
+          BASE=https://github.com/gitleaks/gitleaks/releases/download/v$VER
+          cd "$RUNNER_TEMP"
+          curl -fsSL -O "$BASE/gitleaks_${VER}_linux_x64.tar.gz"
+          curl -fsSL -O "$BASE/gitleaks_${VER}_checksums.txt"
+          grep " gitleaks_${VER}_linux_x64.tar.gz\$" "gitleaks_${VER}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${VER}_linux_x64.tar.gz" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" dir . --no-banner --redact
       - name: CI git identity (the git tests commit)
         run: |
           git config --global user.name "astroViewCMS CI"
