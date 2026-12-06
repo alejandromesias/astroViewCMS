@@ -56,6 +56,8 @@ export interface PoolOptions {
   readonly stepTimeoutMs?: number;
   /** Warm spares kept under `fresh`. Default 2. */
   readonly spares?: number;
+  /** How long the editing session lasts with no render or warm call; then every worker exits. Default 15 minutes. */
+  readonly idleMs?: number;
   readonly now?: () => number;
   readonly log?: (message: string) => void;
 }
@@ -64,6 +66,8 @@ export interface PoolMode {
   readonly configured: RenderIsolation;
   /** The mode renders run in; null under `auto` until the warm-up check has decided. */
   readonly effective: 'fresh' | 'shared' | null;
+  /** The warm spares the pool keeps: the configured count after the memory cap cut it. */
+  readonly spares: number;
 }
 
 export interface RenderPool {
@@ -89,6 +93,8 @@ export const CHECK_JOB: RenderJob = {
 const DEFAULT_RENDER_TIMEOUT_MS = 10_000;
 const DEFAULT_STEP_TIMEOUT_MS = 30_000;
 const DEFAULT_SPARES = 2;
+const CLOSED_MESSAGE = 'The preview node is shutting down';
+const DEFAULT_IDLE_MS = 15 * 60_000;
 
 type SpareState = 'loading' | 'loaded' | 'warming' | 'ready';
 
@@ -140,6 +146,7 @@ export function createRenderPool(options: PoolOptions): RenderPool {
   const renderTimeoutMs = options.renderTimeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS;
   const stepTimeoutMs = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   const spareTarget = options.spares ?? DEFAULT_SPARES;
+  const idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
   const now = options.now ?? Date.now;
   const log = options.log ?? ((message) => console.error(message));
   const lifecycle = createLifecycle();
@@ -267,13 +274,16 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     });
   }
 
+  /** Ends a worker. A forced end (a render that timed out, a worker in doubt) kills the process at once, outside the lifecycle
+   *  queue: it must not wait behind a spare that takes 30 s to load. A graceful end is a lifecycle step. */
   function exit(handle: WorkerHandle, force = false): Promise<void> {
     stopping.add(handle);
-    return lifecycle
-      .run(() => handle.terminate(force), 'urgent')
-      .catch((error: unknown) => {
-        log(`[preview] a render worker did not stop: ${firstLine(error)}`);
-      });
+    const ending = force
+      ? handle.terminate(true)
+      : lifecycle.run(() => handle.terminate(false), 'urgent');
+    return ending.catch((error: unknown) => {
+      log(`[preview] a render worker did not stop: ${firstLine(error)}`);
+    });
   }
 
   // ---- timeout around one render -----------------------------------------------------------
@@ -309,6 +319,10 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   /** The shared worker, loaded and warm. A new one is started when there is none. */
   function ensureShared(): Promise<SharedWorker> {
+    if (closed)
+      return Promise.reject(
+        new PoolError('render-worker-failed', CLOSED_MESSAGE),
+      );
     if (shared !== null) return shared.ready;
     assertNotBackedOff();
     const handle = options.createWorker();
@@ -406,13 +420,15 @@ export function createRenderPool(options: PoolOptions): RenderPool {
 
   /** Starts spares until the target, unless the pool is closed, not fresh, or backing off a failed load. */
   function topUp(): void {
-    if (closed || effective !== 'fresh') return;
+    if (closed || !started || effective !== 'fresh') return;
     while (spares.length < spareTarget && !backedOff()) startSpare();
   }
 
   /** A worker for one render: a ready spare, else a loaded one (it may be warming), else one still loading, else a cold one.
    *  It never waits for a warm-up. */
   async function takeWorker(): Promise<WorkerHandle> {
+    // A render that was queued when the pool closed must not start a child.
+    if (closed) throw new PoolError('render-worker-failed', CLOSED_MESSAGE);
     assertNotBackedOff();
     const spare = [...spares].sort((a, b) => RANK[a.state] - RANK[b.state])[0];
     if (spare === undefined) {
@@ -483,15 +499,57 @@ export function createRenderPool(options: PoolOptions): RenderPool {
     effective ??= 'shared';
   }
 
+  // ---- the editing session ----------------------------------------------------------------
+
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** A render or warm call: the session is active, and its idle time starts again. */
+  function touch(): void {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(endSession, idleMs);
+    // A pending timer must not keep the node alive.
+    idleTimer.unref?.();
+  }
+
+  /** No call for `idleMs`: the session ends and every worker exits, so a dormant node keeps no child. A render that still runs
+   *  keeps the session. The next call starts it again. */
+  function endSession(): void {
+    if (closed) return;
+    // A render that runs or waits, or the check of `auto` that has not decided, keeps the session.
+    if (
+      running ||
+      waiting.size > 0 ||
+      (configured === 'auto' && effective === null)
+    ) {
+      touch();
+      return;
+    }
+    started = false;
+    log('[preview] the editing session ended: the render workers exit');
+    const handles = [
+      ...spares.splice(0).map((spare) => {
+        spare.taken = true;
+        return spare.handle;
+      }),
+      ...(shared ? [shared.handle] : []),
+    ];
+    shared = null;
+    for (const handle of handles) void exit(handle);
+  }
+
+  /** Starts, or continues, the session. A new session starts the workers: the spares under `fresh`, the shared worker (and the
+   *  check of `auto` while it has not decided) otherwise. */
   function start(): void {
-    if (started || closed) return;
+    if (closed) return;
+    touch();
+    if (started) return;
     started = true;
-    if (configured === 'fresh') {
+    if (effective === 'fresh') {
       topUp();
       return;
     }
     ensureShared().catch(() => undefined);
-    if (configured === 'auto') decided = check();
+    if (configured === 'auto' && effective === null) decided = check();
   }
 
   return {
@@ -521,13 +579,14 @@ export function createRenderPool(options: PoolOptions): RenderPool {
       await decided;
     },
     mode() {
-      return { configured, effective };
+      return { configured, effective, spares: spareTarget };
     },
     stats() {
       return { crashes };
     },
     async close() {
       closed = true;
+      clearTimeout(idleTimer);
       const handles = [
         ...spares.map((spare) => spare.handle),
         ...(shared ? [shared.handle] : []),

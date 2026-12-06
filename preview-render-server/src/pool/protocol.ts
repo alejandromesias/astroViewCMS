@@ -34,7 +34,7 @@ export type FromWorker =
  *  process can use the loopback port to reach the render routes without the front server's gate. */
 export const WORKER_KEY_HEADER = 'x-avc-worker-key';
 
-/** True for a message of the worker's side of the protocol (checked at the thread boundary, as everything read from outside). */
+/** True for a message of the worker's side of the protocol (checked at the process boundary, as everything read from outside). */
 export function isFromWorker(value: unknown): value is FromWorker {
   if (typeof value !== 'object' || value === null) return false;
   const message = value as Record<string, unknown>;

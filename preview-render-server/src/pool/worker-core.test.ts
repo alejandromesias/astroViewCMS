@@ -9,6 +9,7 @@ import {
   type IpcProcess,
   replyHeaders,
   runWorker,
+  serveForked,
   serveOverIpc,
   startServer,
   type WorkerPort,
@@ -383,6 +384,40 @@ describe('runWorker', () => {
   });
 });
 
+describe('serveForked', () => {
+  function forked(argv: readonly string[], withChannel = true) {
+    const sent: unknown[] = [];
+    const proc: IpcProcess = {
+      argv,
+      send: withChannel
+        ? (message, _handle, _options, callback) => {
+            sent.push(message);
+            callback(null);
+            return true;
+          }
+        : undefined,
+      on: (() => undefined) as IpcProcess['on'],
+      exit: () => undefined,
+    };
+    return { proc, sent };
+  }
+
+  it('serves the build folder of its argument', async () => {
+    const { proc, sent } = forked(['node', 'worker.ts', writeBuild(ECHO)]);
+    await serveForked(proc);
+    expect(sent).toEqual([{ type: 'ready' }]);
+  });
+
+  it.each([
+    ['no argument', ['node', 'worker.ts'], true],
+    ['no channel', ['node', 'worker.ts', '/build'], false],
+  ])('refuses to run with %s', (_name, argv, withChannel) => {
+    expect(() => serveForked(forked(argv, withChannel).proc)).toThrow(
+      'worker.ts runs only as a forked child, with the build folder as its argument',
+    );
+  });
+});
+
 describe('serveOverIpc', () => {
   /** A process with an IPC channel the test can drive. */
   function fakeProcess() {
@@ -390,6 +425,7 @@ describe('serveOverIpc', () => {
     const listeners: Record<string, (...args: never[]) => void> = {};
     const exits: number[] = [];
     const proc: IpcProcess = {
+      argv: ['node', 'worker.ts', dir],
       send: (message, _handle, _options, callback) => {
         sent.push(message);
         callback(null);

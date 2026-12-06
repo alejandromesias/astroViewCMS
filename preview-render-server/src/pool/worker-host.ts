@@ -2,7 +2,7 @@
 // The process starts in `load`, not when the handle is made, so the pool's lifecycle queue decides when one starts. Messages
 // are described in protocol.ts. The children die with the node: the node kills them when it ends or gets a signal, and each
 // child ends when its IPC channel closes (a node that is killed hard runs no handler).
-import { type ChildProcess, fork } from 'node:child_process';
+import { type ChildProcess, type ForkOptions, fork } from 'node:child_process';
 import { firstLine } from './errors.ts';
 import type { RenderJob, WorkerHandle, WorkerReply } from './pool.ts';
 import { type FromWorker, isFromWorker, type ToWorker } from './protocol.ts';
@@ -10,7 +10,7 @@ import { type FromWorker, isFromWorker, type ToWorker } from './protocol.ts';
 /** How long a child gets to end after a `close` message before it is killed. */
 const CLOSE_GRACE_MS = 2000;
 
-const WORKER_FILE = new URL('./worker.ts', import.meta.url);
+const WORKER_FILE = new URL('./worker-core.ts', import.meta.url);
 
 /** The secrets of the node's own gate. The site's code in a child has no use for them. */
 const WITHHELD = new Set(['PREVIEW_TOKEN_SECRET', 'PREVIEW_INTERNAL_SECRET']);
@@ -69,9 +69,25 @@ export function resetReaperForTests(): void {
 
 // ---- one child ---------------------------------------------------------------------------------------------------
 
+/** The part of a child process the handle uses. */
+export type ChildLike = Pick<ChildProcess, 'pid' | 'send' | 'kill' | 'on'>;
+
+/** Starts the child process. The default is `child_process.fork`; tests give a fake. */
+export type SpawnChild = (
+  file: URL,
+  args: string[],
+  options: ForkOptions,
+) => ChildLike;
+
+const forkChild: SpawnChild = (file, args, options) =>
+  fork(file, args, options);
+
 /** A handle on a child process that will run the site build in `outDir`. */
-export function createChildHandle(outDir: string): WorkerHandle {
-  let child: ChildProcess | undefined;
+export function createChildHandle(
+  outDir: string,
+  spawnChild: SpawnChild = forkChild,
+): WorkerHandle {
+  let child: ChildLike | undefined;
   let ended = false;
   let exitReason: string | undefined;
   let nextId = 1;
@@ -133,7 +149,7 @@ export function createChildHandle(outDir: string): WorkerHandle {
       return new Promise<void>((resolve, reject) => {
         loadWaiter = { resolve, reject };
         installReaper();
-        const started = fork(WORKER_FILE, [outDir], {
+        const started = spawnChild(WORKER_FILE, [outDir], {
           serialization: 'advanced',
           stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
           env: childEnvironment(process.env),
@@ -143,7 +159,10 @@ export function createChildHandle(outDir: string): WorkerHandle {
         live.add(started);
         started.on('message', onMessage);
         started.on('error', (error) => failAll(new Error(firstLine(error))));
-        started.on('exit', (code, signal) => {
+        // A child that ends normally emits `exit` and then `close`. One that could not start (ENOENT, EAGAIN) emits `error` and
+        // `close` and never `exit`, so either of the two ends the handle, once: a pool that waits for `exited` must not wait for ever.
+        const onEnd = (code: number | null, signal: string | null): void => {
+          if (ended) return;
           ended = true;
           exitReason = String(code ?? signal ?? 'unknown');
           live.delete(started);
@@ -151,7 +170,9 @@ export function createChildHandle(outDir: string): WorkerHandle {
             new Error(`The render worker exited with code ${exitReason}`),
           );
           settleExited();
-        });
+        };
+        started.on('exit', onEnd);
+        started.on('close', onEnd);
       });
     },
     async warm() {

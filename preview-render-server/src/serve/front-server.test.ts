@@ -387,7 +387,7 @@ describe('createFrontServer with a render pool', () => {
   } => ({
     render: vi.fn(async () => answer),
     warm: vi.fn(async () => undefined),
-    mode: () => ({ configured: 'fresh', effective: 'fresh' }),
+    mode: () => ({ configured: 'fresh', effective: 'fresh', spares: 2 }),
     close: async () => undefined,
   });
 

@@ -24,7 +24,7 @@ export interface RenderIsolationSettings {
 const MODES: readonly RenderIsolation[] = ['fresh', 'shared', 'auto'];
 const SPARES: readonly Spares[] = [0, 1, 2];
 const DEFAULT_SPARES: Spares = 2;
-export const DEFAULT_IDLE_MINUTES = 15;
+const DEFAULT_IDLE_MINUTES = 15;
 
 function modeOf(value: unknown): RenderIsolation {
   const mode = MODES.find((candidate) => candidate === value);

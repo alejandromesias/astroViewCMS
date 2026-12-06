@@ -6,13 +6,18 @@ describe('resolveRenderIsolation', () => {
     expect(resolveRenderIsolation(undefined)).toEqual({
       mode: 'auto',
       spares: 2,
+      idleMinutes: 15,
     });
   });
 
   it.each(['fresh', 'shared', 'auto'] as const)(
     'accepts the mode %s alone',
     (mode) => {
-      expect(resolveRenderIsolation(mode)).toEqual({ mode, spares: 2 });
+      expect(resolveRenderIsolation(mode)).toEqual({
+        mode,
+        spares: 2,
+        idleMinutes: 15,
+      });
     },
   );
 
@@ -24,7 +29,11 @@ describe('resolveRenderIsolation', () => {
     [{ mode: 'shared' }, 'shared', 2],
     [{}, 'auto', 2],
   ] as const)('reads the settings %j', (value, mode, spares) => {
-    expect(resolveRenderIsolation(value)).toEqual({ mode, spares });
+    expect(resolveRenderIsolation(value)).toEqual({
+      mode,
+      spares,
+      idleMinutes: 15,
+    });
   });
 
   it.each([
@@ -65,13 +74,46 @@ describe('resolveRenderIsolation', () => {
     (key) => {
       const value = JSON.parse(`{"mode":"fresh","${key}":1}`);
       expect(() => resolveRenderIsolation(value)).toThrow(
-        `renderIsolation has no setting "${key}": use "mode" and "spares"`,
+        `renderIsolation has no setting "${key}": use "mode", "spares" and "idleMinutes"`,
       );
     },
   );
 
   it('does not take mode or spares from the prototype', () => {
     const value = Object.create({ mode: 'fresh', spares: 0 });
-    expect(resolveRenderIsolation(value)).toEqual({ mode: 'auto', spares: 2 });
+    expect(resolveRenderIsolation(value)).toEqual({
+      mode: 'auto',
+      spares: 2,
+      idleMinutes: 15,
+    });
+  });
+
+  it.each([
+    [1, 1],
+    [0.5, 0.5],
+    [15, 15],
+    [1440, 1440],
+  ])('takes idleMinutes %j', (idleMinutes, expected) => {
+    expect(resolveRenderIsolation({ idleMinutes })).toEqual({
+      mode: 'auto',
+      spares: 2,
+      idleMinutes: expected,
+    });
+  });
+
+  it.each([
+    0,
+    -1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    '15',
+    null,
+    true,
+    [],
+    {},
+  ])('refuses idleMinutes %j', (idleMinutes) => {
+    expect(() => resolveRenderIsolation({ idleMinutes })).toThrow(
+      `renderIsolation.idleMinutes must be a number above 0, not ${JSON.stringify(idleMinutes)}`,
+    );
   });
 });

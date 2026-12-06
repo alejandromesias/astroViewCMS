@@ -8,6 +8,8 @@ import { errorResponse, PoolError } from './errors.ts';
 import type { RenderPool } from './pool.ts';
 
 export const MODE_HEADER = 'x-avc-render-mode';
+/** The warm spares the pool keeps, after the memory cap: it goes with the mode, once the mode is known. */
+export const SPARES_HEADER = 'x-avc-render-spares';
 
 /** The request headers the site's render route reads: all a worker is given of the request. */
 const FORWARDED = ['host', 'content-type', 'sec-fetch-site'] as const;
@@ -55,8 +57,17 @@ async function readCapped(req: IncomingMessage): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function modeOf(pool: RenderPool): string | undefined {
-  return pool.mode().effective ?? undefined;
+/** Sets the mode header (the mode that rendered the answer, or the pool's own when none is given) and the spares header, when the
+ *  mode is known. */
+function advertise(
+  pool: RenderPool,
+  res: ServerResponse,
+  rendered?: string,
+): void {
+  const mode = rendered ?? pool.mode().effective ?? undefined;
+  if (mode === undefined) return;
+  res.setHeader(MODE_HEADER, mode);
+  res.setHeader(SPARES_HEADER, String(pool.mode().spares));
 }
 
 /** Answers a pool error as JSON, with the mode header when the mode is known. */
@@ -73,8 +84,7 @@ async function writeError(
     );
     return;
   }
-  const mode = modeOf(pool);
-  if (mode !== undefined) res.setHeader(MODE_HEADER, mode);
+  advertise(pool, res);
   await writeResponse(res, errorResponse(error));
 }
 
@@ -112,7 +122,7 @@ async function serveRender(
       headers: forwardedHeaders(req),
       body,
     });
-    res.setHeader(MODE_HEADER, answer.mode);
+    advertise(pool, res, answer.mode);
     res.writeHead(answer.status, {
       ...answer.headers,
       'content-length': answer.body.length,
@@ -135,8 +145,7 @@ async function serveWarm(
   } catch (error) {
     return writeError(pool, res, error);
   }
-  const mode = modeOf(pool);
-  if (mode !== undefined) res.setHeader(MODE_HEADER, mode);
+  advertise(pool, res);
   res.writeHead(204).end();
 }
 
@@ -159,7 +168,6 @@ export async function handlePoolRoute(
     await serveWarm(pool, req, res);
     return true;
   }
-  const mode = modeOf(pool);
-  if (mode !== undefined) res.setHeader(MODE_HEADER, mode);
+  advertise(pool, res);
   return false;
 }

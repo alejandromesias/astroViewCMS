@@ -76,7 +76,7 @@ describe('createRenderPool: modes', () => {
     'configured %s starts as effective %s',
     (configured, effective) => {
       const pool = poolOf(new Harness(), configured);
-      expect(pool.mode()).toEqual({ configured, effective });
+      expect(pool.mode()).toEqual({ configured, effective, spares: 2 });
     },
   );
 });
@@ -695,6 +695,319 @@ describe('createRenderPool: no spares', () => {
   });
 });
 
+describe('createRenderPool: the editing session', () => {
+  const IDLE = 1000;
+
+  beforeEach(() => {
+    // Only the timers: settle() waits on setImmediate.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const idlePool = (
+    harness: Harness,
+    mode: PoolOptions['mode'],
+    extra: Partial<PoolOptions> = {},
+  ) => poolOf(harness, mode, { idleMs: IDLE, ...extra });
+
+  it.each(['fresh', 'shared', 'auto'] as const)(
+    'keeps no worker before the first call, under %s',
+    async (mode) => {
+      const harness = new Harness();
+      idlePool(harness, mode);
+      await advance(5 * IDLE);
+      await settle();
+      expect(harness.workers).toEqual([]);
+    },
+  );
+
+  it('ends the session after the idle time with no call, and the spares exit', async () => {
+    const logged: string[] = [];
+    const harness = new Harness();
+    const pool = idlePool(harness, 'fresh', { log: (m) => logged.push(m) });
+    await pool.warm();
+    await settle();
+    expect(harness.workers).toHaveLength(2);
+    await advance(IDLE - 1);
+    await settle();
+    expect(harness.workers.map((w) => w.terminations)).toEqual([[], []]);
+    await advance(1);
+    await settle();
+    // Gracefully, as a worker the pool asked to stop: not a crash.
+    expect(harness.workers.map((w) => w.terminations)).toEqual([
+      [false],
+      [false],
+    ]);
+    expect(pool.stats()).toEqual({ crashes: 0 });
+    expect(logged).toEqual([
+      '[preview] the editing session ended: the render workers exit',
+    ]);
+  });
+
+  it('starts the spares again when the editor warms after the session ended', async () => {
+    const harness = new Harness();
+    const pool = idlePool(harness, 'fresh');
+    await pool.warm();
+    await settle();
+    await advance(IDLE);
+    await settle();
+    expect(harness.workers).toHaveLength(2);
+    await pool.warm();
+    await settle();
+    expect(harness.workers).toHaveLength(4);
+    // The new spares are loaded and warmed one at a time, and the old ones are gone.
+    expect(harness.maxConcurrentSteps).toBe(1);
+    expect(harness.workers.slice(2).map((w) => w.terminations)).toEqual([
+      [],
+      [],
+    ]);
+    expect(harness.events.filter((e) => e.endsWith('warm end')).length).toBe(4);
+  });
+
+  it('restarts the idle time at every render and every warm call', async () => {
+    const harness = new Harness();
+    const pool = idlePool(harness, 'fresh');
+    await pool.warm();
+    await settle();
+    await advance(IDLE - 100);
+    await pool.render(jobFor('/a'));
+    await settle();
+    await advance(IDLE - 100);
+    await pool.warm();
+    await advance(IDLE - 100);
+    await settle();
+    // Nearly three idle times since the first call, and the session lives: no spare was ended by the timer.
+    const spareTerminations = harness.workers
+      .filter((w) => w.rendered.length === 0)
+      .map((w) => w.terminations);
+    expect(spareTerminations.every((t) => t.length === 0)).toBe(true);
+    await advance(100);
+    await settle();
+    expect(
+      harness.workers
+        .filter((w) => w.rendered.length === 0)
+        .every((w) => w.terminations.length === 1),
+    ).toBe(true);
+  });
+
+  it('keeps the session while a render still runs, and ends it one idle time after', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = new Harness({
+      render: (_w, _job, nth) => (nth === 1 ? gate.promise : undefined),
+    });
+    const pool = idlePool(harness, 'shared', { renderTimeoutMs: 10 * IDLE });
+    const request = pool.render(jobFor('/slow'));
+    await advance(3 * IDLE);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    gate.resolve(replyWith(1));
+    await request;
+    await advance(IDLE - 1);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    await advance(1);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([false]);
+  });
+
+  it('ends the shared worker too, and the next render starts a new one', async () => {
+    const harness = new Harness();
+    const pool = idlePool(harness, 'shared');
+    await pool.render(jobFor('/'));
+    await advance(IDLE);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([false]);
+    expect((await pool.render(jobFor('/'))).mode).toBe('shared');
+    expect(harness.workers).toHaveLength(2);
+    expect(harness.workers[1]?.rendered).toHaveLength(1);
+    expect(pool.stats()).toEqual({ crashes: 0 });
+  });
+
+  it('renders on a worker after the idle time, and restarts the spares behind it', async () => {
+    const harness = new Harness();
+    const pool = idlePool(harness, 'fresh');
+    await pool.warm();
+    await settle();
+    await advance(IDLE);
+    await settle();
+    expect((await pool.render(jobFor('/after-idle'))).status).toBe(200);
+    await settle();
+    // One worker rendered; the session began again, so two spares were started behind it.
+    expect(harness.workers.filter((w) => w.rendered.length > 0)).toHaveLength(
+      1,
+    );
+    expect(harness.workers.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('keeps what auto decided: no new check after the session, and a fresh site gets its spares back', async () => {
+    const harness = new Harness({
+      render: (_w, job, nth) =>
+        job.page === '/'
+          ? Promise.resolve(replyWith(nth === 1 ? 7 : 0))
+          : undefined,
+    });
+    const pool = idlePool(harness, 'auto');
+    await pool.warm();
+    await settle();
+    expect(pool.mode().effective).toBe('fresh');
+    await advance(IDLE);
+    await settle();
+    const before = harness.workers.length;
+    await pool.warm();
+    await settle();
+    expect(pool.mode().effective).toBe('fresh');
+    expect(harness.workers.slice(before)).toHaveLength(2);
+    expect(
+      harness.workers.slice(before).every((w) => w.rendered.length === 0),
+    ).toBe(true);
+  });
+
+  it('keeps a shared site in shared after the session, and does not check again', async () => {
+    const harness = new Harness({
+      render: () => Promise.resolve(replyWith(3)),
+    });
+    const pool = idlePool(harness, 'auto');
+    await pool.warm();
+    await settle();
+    expect(pool.mode().effective).toBe('shared');
+    await advance(IDLE);
+    await settle();
+    await pool.warm();
+    await settle();
+    const homeRenders = harness.workers
+      .flatMap((w) => w.rendered)
+      .filter((j) => j.page === '/');
+    expect(homeRenders).toHaveLength(2);
+    expect(pool.mode().effective).toBe('shared');
+  });
+
+  it('does not end the session while auto has not decided', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = new Harness({
+      render: (_w, _job, nth) => (nth === 1 ? gate.promise : undefined),
+    });
+    const pool = idlePool(harness, 'auto', { renderTimeoutMs: 100 * IDLE });
+    void pool.warm();
+    await advance(3 * IDLE);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    gate.resolve(replyWith(1));
+    await settle();
+    expect(pool.mode().effective).toBe('shared');
+  });
+
+  it('close stops the timer: nothing is logged or ended by it afterwards', async () => {
+    const logged: string[] = [];
+    const harness = new Harness();
+    const pool = idlePool(harness, 'fresh', { log: (m) => logged.push(m) });
+    await pool.warm();
+    await settle();
+    await pool.close();
+    const terminations = harness.workers.map((w) => w.terminations.length);
+    await advance(5 * IDLE);
+    await settle();
+    expect(logged).toEqual([]);
+    expect(harness.workers.map((w) => w.terminations.length)).toEqual(
+      terminations,
+    );
+  });
+
+  it('lasts 15 minutes by default', async () => {
+    const harness = new Harness();
+    const pool = poolOf(harness, 'shared');
+    await pool.render(jobFor('/'));
+    await advance(15 * 60_000 - 1);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([]);
+    await advance(1);
+    await settle();
+    expect(harness.workers[0]?.terminations).toEqual([false]);
+  });
+});
+
+describe('createRenderPool: close, forced exits and the spare count', () => {
+  it('does not start a child for a render that was queued when the pool closed', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = new Harness({
+      render: (_w, _job, nth) => (nth === 1 ? gate.promise : undefined),
+    });
+    const pool = poolOf(harness, 'fresh', { spares: 0 });
+    const running = outcome(pool.render(jobFor('/a')));
+    await settle();
+    const queued = pool.render(jobFor('/b')).catch((e: unknown) => e);
+    const closing = pool.close();
+    gate.resolve(replyWith(1));
+    await running;
+    await closing;
+    expect(await queued).toMatchObject({
+      code: 'render-worker-failed',
+      message: 'The preview node is shutting down',
+    });
+    expect(harness.workers).toHaveLength(1);
+  });
+
+  it('does not start the shared worker for a render that was queued when the pool closed', async () => {
+    const gate = deferred<WorkerReply>();
+    const harness = new Harness({
+      render: (_w, _job, nth) => (nth === 1 ? gate.promise : undefined),
+    });
+    const pool = poolOf(harness, 'shared');
+    const running = outcome(pool.render(jobFor('/a')));
+    await settle();
+    const queued = pool.render(jobFor('/b')).catch((e: unknown) => e);
+    await pool.close();
+    gate.resolve(replyWith(1));
+    await running;
+    expect(await queued).toMatchObject({
+      message: 'The preview node is shutting down',
+    });
+    expect(harness.workers).toHaveLength(1);
+  });
+
+  it('kills a worker that timed out at once, without waiting behind a spare that is still loading', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const loadGate = deferred<void>();
+      const harness = new Harness({
+        load: (w) => (w.id === 2 ? loadGate.promise : undefined),
+        render: () => new Promise<never>(() => undefined),
+      });
+      const pool = poolOf(harness, 'fresh', {
+        spares: 1,
+        renderTimeoutMs: 1000,
+      });
+      await pool.warm();
+      await settle();
+      const answer = expect(pool.render(jobFor('/slow'))).rejects.toMatchObject(
+        {
+          code: 'render-timeout',
+        },
+      );
+      await settle();
+      // w1 took the render and w2 is loading (held): the lifecycle is busy.
+      await vi.advanceTimersByTimeAsync(1000);
+      await answer;
+      await settle();
+      expect(harness.workers[0]?.terminations).toEqual([true]);
+      loadGate.resolve();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([0, 1, 2])('reports the spare count it was given: %i', (spares) => {
+    const pool = poolOf(new Harness(), 'fresh', { spares });
+    expect(pool.mode().spares).toBe(spares);
+  });
+
+  it('keeps two spares by default', () => {
+    expect(poolOf(new Harness(), 'auto').mode().spares).toBe(2);
+  });
+});
+
 describe('createRenderPool: fresh warm call', () => {
   it('answers at once and starts the spares', async () => {
     const warmGate = deferred<void>();
@@ -724,10 +1037,18 @@ describe('createRenderPool: auto', () => {
   it('checks the home page twice in the shared worker, and stays shared when the documents stay', async () => {
     const harness = new Harness({ render: perPage({ '/': [5, 5] }) });
     const pool = poolOf(harness, 'auto');
-    expect(pool.mode()).toEqual({ configured: 'auto', effective: null });
+    expect(pool.mode()).toEqual({
+      configured: 'auto',
+      effective: null,
+      spares: 2,
+    });
     const answer = await pool.render(jobFor('/blog'));
     expect(answer.mode).toBe('shared');
-    expect(pool.mode()).toEqual({ configured: 'auto', effective: 'shared' });
+    expect(pool.mode()).toEqual({
+      configured: 'auto',
+      effective: 'shared',
+      spares: 2,
+    });
     expect(harness.workers).toHaveLength(1);
     expect(harness.workers[0]?.rendered.map((j) => j.page)).toEqual([
       '/',
@@ -743,7 +1064,11 @@ describe('createRenderPool: auto', () => {
     const pool = poolOf(harness, 'auto', { log: (m) => logged.push(m) });
     const answer = await pool.render(jobFor('/blog'));
     expect(answer.mode).toBe('fresh');
-    expect(pool.mode()).toEqual({ configured: 'auto', effective: 'fresh' });
+    expect(pool.mode()).toEqual({
+      configured: 'auto',
+      effective: 'fresh',
+      spares: 2,
+    });
     // The shared worker rendered the check, ended, and the request ran in another worker.
     expect(harness.workers[0]?.rendered.map((j) => j.page)).toEqual(['/', '/']);
     expect(harness.workers[0]?.terminations).toEqual([true]);

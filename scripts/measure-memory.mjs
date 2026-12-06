@@ -2,7 +2,7 @@
 // Builds a site with PREVIEW_DEV=1, starts the node in its own process under one render isolation mode and reports, at three
 // points, the commit charge of the node, of each child process it forked (the render pool, WORKPLAN 3.0d), and their sum:
 // idle (listening, no request), after warm-up (POST /__preview/warm; under `fresh` the spares have loaded and warmed), and
-// after 50 renders (50 saves). The children of a used worker end at once, so the node's own growth since idle is what stays
+// after 50 renders (50 saves), and with `--idle-minutes N` once the editing session has ended (the dormant node: no child). The children of a used worker end at once, so the node's own growth since idle is what stays
 // behind. Also rss from /__dev/memory, as in the figures of SYSTEM-DESIGN.md.
 //   node scripts/measure-memory.mjs [--site sample|astrowind] [--mode fresh,shared,auto] [--spares 0|1|2] [--renders 50]
 // `sample` (the default) is sites/sample-site.config.ts and renders landing/home-v2 with an edit each time, as the budget
@@ -36,6 +36,8 @@ const SITE = option('site', 'sample');
 const MODES = option('mode', 'fresh,shared').split(',');
 const SPARES = Number(option('spares', '2'));
 const RENDERS = Number(option('renders', '50'));
+// With --idle-minutes, the editing session ends that long after the last call: a last row shows the dormant node.
+const IDLE_MINUTES = option('idle-minutes', undefined);
 
 const SITES = {
   sample: {
@@ -165,9 +167,15 @@ async function measure(stage, pid, baseUrl, expected = 0) {
 async function runMode(mode, buildDir, env) {
   const port = await freePort();
   const settings =
-    mode === 'shared'
+    mode === 'shared' && IDLE_MINUTES === undefined
       ? JSON.stringify(mode)
-      : JSON.stringify({ mode, spares: SPARES });
+      : JSON.stringify({
+          mode,
+          spares: SPARES,
+          ...(IDLE_MINUTES === undefined
+            ? {}
+            : { idleMinutes: Number(IDLE_MINUTES) }),
+        });
   // A generated config next to the site's, so its `root` still resolves.
   const generated = path.join(
     path.dirname(site.config),
@@ -252,6 +260,11 @@ async function runMode(mode, buildDir, env) {
         mode === 'shared' ? 1 : expectedChildren,
       ),
     );
+    if (IDLE_MINUTES !== undefined) {
+      // The session ends IDLE_MINUTES after the last render or warm call; the workers exit.
+      await sleep(Number(IDLE_MINUTES) * 60_000 + 6000);
+      rows.push(await measure('after idle (dormant)', server.pid, baseUrl));
+    }
     const effective = (await fetch(`${baseUrl}/__preview/config`)).headers.get(
       'x-avc-render-mode',
     );

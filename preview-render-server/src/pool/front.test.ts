@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_BODY_BYTES } from '../render/handlers.ts';
 import { PoolError } from './errors.ts';
-import { handlePoolRoute, MODE_HEADER } from './front.ts';
+import { handlePoolRoute, MODE_HEADER, SPARES_HEADER } from './front.ts';
 import type { PoolMode, RenderAnswer, RenderJob, RenderPool } from './pool.ts';
 
 let server: Server | undefined;
@@ -52,7 +52,8 @@ function fakePool(
       warms.push(warms.length);
       return behavior.warm?.() ?? Promise.resolve();
     },
-    mode: () => behavior.mode ?? { configured: 'fresh', effective: 'fresh' },
+    mode: () =>
+      behavior.mode ?? { configured: 'fresh', effective: 'fresh', spares: 2 },
     stats: () => ({ crashes: 0 }),
     close: () => Promise.resolve(),
   };
@@ -244,7 +245,7 @@ describe('POST /__preview/render', () => {
               retry === undefined ? undefined : 4,
             ),
           ),
-        mode: { configured: 'auto', effective: 'shared' },
+        mode: { configured: 'auto', effective: 'shared', spares: 2 },
       });
       const base = await start(pool);
       const response = await fetch(`${base}/__preview/render?path=%2F`, {
@@ -267,7 +268,7 @@ describe('POST /__preview/render', () => {
   it('leaves out the mode header of an error while the mode is not decided', async () => {
     const pool = fakePool({
       render: () => Promise.reject(new PoolError('superseded', 'x')),
-      mode: { configured: 'auto', effective: null },
+      mode: { configured: 'auto', effective: null, spares: 2 },
     });
     const base = await start(pool);
     const response = await fetch(`${base}/__preview/render?path=%2F`, {
@@ -296,6 +297,57 @@ describe('POST /__preview/render', () => {
   });
 });
 
+describe('the spares header', () => {
+  it.each([
+    ['a render', 'render'],
+    ['a warm call', 'warm'],
+    ['a route the adapter answers', 'config'],
+  ])(
+    'goes with the mode on the answer to %s, with the count the pool keeps',
+    async (_name, route) => {
+      const pool = fakePool({
+        mode: { configured: 'fresh', effective: 'fresh', spares: 1 },
+      });
+      const base = await start(pool);
+      const response =
+        route === 'render'
+          ? await fetch(`${base}/__preview/render?path=%2F`, {
+              method: 'POST',
+              headers: JSON_HEADERS,
+              body: '{}',
+            })
+          : route === 'warm'
+            ? await fetch(`${base}/__preview/warm`, { method: 'POST' })
+            : await fetch(`${base}/__preview/config`);
+      expect(response.headers.get(MODE_HEADER)).toBe('fresh');
+      expect(response.headers.get(SPARES_HEADER)).toBe('1');
+    },
+  );
+
+  it('is not sent while the mode is not known, or with a pool error that has no mode', async () => {
+    const pool = fakePool({
+      render: () => Promise.reject(new PoolError('superseded', 'x')),
+      mode: { configured: 'auto', effective: null, spares: 2 },
+    });
+    const base = await start(pool);
+    const response = await fetch(`${base}/__preview/render?path=%2F`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: '{}',
+    });
+    expect(response.headers.has(SPARES_HEADER)).toBe(false);
+  });
+
+  it('shows 0 when the pool keeps no spare', async () => {
+    const pool = fakePool({
+      mode: { configured: 'fresh', effective: 'fresh', spares: 0 },
+    });
+    const base = await start(pool);
+    const response = await fetch(`${base}/__preview/warm`, { method: 'POST' });
+    expect(response.headers.get(SPARES_HEADER)).toBe('0');
+  });
+});
+
 describe('POST /__preview/warm', () => {
   it('asks the pool to warm and answers 204 with the mode', async () => {
     const pool = fakePool();
@@ -307,7 +359,9 @@ describe('POST /__preview/warm', () => {
   });
 
   it('answers 204 without the mode header while the mode is not decided', async () => {
-    const pool = fakePool({ mode: { configured: 'auto', effective: null } });
+    const pool = fakePool({
+      mode: { configured: 'auto', effective: null, spares: 2 },
+    });
     const base = await start(pool);
     const response = await fetch(`${base}/__preview/warm`, { method: 'POST' });
     expect(response.status).toBe(204);
@@ -367,7 +421,9 @@ describe('handlePoolRoute: what it leaves to the adapter', () => {
   });
 
   it('passes a /__preview/ request on without the mode header until the mode is decided', async () => {
-    const pool = fakePool({ mode: { configured: 'auto', effective: null } });
+    const pool = fakePool({
+      mode: { configured: 'auto', effective: null, spares: 2 },
+    });
     const base = await start(pool);
     const response = await fetch(`${base}/__preview/config`);
     expect(await response.text()).toBe('rest');

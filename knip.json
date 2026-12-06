@@ -18,7 +18,7 @@
       "entry": [
         "sites/*.config.ts",
         "src/{render,validate,warmup,preview-config}-route.ts",
-        "src/pool/worker.ts",
+        "src/pool/worker-core.ts",
         "test/support/orphan-parent.ts",
         "src/client/bridge.ts",
         "src/overlay/{content-shim,image-service,data-proxy}.ts",

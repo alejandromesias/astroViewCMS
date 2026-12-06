@@ -1,8 +1,8 @@
 // What a render worker, a child process, does (WORKPLAN 3.0d): loads the site's built server entry like start.ts does, serves
 // its adapter handler on a loopback port that only this process knows the key of, and answers `render` and `warm` messages by
 // calling the site's own routes (POST /__preview/render and POST /__preview/warm) in-process. The site code runs here, so a
-// hang or a crash takes this process down and not the node. worker.ts only passes the process in, so this logic runs under
-// the tests in the test process.
+// hang or a crash takes this process down and not the node. The entry at the bottom starts it only when this file is the forked
+// worker, so the tests import the rest.
 import { randomUUID } from 'node:crypto';
 import {
   createServer,
@@ -158,6 +158,19 @@ export interface IpcProcess {
   on(event: 'message', listener: (message: ToWorker) => void): unknown;
   on(event: 'disconnect', listener: () => void): unknown;
   exit(code: number): void;
+  /** `[node, entry file, build folder]` of a forked worker. */
+  readonly argv: readonly string[];
+}
+
+/** Runs the worker of a forked process: the build folder is its one argument, and the channel must exist. */
+export function serveForked(proc: IpcProcess): Promise<void> {
+  const outDir = proc.argv[2];
+  if (outDir === undefined || proc.send === undefined) {
+    throw new Error(
+      'worker.ts runs only as a forked child, with the build folder as its argument',
+    );
+  }
+  return serveOverIpc(proc, outDir);
 }
 
 /** Runs the worker over the IPC channel of its process. The worker ends when the channel closes: a node that dies hard (no
@@ -210,4 +223,13 @@ export async function runWorker(
     }
   });
   port.postMessage({ type: 'ready' });
+}
+
+// The entry of a forked render worker: this file, run by the pool's fork with the build folder as argument. Under a test run
+// (or when imported) it is not the entry, so nothing starts.
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  await serveForked(process);
 }

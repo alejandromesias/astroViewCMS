@@ -60,6 +60,7 @@ if (sizing.reason !== null) {
 const pool = createRenderPool({
   mode: isolation.mode,
   spares: sizing.spares,
+  idleMs: isolation.idleMinutes * 60_000,
   createWorker: childFactory(site.outDir),
 });
 const server = createFrontServer({

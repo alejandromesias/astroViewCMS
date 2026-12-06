@@ -219,6 +219,30 @@ describe('newest render wins', () => {
   }, 60_000);
 });
 
+describe('the editing session', () => {
+  it('ends after the idle time with no call: the workers exit, and the next render still answers', async () => {
+    const node = await start('isolation-a', {
+      mode: 'fresh',
+      spares: 2,
+      idleMinutes: 0.05,
+    });
+    const warm = await fetch(`${node.baseUrl}/__preview/warm`, {
+      method: 'POST',
+    });
+    expect(warm.status).toBe(204);
+    expect(node.output()).not.toContain('the editing session ended');
+    // 0.05 minutes are 3 s with no call.
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    expect(node.output()).toContain(
+      '[preview] the editing session ended: the render workers exit',
+    );
+    expect(node.output()).not.toContain('ended on its own');
+    const answer = await render(node.baseUrl, '/');
+    expect(answer.status).toBe(200);
+    expect(answer.mode).toBe('fresh');
+  }, 60_000);
+});
+
 describe('a worker that fails to load', () => {
   /** A build whose entry loads in the node and throws in the render worker, as a site module that fails there would. */
   function brokenBuild(): string {
@@ -227,7 +251,7 @@ describe('a worker that fails to load', () => {
     fs.writeFileSync(
       path.join(dir, 'server/entry.mjs'),
       [
-        "if (process.argv[1]?.endsWith('worker.ts')) throw new Error('worker import failed\\n    at the site');",
+        "if (process.argv[1]?.endsWith('worker-core.ts')) throw new Error('worker import failed\\n    at the site');",
         "export const options = { mode: 'middleware' };",
         'export const handler = (req, res, next) => next();',
         '',
