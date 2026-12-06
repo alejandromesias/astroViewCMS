@@ -53,7 +53,7 @@ in section 9.
 
 The repository ruleset "main protection" (set 2026-11-07) requires a pull request
 for `main`, merge commits only, no force push and no deletion, and the two
-required checks above (`fast`, `e2e`; `mutation-diff` was removed from the list on 2026-12-06). Repository admins can bypass it ("always"), so direct pushes by
+required checks above (`fast`, `e2e`). `mutation-diff` stays in the ruleset until the admin removes it after the 2026-12-06 change merges. Repository admins can bypass it ("always"), so direct pushes by
 the admin still land; other contributors need a green pull request. Direct pushes
 are the policy for changes under `DOCS/` only (README section 2); the `pre-push` hook
 refuses any other file. A red
