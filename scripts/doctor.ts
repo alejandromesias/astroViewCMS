@@ -2,23 +2,25 @@
 // returns `ok` or the text that tells the user how to fix it. The effects (DNS, ports, commands) are injected,
 // so the tests drive each pass and failure. Usage: npm run doctor [-- <path-to-cms.config.ts>]
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { CmsConfig } from '../cms-server/src/config/schema.ts';
 import { loadConfig } from '../cms-server/src/config/load.ts';
+import type { CmsConfig } from '../cms-server/src/config/schema.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 
 /** The result of a check: `ok`, or the text that says how to fix it. */
 export type CheckResult =
   | { level: 'ok' }
+  | { level: 'skip'; reason: string }
   | { level: 'warn' | 'fail'; fix: string };
 
 const OK: CheckResult = { level: 'ok' };
 const fail = (fix: string): CheckResult => ({ level: 'fail', fix });
+const skip = (reason: string): CheckResult => ({ level: 'skip', reason });
 const warn = (fix: string): CheckResult => ({ level: 'warn', fix });
 
 /** The ports the run guide (RUN-CMS-SERVER.md, section 2) names for cms-server and the preview node. */
@@ -113,14 +115,18 @@ export function summarize(results: Array<[string, CheckResult]>): {
   lines: string[];
   exitCode: number;
 } {
-  const count = { ok: 0, warn: 0, fail: 0 };
+  const count = { ok: 0, warn: 0, fail: 0, skip: 0 };
   const lines = results.map(([label, result]) => {
     count[result.level] += 1;
     if (result.level === 'ok') return `ok   ${label}`;
+    if (result.level === 'skip') return `skip ${label}: ${result.reason}`;
     const tag = result.level === 'warn' ? 'WARN' : 'FAIL';
     return `${tag} ${label}: ${result.fix}`;
   });
-  lines.push(`${count.ok} ok, ${count.warn} warn, ${count.fail} fail`);
+  const skipped = count.skip > 0 ? `, ${count.skip} skip` : '';
+  lines.push(
+    `${count.ok} ok, ${count.warn} warn, ${count.fail} fail${skipped}`,
+  );
   return { lines, exitCode: count.fail > 0 ? 1 : 0 };
 }
 
@@ -175,12 +181,12 @@ export function checkSitePackages(
   return missing.length === 0
     ? OK
     : fail(
-        `The workspace lacks ${missing.length} package(s) the site names: ${missing.join(', ')}. Install them in one command: npm install --no-save <all packages>.`,
+        `The site's clone cannot resolve ${missing.length} package(s) the site names: ${missing.join(', ')}. Install them in one command: npm install --no-save <all packages>.`,
       );
 }
 
 /** True when `name` resolves from `folder` upward, by its entry or by its package.json. */
-function resolvesFrom(folder: string, name: string): boolean {
+export function resolvesFrom(folder: string, name: string): boolean {
   const require = createRequire(join(folder, 'package.json'));
   for (const request of [name, `${name}/package.json`]) {
     try {
@@ -264,25 +270,28 @@ export async function main(argv: string[], root: string): Promise<number> {
   if (config !== undefined) {
     results.push(['config in workspace', checkConfigInWorkspace(configPath)]);
     results.push(['remote', checkRemote(config.remote, runCommand)]);
-    const sitePackage = join(
+    const clone = join(
       dirname(configPath),
       '.cms',
       config.site,
       'repo',
       config.siteDir,
-      'package.json',
     );
-    if (existsSync(sitePackage)) {
-      const workspaceRequire = (name: string): boolean =>
-        resolvesFrom(dirname(configPath), name);
-      results.push([
-        'site packages',
-        checkSitePackages(
-          JSON.parse(readFileSync(sitePackage, 'utf8')),
-          workspaceRequire,
-        ),
-      ]);
-    }
+    const sitePackage = join(clone, 'package.json');
+    results.push([
+      'site packages',
+      existsSync(sitePackage)
+        ? checkSitePackages(
+            JSON.parse(readFileSync(sitePackage, 'utf8')),
+            (name) => resolvesFrom(clone, name),
+          )
+        : skip('no clone yet: it is made on the first start'),
+    ]);
+  } else {
+    const reason = 'no config to read';
+    results.push(['config in workspace', skip(reason)]);
+    results.push(['remote', skip(reason)]);
+    results.push(['site packages', skip(reason)]);
   }
 
   const { lines, exitCode } = summarize(results);

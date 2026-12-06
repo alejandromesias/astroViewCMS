@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   checkConfigInWorkspace,
@@ -7,11 +10,12 @@ import {
   checkPort,
   checkRemote,
   checkSitePackages,
-  hostsOf,
-  summarize,
   DEFAULT_PORTS,
+  hostsOf,
   portsOf,
   type RunCommand,
+  resolvesFrom,
+  summarize,
 } from './doctor.ts';
 
 const exits =
@@ -175,5 +179,29 @@ describe('checkSitePackages', () => {
     const result = checkSitePackages(pkg, (name) => name !== 'b');
     expect(result).toMatchObject({ level: 'fail' });
     expect(JSON.stringify(result)).toContain('b');
+  });
+});
+
+describe('resolvesFrom (the site clone)', () => {
+  it('finds a package in the clone and fails on a missing one', () => {
+    const clone = mkdtempSync(join(tmpdir(), 'doctor-'));
+    try {
+      const pkg = join(clone, 'node_modules', 'local-only-pkg');
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, 'package.json'), '{"name":"local-only-pkg"}');
+      expect(resolvesFrom(clone, 'local-only-pkg')).toBe(true);
+      expect(resolvesFrom(clone, 'definitely-not-installed-pkg')).toBe(false);
+    } finally {
+      rmSync(clone, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('summarize with a skip', () => {
+  it('prints the skip, counts it and keeps the exit code at 0', () => {
+    const out = summarize([['remote', { level: 'skip', reason: 'no config' }]]);
+    expect(out.exitCode).toBe(0);
+    expect(out.lines[0]).toBe('skip remote: no config');
+    expect(out.lines.at(-1)).toContain('1 skip');
   });
 });
