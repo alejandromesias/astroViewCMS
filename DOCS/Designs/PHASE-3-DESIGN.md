@@ -270,6 +270,12 @@ This is common in templates, not an AstroWind oddity. Tina avoids it by never re
 
 Bonuses of workers: a render that hangs can be stopped (`worker.terminate()` after a timeout, 10 s to start with) instead of blocking the node, and an unhandled error in site code kills one worker, not the node.
 
+*(Spike decisions, 2026-12-05, Architect; the spike is `spike/3.0a-render-isolation` at `b855a25`.)*
+
+- **Warm-up.** `POST /__preview/warm` is part of the pool, not a new surface: it carries no site state. A spare is *ready* only when it is loaded and has run the warm-up. The pool keeps two spares, warmed one at a time. A render that finds no ready spare takes a loaded-only worker, or a cold one if none is loaded. It does not wait for a warm one. This replaces the "a render waits for a worker load" cost above for `fresh`.
+- **Crash safety.** Every worker lifecycle step (load, warm, exit) is serialized: at most one worker is loading, warming or exiting at a time. The spike saw two warm spares crash in 4 of 6 repeats on sample-site; the cause is not known yet. A native crash in a worker must show as `render-worker-failed` or the restart state, and lose no drafts (drafts live in the browser). The cms-server supervisor restarts the preview node with backoff as the safety net. If serialized workers still crash, the pool moves to a child process (more memory, survives a crash). That is a return to the Architect, not a silent change.
+- **Budgets.** Section 6.3 and section 8.
+
 ### 6.3 The spike (3.0a), first task of the phase
 
 Measure on sample-site and on AstroWind (the user's test repo): the time for a fresh worker to load the bundle and render its first page; the commit charge of one worker; whether three renders in a row list the same documents (7, 7, 7); whether the Astro container, `sharp`, the overlay and the content shim run inside a worker. *(Review amendment.)* Also replay a typing trace (an edit every 150 ms for 10 s) under `fresh` with newest-wins and one spare, and record how many renders found no ready worker and the keystroke-to-preview time, to set the `fresh` budget.
@@ -300,6 +306,8 @@ The spike is one task of a day or less. It ships a measurement table and a recom
 Reading: the module load is cheap; the first render in a fresh worker is not. `fresh` is about one render time behind every keystroke (2 to 5 s per render), so its budget is in seconds. `auto` keeps sample-site on `shared` (24 ms median), which is the default the design wants for stateless sites. The spare worker alone does not hide the render cost.
 
 Open from the spike, for the Architect: (a) a warm-up route, `POST /__preview/warm`, cut a fresh worker's first render to 0.1 to 0.4 s, but it is not in this design; (b) two warm spares crashed in 4 of 6 repeats on sample-site, unexplained; (c) the proposed `fresh` acceptance budget of 5 s median and 8 s p95 on AstroWind is the spike's suggestion, not yet decided. The commit-charge rows are one run each.
+
+**Decisions from the spike (2026-12-05, Architect).** (a) the warm-up route joins the pool (6.2). (b) the crash is serialized first, then investigated for up to half a day; a pool that can segfault does not ship, and the crash gate is in 3.0d. (c) the `fresh` budget is set as in section 8: median at most 5 s and p95 at most 8 s, keystroke to preview on AstroWind, measured with the real pool (warm spares, serialized); a 3 s median is recorded as a drift target that does not fail the gate. If the warm pool does not reach 5 s, the 3.0d report says so; the number is not relaxed. The `shared` budgets stay as they are. UX: the last good preview stays visible, and "rendering..." shows when a render has been pending for more than 300 ms. Memory: the `fresh` budget is base, plus the plateau, plus one live worker, plus one warm spare, each measured (the warm spare first) and set with a 20% margin.
 
 ## 7. Releases
 
@@ -334,10 +342,10 @@ A git tag and a GitHub release with notes: what works, what is cut and why (the 
 | What | Against |
 |---|---|
 | Editor bundle size, raw and compressed | A budget set from the first build, then gated like the render budgets |
-| Keystroke to patched preview, in the browser, on `landing/long`: median and p95 | `shared`: 60 ms and 100 ms (phase 1). `fresh`: a budget set from the spike *(review amendment: a fresh render waits for a worker load, so it cannot meet the phase 1 budget)* |
+| Keystroke to patched preview, in the browser, on `landing/long`: median and p95 | `shared`: 60 ms and 100 ms (phase 1). `fresh`: median at most 5 s and p95 at most 8 s, with the warm serialized pool; a 3 s median is a drift target, not a gate (6.3) *(review amendment: a fresh render waits for a worker load, so it cannot meet the phase 1 budget)* |
 | Render time with a fresh worker, cold and with the spare ready | The spike's numbers |
 | `cms-server` commit charge with the editor served (`measure:cms-memory`) | R8: growth 30 MB or less, 450 MB or less at save 50 |
-| Preview node commit charge, `shared` and `fresh` | A budget set from the spike |
+| Preview node commit charge, `shared` and `fresh` | `fresh`: base, plus the plateau, plus one live worker, plus one warm spare, each measured (warm spare first in 3.0d), with a 20% margin (6.3) |
 | Clone to first edit, on two operating systems `[user]` | Recorded; no budget |
 | `npm run measure:listing` | D7's review, as decided |
 
