@@ -162,7 +162,7 @@ export function readStoredDrafts(
   const keys: string[] = [];
   for (let i = 0; i < storage.length; i += 1) {
     const key = storage.key(i);
-    if (key !== null && key.startsWith(prefix)) keys.push(key);
+    if (key?.startsWith(prefix)) keys.push(key);
   }
   const drafts: StoredDraftRecord[] = [];
   for (const key of keys) {

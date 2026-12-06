@@ -5,8 +5,8 @@ import {
   browserStorage,
   createDraftPersister,
   DRAFT_WRITE_PAUSE_MS,
-  draftStorageKey,
   type DraftStorage,
+  draftStorageKey,
   readStoredDrafts,
 } from './persist.ts';
 
