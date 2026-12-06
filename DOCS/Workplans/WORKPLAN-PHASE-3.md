@@ -135,6 +135,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - A root script (`scripts/doctor.ts`) with one function per check, each returning ok or a fix text: Node major 26, git present, the hosts of the two origins (`cms.localhost` and `preview.localhost` by default) resolve to loopback (a name that does not resolve only warns, since browsers map `*.localhost` themselves; only a non-loopback answer fails), the two ports free, the config inside the workspace (2.14a F8), the remote reachable (`git ls-remote`), and with a site config, every package the site's `package.json` names resolves (9.2).
 - *(Readiness answers, 2026-12-05.)* The ports come from the loaded config when there is one, else the defaults (the config is what `start` uses). The Node version comes from a new `"engines": { "node": ">=26" }` in the root `package.json`, which doctor reads (one source). It touches the root `package.json`, so it starts after 3.8c merges.
 - **Done when:** each check has a unit test for its pass and its failure; the run guide names the command.
+- **Result (2026-12-06):** PR #108, merged as `b355e49`. Seven checks, the two `*.localhost` resolve checks as a warning (only a non-loopback answer fails), the site packages resolved from the clone, and skip lines for the checks that need a config or a clone. Tests: 25 targeted, all passing. Reviewed by Reviewer-12.05 (cleared, no required findings); all six CI checks passed. Open: on this machine `npm run doctor` warns for both `*.localhost` names, as designed.
 
 #### 3.8c License fields (D34) — free, small
 
