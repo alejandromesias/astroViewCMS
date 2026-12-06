@@ -99,6 +99,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** PHASE-3-DESIGN 6.3 has the measurement table and the outcome (1 to 6) with a one-paragraph recommendation for D26's default mode. No production code merged.
 - **Time box:** one day. Stop at outcome 4 or 5 and report.
 - *(Readiness answers, 2026-12-05.)* The harness lives on an unmerged branch, pushed so the report can link its commits. Record the Node version. The modes do not exist yet, so items 1 to 6 above are the measurement list; the harness stands in for `fresh` (a worker per render), `shared` (one worker reused) and the `auto` check (item 5). AstroWind is the real clone at `../atrowindCMSTest`, with the same edit sequence in every run. End with the outcome number (1 to 6) and the recommended default mode.
+- **Result (2026-12-05):** outcome 2, recommended default `auto`; recorded in PHASE-3-DESIGN 6.3. Spike branch `spike/3.0a-render-isolation` at `b855a25`, not merged. Open for the Architect: the warm-up route `POST /__preview/warm`, the two-warm-spare crash (4 of 6 repeats), and the `fresh` budget (5 s median, 8 s p95).
 
 #### 3.0b `cms-editor` package — after D25 · `[build]`
 

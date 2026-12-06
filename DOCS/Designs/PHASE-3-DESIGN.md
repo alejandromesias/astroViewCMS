@@ -285,6 +285,22 @@ Measure on sample-site and on AstroWind (the user's test repo): the time for a f
 
 The spike is one task of a day or less. It ships a measurement table and a recommendation, not production code. Its result is recorded in this section and confirms or changes D26.
 
+**Result (2026-12-05, branch `spike/3.0a-render-isolation` at `b855a25`, `scripts/spikes/3.0a/REPORT.md`):** outcome **2, "Correct, slow"**. Recommended default **`auto`**, as this section already gives for outcome 2. Machine: Node 26.12.1, Windows 11, 16 GB RAM with 2.8 to 3.2 GB free during the runs, so timings vary up to 2x run to run.
+
+| Measure (mean of 3, ms) | sample-site | AstroWind |
+|---|---|---|
+| Cold worker, to first answer | 2,199 (module load 211, first render 1,934) | 4,060 (load 196, first render 3,796) |
+| Spare, request to answer | 1,611 | 4,180 |
+| Worker commit charge, module loaded / after first render | +47 / +150 MB | +42 / +217 MB |
+| Node commit after 50 renders, `fresh` / `shared` (one run) | 185 / 217 MB | 258 / 295 MB |
+| Documents listed, renders in a row | — | `fresh` 7, 7, 7; shared node 7, 0, 0 |
+| Typing trace (67 edits, 150 ms), keystroke to preview, median / p95 | `fresh` 3,273 / 4,451; `shared` 24 / 582 | `fresh` 6,451 / 8,256; `shared` 12 / 2,924 |
+| Feasibility (item 4) | container, `sharp`, overlay, content shim and islands all run in a worker; HTML identical after masking random ids; `sharp` output byte-identical | — |
+
+Reading: the module load is cheap; the first render in a fresh worker is not. `fresh` is about one render time behind every keystroke (2 to 5 s per render), so its budget is in seconds. `auto` keeps sample-site on `shared` (24 ms median), which is the default the design wants for stateless sites. The spare worker alone does not hide the render cost.
+
+Open from the spike, for the Architect: (a) a warm-up route, `POST /__preview/warm`, cut a fresh worker's first render to 0.1 to 0.4 s, but it is not in this design; (b) two warm spares crashed in 4 of 6 repeats on sample-site, unexplained; (c) the proposed `fresh` acceptance budget of 5 s median and 8 s p95 on AstroWind is the spike's suggestion, not yet decided. The commit-charge rows are one run each.
+
 ## 7. Releases
 
 The product needs feedback early, so phase 3 ships twice.
