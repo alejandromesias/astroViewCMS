@@ -1,0 +1,28 @@
+{
+  "site": "sample-site",
+  "env": {
+    "node": "v26.12.1",
+    "os": "Windows_NT 10.0.26200 (Windows 11 Home)",
+    "arch": "x64",
+    "cpus": 12,
+    "cpuModel": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "totalMemMB": 16108,
+    "freeMemMB": 3037,
+    "at": "2026-12-06T00:24:44.152Z"
+  },
+  "mode": "fresh",
+  "baselineNoWorker": {
+    "privateMB": 27.2,
+    "workingSetMB": 47.4
+  },
+  "atRest": {
+    "privateMB": 73.5,
+    "workingSetMB": 99
+  },
+  "after50": {
+    "privateMB": 185.1,
+    "workingSetMB": 181.1
+  },
+  "growthMB": 111.6,
+  "docsFirstLast": [5, 5]
+}

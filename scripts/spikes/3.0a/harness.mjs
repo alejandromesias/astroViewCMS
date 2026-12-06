@@ -367,6 +367,38 @@ cmds.churn = async () => {
   save('churn', siteName, { baseMB: base, afterEachWorkerExitMB: after });
 };
 
+// Lead's add-on: commit charge at rest and after 50 renders of one page, per mode.
+// fresh = a worker per render with one spare kept loaded; shared = one long-lived worker.
+cmds.rss50 = async () => {
+  const mode = arg === 'shared' ? 'shared' : 'fresh';
+  await sleep(500);
+  const base = privateBytes();
+  let spare = spawnSpare(site);
+  await spare.ready;
+  await sleep(1000);
+  const atRest = privateBytes();
+  const docs = [];
+  for (let i = 0; i < 50; i++) {
+    let w = spare;
+    if (mode === 'fresh') spare = spawnSpare(site);
+    docs.push(count(await w.render(site.home)));
+    if (mode === 'fresh') {
+      await w.close();
+      await spare.ready;
+    }
+  }
+  await sleep(1500);
+  const after50 = privateBytes();
+  save(`rss50.${mode}`, siteName, {
+    mode,
+    baselineNoWorker: base,
+    atRest,
+    after50,
+    growthMB: round(after50.privateMB - atRest.privateMB),
+    docsFirstLast: [docs[0], docs.at(-1)],
+  });
+};
+
 // Item 5: the `auto` check. Two renders of the same path in ONE shared worker; compare documents read.
 cmds.auto = async () => {
   const seq = async (paths) => {
