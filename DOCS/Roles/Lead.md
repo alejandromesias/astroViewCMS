@@ -41,6 +41,7 @@ Do this only when a new wave starts.
    - Make small fixes yourself.
    - Send rework or a missing piece to the same subagent, or to a new one.
    - Tell the Reviewer what you changed, and why you did not act on a finding, and ask for a re-review.
+   - **Prefer not to stack PRs.** A PR whose base is another task branch does not retarget to `main` when the base merges (only a deleted base branch does), so merging it lands the commits on the old base branch, not on `main`. If two tasks share a few lines, merge the first, then rebase the second onto `main`. If you must stack, merge the top PR first, or retarget each PR to `main` before merging it. After every merge, check that the commits are on `main` (`git merge-base --is-ancestor <sha> origin/main`) before you tell the user it is done.
    - Allow up to **3 review rounds**, counting any Codex round the Reviewer adds. If more are needed, ask the user.
    - A Codex review is **never mandatory**. It is at the Reviewer's discretion (Reviewer.md, step 1 of its PR section). Only the Reviewer requests it, with `@codex review` on the PR. The Lead does not post it, even when the Reviewer's message seems to ask for it: tell the Reviewer, and let it do the request.
 7. **Hand over.** When the Reviewer clears the PR, tell the user that it is ready to merge. Watch the PR (`watch_pull_request`) so you see the merge.
