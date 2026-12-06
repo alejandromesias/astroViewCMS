@@ -13,6 +13,8 @@ const EMPTY: ShellView = {
   unanswered: false,
   path: undefined,
   documents: [],
+  lastValid: false,
+  draftErrors: [],
   status: undefined,
   message: undefined,
 };
@@ -23,6 +25,7 @@ function mount(view: ShellView) {
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),
+    draftsChanged: vi.fn(),
   };
   const root = document.createElement('div');
   render(<Frame view={view} shell={shell} strings={en} />, root);
@@ -68,5 +71,18 @@ describe('Frame', () => {
     expect(button?.textContent).toBe('Reload preview');
     button?.click();
     expect(shell.reload).toHaveBeenCalledOnce();
+  });
+
+  it('shows the last valid note only while the frame shows the last valid version', () => {
+    const plain = mount({ ...EMPTY, frameSrc: 'http://preview.localhost/' });
+    expect(plain.root.textContent).not.toContain(en.lastValidVersion);
+    const lastValid = mount({
+      ...EMPTY,
+      frameSrc: 'http://preview.localhost/',
+      lastValid: true,
+    });
+    expect(lastValid.root.querySelector('p[role="status"]')?.textContent).toBe(
+      en.lastValidVersion,
+    );
   });
 });

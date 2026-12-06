@@ -2,6 +2,10 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
+import type {
+  DocumentSession,
+  OpenDocument,
+} from '../model/document-session.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
@@ -13,6 +17,8 @@ const EMPTY: ShellView = {
   unanswered: false,
   path: undefined,
   documents: [],
+  lastValid: false,
+  draftErrors: [],
   status: undefined,
   message: undefined,
 };
@@ -24,15 +30,40 @@ function shellWith(view: ShellView) {
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),
+    draftsChanged: vi.fn(),
   };
   return { shell, state };
 }
 
-async function mounted(view: ShellView, siteName = 'Acme') {
+/** A session that opens nothing: the form is empty, and the open is a spy. */
+function sessionStub() {
+  const session: DocumentSession = {
+    current: signal<OpenDocument | undefined>(undefined),
+    value: signal<unknown>(undefined),
+    failure: signal<string | undefined>(undefined),
+    open: vi.fn(async () => undefined),
+    write: vi.fn(),
+  };
+  return session;
+}
+
+async function mounted(
+  view: ShellView,
+  siteName = 'Acme',
+  session = sessionStub(),
+) {
   const { shell, state } = shellWith(view);
   const root = document.createElement('div');
-  render(<App shell={shell} strings={en} siteName={signal(siteName)} />, root);
-  return { root, state };
+  render(
+    <App
+      shell={shell}
+      session={session}
+      strings={en}
+      siteName={signal(siteName)}
+    />,
+    root,
+  );
+  return { root, state, session };
 }
 
 describe('App', () => {
@@ -63,6 +94,15 @@ describe('App', () => {
     );
   });
 
+  it('opens a document in the form when its button in the side panel is pressed', async () => {
+    const { root, session } = await mounted({
+      ...EMPTY,
+      documents: ['blog/a'],
+    });
+    root.querySelector<HTMLButtonElement>('li button')?.click();
+    expect(session.open).toHaveBeenCalledExactlyOnceWith('blog/a');
+  });
+
   it('shows its one message alone on another origin', async () => {
     const { root } = await mounted({
       ...EMPTY,
@@ -84,5 +124,43 @@ describe('App', () => {
     state.value = { ...EMPTY, documents: ['blog/a', 'blog/b'] };
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(root.querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it('gives a public image the thumbnail on the origin of the frame, and none without a usable address', async () => {
+    const session: DocumentSession = {
+      ...sessionStub(),
+      current: signal<OpenDocument | undefined>({
+        key: 'blog/a',
+        format: 'json',
+        tree: {
+          fields: [
+            {
+              kind: 'string',
+              publicImage: true,
+              path: 'image',
+              label: 'Image',
+              hidden: false,
+            },
+          ],
+        },
+      }),
+      value: signal<unknown>({ image: '/images/a.png' }),
+    };
+    const framed = await mounted(
+      { ...EMPTY, frameSrc: 'http://preview.localhost:4401/?preview_token=t' },
+      'Acme',
+      session,
+    );
+    expect(
+      framed.root.querySelector('img.thumbnail')?.getAttribute('src'),
+    ).toBe('http://preview.localhost:4401/images/a.png');
+    const notUrl = await mounted(
+      { ...EMPTY, frameSrc: 'not a url' },
+      'Acme',
+      session,
+    );
+    expect(notUrl.root.querySelector('img.thumbnail')).toBeNull();
+    const unframed = await mounted({ ...EMPTY }, 'Acme', session);
+    expect(unframed.root.querySelector('img.thumbnail')).toBeNull();
   });
 });

@@ -4,6 +4,7 @@
 // does not match. The module names no DOM type: the shell checks the origin and the source, and passes `post` in.
 import {
   type DraftMessage,
+  type FieldError,
   isPageMessage,
   type MediaInfo,
   PROTOCOL_VERSION,
@@ -33,6 +34,8 @@ export type PreviewEvent =
       readonly path: string;
       readonly status: number;
       readonly message: string;
+      /** The fields a 422 names (PHASE-3-DESIGN 5.5). Absent for any other failure. */
+      readonly errors?: readonly FieldError[];
     }
   | { readonly kind: 'mismatch'; readonly path: string };
 
@@ -107,6 +110,7 @@ export function createPreviewController(
         path: data.path,
         status: data.status,
         message: data.message,
+        ...(data.errors === undefined ? {} : { errors: data.errors }),
       };
     },
   };

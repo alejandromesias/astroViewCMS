@@ -1,20 +1,23 @@
-// The editor's root view (PHASE-3-DESIGN 4): the side panel with the documents of the page, the frame with the site, and the status
-// bar. On an origin other than origins.cms it shows its one message and nothing else. It holds no text of its own: each
-// text is a key of `strings`.
+// The editor's root view (PHASE-3-DESIGN 4): the side panel with the documents of the page, the frame with the site, the form
+// of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
+// It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
+import type { DocumentSession } from '../model/document-session.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
+import { DocumentForm } from './document-form.tsx';
 import { Frame } from './frame.tsx';
 import { SidePanel } from './side-panel.tsx';
 import { StatusBar } from './status-bar.tsx';
 
 export interface AppProps {
   readonly shell: Shell;
+  readonly session: DocumentSession;
   readonly strings: Strings;
   readonly siteName: ReadonlySignal<string>;
 }
 
-export function App({ shell, strings, siteName }: AppProps) {
+export function App({ shell, session, strings, siteName }: AppProps) {
   const view = shell.view.value;
   if (view.originOnly)
     return (
@@ -26,9 +29,29 @@ export function App({ shell, strings, siteName }: AppProps) {
     <main>
       <h1>{strings.appTitle}</h1>
       <p data-testid="site-name">{siteName}</p>
-      <SidePanel documents={view.documents} strings={strings} />
+      <SidePanel
+        documents={view.documents}
+        strings={strings}
+        onOpen={(key) => void session.open(key)}
+      />
       <Frame view={view} shell={shell} strings={strings} />
+      <DocumentForm
+        session={session}
+        errors={view.draftErrors}
+        previewOrigin={originOf(view.frameSrc)}
+        strings={strings}
+      />
       <StatusBar view={view} />
     </main>
   );
+}
+
+/** The origin of the frame's URL, which is the preview's. Undefined before the URL is known, or when it is not a URL. */
+function originOf(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
 }
