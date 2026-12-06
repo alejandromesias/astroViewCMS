@@ -27,7 +27,7 @@ Do this only when a new wave starts.
 
 1. **Choose.** Pick the next tasks by priority and dependencies. Run up to 3 tasks at the same time, but only tasks that do not touch the same files. One or two is fine.
 2. **Assign.**
-   - For a coding task, start a subagent in its own worktree (`npm run worktree -- new <id> <slug>`). Use Haiku at xhigh effort. For a complex task use Sonnet at medium effort only after user approval (never use Sonnet at high effort).
+   - For a coding task, start a subagent in its own worktree (`npm run worktree -- new <id> <slug>`). Use Haiku at xhigh effort by default, but for a really complex task use Sonnet at medium effort, after the user's approval (never use Sonnet at higher efforts).
    - Do a task that is not coding yourself.
    - A **spike** brief carries the spike rules of `DOCS/Workplans/WORKPLAN-PHASE-3.md` section 2: measure the configuration that ships, include a "stable under load" outcome with N cycles set in the brief, and treat an unexplained native crash as a failed outcome (fallback: isolation, not sequencing).
    - Subagents commit and push their task branch. They do not open pull requests. They push once the work is ready for review, not after every commit.
