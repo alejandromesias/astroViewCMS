@@ -157,12 +157,44 @@ describe('createDocumentSession.open', () => {
     });
   });
 
-  it('gives the tree the value it was opened with, not the draft', async () => {
+  it('builds the tree from the draft, so a reopened document shows the node and the value the form holds', async () => {
     const { session } = sessionWith(fakeFetch());
     await session.open('blog/a');
     session.write(['data', 'title'], 3);
+    await session.open('data:src/config.json');
     await session.open('blog/a');
-    expect(session.current.value?.tree.fields[0]?.kind).toBe('string');
+    expect(session.current.value?.tree.fields).toStrictEqual([
+      {
+        kind: 'json',
+        path: 'title',
+        label: 'Title',
+        hidden: false,
+        note: 'value-mismatch',
+      },
+    ]);
+    expect(session.value.value).toStrictEqual({
+      data: { title: 3 },
+      body: 'Text',
+    });
+  });
+
+  it('keeps the last open when an earlier open answers last', async () => {
+    const pending: Array<(response: Response) => void> = [];
+    const base = fakeFetch();
+    const fetchImpl = vi.fn<FetchLike>(async (...args) => {
+      if (args[0] === '/api/documents?key=blog%2Fa')
+        return new Promise<Response>((resolve) => pending.push(resolve));
+      return base(...args);
+    });
+    const { session } = sessionWith(fetchImpl);
+    await session.open('data:src/config.json');
+    const first = session.open('blog/a');
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    await session.open('data:src/config.json');
+    pending[0]?.(Response.json(DOCUMENTS['blog/a']));
+    await first;
+    expect(session.current.value?.key).toBe('data:src/config.json');
+    expect(session.value.value).toStrictEqual({ site: 'x' });
   });
 });
 

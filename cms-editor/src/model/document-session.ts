@@ -47,6 +47,8 @@ export function createDocumentSession(
   const failure = signal<string | undefined>(undefined);
   /** The schema entries by collection name, once they are read. */
   let collections: ReadonlyMap<string, unknown> | undefined;
+  /** The number of the newest open. An answer to an older open is dropped, so the last open the user made wins. */
+  let openSeq = 0;
 
   const value = computed(() => {
     const open = current.value;
@@ -73,26 +75,31 @@ export function createDocumentSession(
     failure,
 
     async open(key) {
+      const seq = ++openSeq;
       const schema = await entriesOf();
+      if (seq !== openSeq) return;
       if (!schema.ok) {
         failure.value = schema.text;
         return;
       }
       const answer = await getDocument(fetchImpl, key);
+      if (seq !== openSeq) return;
       if (!answer.ok) {
         failure.value = answer.failure.text;
         return;
       }
       const doc = answer.body;
+      if (store.entry(doc.key) === undefined)
+        store.open(doc.key, { revision: doc.revision ?? '', value: doc.value });
+      // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote (5.4).
+      const shown = store.entry(doc.key)?.peek().value;
       // The collection is the key's first segment; a data document's key names no collection, so it has no schema.
       const collection = doc.key.split('/')[0] ?? '';
       const tree = fieldTree({
         document: recordOf(doc),
         entry: schema.entries.get(collection),
-        value: dataOf(isMarkdown(doc.format), doc.value),
+        value: dataOf(isMarkdown(doc.format), shown),
       });
-      if (store.entry(doc.key) === undefined)
-        store.open(doc.key, { revision: doc.revision ?? '', value: doc.value });
       failure.value = undefined;
       current.value = { key: doc.key, format: doc.format, tree };
     },
