@@ -40,33 +40,35 @@ The worker inherits the process `cwd` (AstroWind reads `src/config.yaml` from `p
 
 Each timing is three runs, mean (min to max), in ms. "docs" is the `documents` list of the render response.
 
-| #   | What                                                                                 | sample-site (`/`)                                  | AstroWind (`/`)                                                 |
-| --- | ------------------------------------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------------- |
-| 1   | Render in a use-once worker, returns HTML and docs, exits                            | works, 5 docs                                      | works, 7 docs                                                   |
-| 2a  | **Cold**: `new Worker` to first answer                                               | **2,199** (1,915 to 2,534)                         | **4,060** (2,657 to 5,171)                                      |
-| 2a  | of which module load (import + server up)                                            | 211 (119 to 287)                                   | 196 (148 to 245)                                                |
-| 2a  | of which the first render                                                            | 1,934 (1,639 to 2,167)                             | 3,796 (2,467 to 4,900)                                          |
-| 2b  | **Spare** that already loaded the module: request to answer                          | **1,611** (1,185 to 1,907)                         | **4,180** (2,408 to 5,208)                                      |
-| 2b  | spare's `ready` time                                                                 | 198 (140 to 257)                                   | 259 (162 to 357)                                                |
-| 2b  | the spare's _second_ render                                                          | 19 (14 to 23)                                      | 30 (16 to 41)                                                   |
-| 2b' | Spare that also ran `POST /__preview/warm` (not asked, see below): request to answer | 151 (96 to 187)                                    | 310 (204 to 373)                                                |
-| 2b' | the warm-up itself, in the spare                                                     | 828, 831, 1,640                                    | 2,033, 2,696, 2,794                                             |
-| 2c  | Commit charge, baseline of the harness node                                          | 26.9 MB                                            | 26.7 MB                                                         |
-| 2c  | + one worker, module loaded                                                          | **+47** (46.7, 46.8, 47.3)                         | **+42** (42.3, 42.5, 42.9)                                      |
-| 2c  | + one worker, after its first render                                                 | **+150** (149.8, 147.6, 151.0)                     | **+217** (217.3, 217.4, 217.5)                                  |
-| 2c  | + a second worker (loaded, the spare) on top                                         | +40 (38.9 to 39.8)                                 | +33 (32.1 to 34.6)                                              |
-| 2c  | after both workers exit, commit above baseline                                       | +126 (back 23 MB of 150)                           | +180 (back 36 MB of 217)                                        |
-| 2c  | churn: ten use-once workers in a row, commit after each exit                         | 137 to 142 MB, flat                                | 193 to 204 MB, flat                                             |
-| 2d  | **Shared main-thread node**: import                                                  | 132                                                | 147                                                             |
-| 2d  | first render / later renders                                                         | 980 / 6 to 16                                      | 3,155 / 17 to 55 (earlier run: 1,680)                           |
-| 2d  | commit: baseline, after import, after 5 renders                                      | 27, 53, 159 MB                                     | 27, 52, 230 MB                                                  |
-| 3   | Documents listed by three renders of `/` in three fresh workers                      | **5, 5, 5** (same lists)                           | **7, 7, 7** (same lists)                                        |
-| 3   | Same, `/build-websites-with-ai` (AstroWind) / `/blog/blog-1` (sample)                | 11, 11, 11                                         | **7, 7, 7**                                                     |
-| 3   | The same renders in ONE shared worker                                                | 5, 5, 5 and 11, 11, 11                             | **7, 0, 0** and **0, 0, 0**                                     |
-| 3   | Overlay changing a post title: in the HTML from a fresh worker                       | yes (`blog/blog-1`)                                | yes (`post/build-websites-with-ai`), absent without the overlay |
-| 5   | `auto` check, home twice in one shared worker                                        | 5, 5: **not flagged**                              | 7, 0: **flagged**                                               |
-| 5   | A blog route twice in one worker (alone)                                             | `/blog/blog-1` 11, 11; `/blog` 14, 14: not flagged | `/build-websites-with-ai` 7, 0 and `/blog` 7, 0: flagged        |
-| 5   | Home twice, then the blog route twice in the same worker                             | 11, 11: not flagged                                | **0, 0: not flagged**                                           |
+| #   | What                                                                                         | sample-site (`/`)                                  | AstroWind (`/`)                                                 |
+| --- | -------------------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------- |
+| 1   | Render in a use-once worker, returns HTML and docs, exits                                    | works, 5 docs                                      | works, 7 docs                                                   |
+| 2a  | **Cold**: `new Worker` to first answer                                                       | **2,199** (1,915 to 2,534)                         | **4,060** (2,657 to 5,171)                                      |
+| 2a  | of which module load (import + server up)                                                    | 211 (119 to 287)                                   | 196 (148 to 245)                                                |
+| 2a  | of which the first render                                                                    | 1,934 (1,639 to 2,167)                             | 3,796 (2,467 to 4,900)                                          |
+| 2b  | **Spare** that already loaded the module: request to answer                                  | **1,611** (1,185 to 1,907)                         | **4,180** (2,408 to 5,208)                                      |
+| 2b  | spare's `ready` time                                                                         | 198 (140 to 257)                                   | 259 (162 to 357)                                                |
+| 2b  | the spare's _second_ render                                                                  | 19 (14 to 23)                                      | 30 (16 to 41)                                                   |
+| 2b' | Spare that also ran `POST /__preview/warm` (not asked, see below): request to answer         | 151 (96 to 187)                                    | 310 (204 to 373)                                                |
+| 2b' | the warm-up itself, in the spare                                                             | 828, 831, 1,640                                    | 2,033, 2,696, 2,794                                             |
+| 2c  | Commit charge, baseline of the harness node                                                  | 26.9 MB                                            | 26.7 MB                                                         |
+| 2c  | + one worker, module loaded                                                                  | **+47** (46.7, 46.8, 47.3)                         | **+42** (42.3, 42.5, 42.9)                                      |
+| 2c  | + one worker, after its first render                                                         | **+150** (149.8, 147.6, 151.0)                     | **+217** (217.3, 217.4, 217.5)                                  |
+| 2c  | + a second worker (loaded, the spare) on top                                                 | +40 (38.9 to 39.8)                                 | +33 (32.1 to 34.6)                                              |
+| 2c  | after both workers exit, commit above baseline                                               | +126 (back 23 MB of 150)                           | +180 (back 36 MB of 217)                                        |
+| 2c  | churn: ten use-once workers in a row, commit after each exit                                 | 137 to 142 MB, flat                                | 193 to 204 MB, flat                                             |
+| 2c+ | **`fresh`** node commit: no worker / at rest (one spare loaded) / after 50 renders of `/`    | 27 / 74 / **185 MB** (+112 over rest)              | 27 / 69 / **258 MB** (+188 over rest)                           |
+| 2c+ | **`shared`** (one long-lived worker): no worker / at rest (loaded) / after 50 renders of `/` | 27 / 73 / **217 MB** (+143 over rest)              | 27 / 69 / **295 MB** (+226 over rest)                           |
+| 2d  | **Shared main-thread node**: import                                                          | 132                                                | 147                                                             |
+| 2d  | first render / later renders                                                                 | 980 / 6 to 16                                      | 3,155 / 17 to 55 (earlier run: 1,680)                           |
+| 2d  | commit: baseline, after import, after 5 renders                                              | 27, 53, 159 MB                                     | 27, 52, 230 MB                                                  |
+| 3   | Documents listed by three renders of `/` in three fresh workers                              | **5, 5, 5** (same lists)                           | **7, 7, 7** (same lists)                                        |
+| 3   | Same, `/build-websites-with-ai` (AstroWind) / `/blog/blog-1` (sample)                        | 11, 11, 11                                         | **7, 7, 7**                                                     |
+| 3   | The same renders in ONE shared worker                                                        | 5, 5, 5 and 11, 11, 11                             | **7, 0, 0** and **0, 0, 0**                                     |
+| 3   | Overlay changing a post title: in the HTML from a fresh worker                               | yes (`blog/blog-1`)                                | yes (`post/build-websites-with-ai`), absent without the overlay |
+| 5   | `auto` check, home twice in one shared worker                                                | 5, 5: **not flagged**                              | 7, 0: **flagged**                                               |
+| 5   | A blog route twice in one worker (alone)                                                     | `/blog/blog-1` 11, 11; `/blog` 14, 14: not flagged | `/build-websites-with-ai` 7, 0 and `/blog` 7, 0: flagged        |
+| 5   | Home twice, then the blog route twice in the same worker                                     | 11, 11: not flagged                                | **0, 0: not flagged**                                           |
 
 Item 3 evidence that the staleness is the module state: a shared main-thread node also gives **7, 0, 0** on AstroWind (and 0 for the blog routes rendered after
 it), and the shared-mode typing trace never shows the last title (`lastRenderHasFinalTitle: false`), while every fresh-worker trace does.
@@ -105,6 +107,10 @@ Reading: plain `fresh` is limited by the render time of a fresh worker (1.6 to 4
 "no ready worker" renders is 0 and the keystroke-to-preview is about one render time plus up to one more (a waiting edit has to wait for the running render). A warm spare makes the render
 fast (0.2 to 0.6 s) but takes 1 to 3 s to get ready, so then most renders find no ready worker; two warm spares halve the keystroke time on sample-site.
 The phase 1 budgets (60 / 100 ms) hold only for `shared`: median 24 ms on sample-site, but p95 0.6 s (AstroWind 2.9 s) because the first render after a worker starts costs 1 to 3 s.
+
+Lead's add-on (commit charge, `rss50`, one run each): `shared` ends higher than `fresh` (217 vs 185 MB, 295 vs 258 MB) because one worker keeps what 50 renders allocate, while
+`fresh` returns most of each worker's memory; neither grows without bound (`fresh` plateaus, see the churn row). On AstroWind `shared` listed 7 documents on the first render and 0 on the last, `fresh` 7 on both.
+Reproduce: `node scripts/spikes/3.0a/harness.mjs rss50 <site> <fresh|shared>`.
 
 ## Outcome (PHASE-3-DESIGN 6.3)
 
