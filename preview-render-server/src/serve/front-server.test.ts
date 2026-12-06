@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { mintPreviewToken, verifyPreviewToken } from 'preview-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RenderPool } from '../pool/pool.ts';
 import { type AdapterHandler, createFrontServer } from './front-server.ts';
 import { createGate, type Gate } from './gate.ts';
 
@@ -40,13 +41,14 @@ const apiHandler: AdapterHandler = (req, res, next) => {
 };
 
 async function start(
-  overrides: { handler?: AdapterHandler; gate?: Gate } = {},
+  overrides: { handler?: AdapterHandler; gate?: Gate; pool?: RenderPool } = {},
 ): Promise<string> {
   const started = createFrontServer({
     clientDir,
     handler: overrides.handler ?? apiHandler,
     csp: CSP,
     gate: overrides.gate ?? OPEN,
+    ...(overrides.pool ? { pool: overrides.pool } : {}),
   });
   server = started;
   await new Promise<void>((resolve) => started.listen(0, '127.0.0.1', resolve));
@@ -369,5 +371,82 @@ describe('the real gate over HTTP', () => {
         now: NOW,
       }),
     ).toEqual({ ok: true, exp: NOW + COOKIE_TTL });
+  });
+});
+
+describe('createFrontServer with a render pool', () => {
+  const answer = {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+    body: new TextEncoder().encode('{"from":"pool"}'),
+    mode: 'fresh',
+  };
+  const poolOf = (): RenderPool & {
+    render: ReturnType<typeof vi.fn>;
+    warm: ReturnType<typeof vi.fn>;
+  } => ({
+    render: vi.fn(async () => answer),
+    warm: vi.fn(async () => undefined),
+    mode: () => ({ configured: 'fresh', effective: 'fresh', spares: 2 }),
+    close: async () => undefined,
+  });
+
+  it('renders in the pool, and the adapter handler is not called', async () => {
+    const handler = vi.fn<AdapterHandler>(apiHandler);
+    const pool = poolOf();
+    const base = await start({ handler, pool });
+    const response = await fetch(`${base}/__preview/render?path=%2F`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(await response.text()).toBe('{"from":"pool"}');
+    expect(response.headers.get('x-avc-render-mode')).toBe('fresh');
+    expect(response.headers.get('content-security-policy')).toBe(CSP);
+    expect(pool.render).toHaveBeenCalledOnce();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('answers the editor’s warm call 204 under fresh without calling the adapter, so its own renderer is not warmed', async () => {
+    const handler = vi.fn<AdapterHandler>(apiHandler);
+    const pool = poolOf();
+    const base = await start({ handler, pool });
+    const response = await fetch(`${base}/__preview/warm`, { method: 'POST' });
+    expect(response.status).toBe(204);
+    expect(pool.warm).toHaveBeenCalledOnce();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('still passes the routes the pool does not own to the adapter handler', async () => {
+    const handler = vi.fn<AdapterHandler>(apiHandler);
+    const pool = poolOf();
+    const base = await start({ handler, pool });
+    const response = await fetch(`${base}/api`);
+    expect(await response.text()).toBe('from handler');
+    expect(response.headers.has('x-avc-render-mode')).toBe(false);
+    expect(handler).toHaveBeenCalledOnce();
+    expect(pool.render).not.toHaveBeenCalled();
+  });
+
+  it('sends the gate’s answer before the pool: a denied render never reaches the pool', async () => {
+    const pool = poolOf();
+    const base = await start({ pool, gate: DENY });
+    const response = await fetch(`${base}/__preview/render?path=%2F`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(response.status).toBe(401);
+    expect(response.headers.has('x-avc-render-mode')).toBe(false);
+    expect(pool.render).not.toHaveBeenCalled();
+    expect(pool.warm).not.toHaveBeenCalled();
+  });
+
+  it('serves a static file before the pool, which is not asked', async () => {
+    const pool = poolOf();
+    const base = await start({ pool });
+    const response = await fetch(`${base}/index.html`);
+    expect(await response.text()).toBe('<h1>home</h1>');
+    expect(pool.render).not.toHaveBeenCalled();
   });
 });

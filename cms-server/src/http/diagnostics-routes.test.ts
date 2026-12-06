@@ -40,6 +40,8 @@ const STATUS: StatusBody = {
   renamed: [],
   changesetSize: null,
   publish: { state: 'idle', error: null },
+  renderMode: 'shared',
+  renderSpares: null,
   errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
 };
 
@@ -69,6 +71,7 @@ function appWith(siteFolder: string, source: BundleSource = bundle): Hono {
       astro: null,
       node: '26.0.0',
     },
+    renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
     remote: `https://user:${TOKEN}@host/repo.git?x=1`,
     siteFolder,
     secrets: [SECRET],

@@ -114,6 +114,9 @@ describe('run() with the real parts', () => {
         renamed: [],
         changesetSize: 0,
         publish: { state: 'idle', error: null },
+        // The sample site's config sets no isolation, so it is `auto`, and no render has answered yet.
+        renderMode: 'auto (checking)',
+        renderSpares: null,
         errors: {
           protocolMismatch: null,
           upstreamBuildFailed: null,

@@ -592,6 +592,8 @@ describe('saveChanges: the publish gate (2.10l)', () => {
   it('clears a failed publish status only for a save the gate admits, and leaves it for a refused one', async () => {
     const status = createStatus({
       builder: 'off',
+      renderMode: () => 'shared',
+      renderSpares: () => null,
       node: () => ({
         state: 'ready',
         port: 4401,

@@ -308,6 +308,8 @@ function rig(builderOn = true, buildCheck: BuildCheck = 'never') {
   } {
     const status = createStatus({
       builder: 'on',
+      renderMode: () => 'shared',
+      renderSpares: () => null,
       node: () => ({
         state: 'ready',
         port: 4401,

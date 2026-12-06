@@ -1,0 +1,13 @@
+---
+import { getCollection } from 'astro:content';
+const posts = await getCollection('posts');
+---
+<html lang="en">
+  <head><title>Fixture B</title></head>
+  <body>
+    <h1>Fixture B</h1>
+    <ul>
+      {posts.map((post) => <li>{post.data.title}</li>)}
+    </ul>
+  </body>
+</html>

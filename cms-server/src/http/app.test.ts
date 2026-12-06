@@ -50,17 +50,21 @@ describe('createApp', () => {
       site: {
         site: 'demo',
         previewOrigin: 'http://preview.localhost:4401',
+        renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
       },
       diagnostics: {
         site: 'demo',
         versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
+        renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         remote: 'https://host/repo.git',
         siteFolder: WORKING_COPY,
         secrets: [],
         bundle: noBundle,
         status: createStatus({
           builder: 'off',
+          renderMode: () => 'shared',
+          renderSpares: () => null,
           node: () => ({
             state: 'stopped',
             port: 0,

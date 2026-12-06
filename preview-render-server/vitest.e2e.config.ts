@@ -18,7 +18,12 @@ export default defineConfig({
       {
         test: {
           ...shared,
+          // The e2e project also builds the two isolation fixtures, once.
+          globalSetup: [...shared.globalSetup, 'test/e2e/isolation-setup.ts'],
           name: 'e2e',
+          // One server serves every file, and a render of a page replaces the waiting render of the same page (newest wins,
+          // WORKPLAN 3.0d): files that render the same page at the same time would answer 409 to each other.
+          fileParallelism: false,
           include: ['test/e2e/**/*.e2e.test.ts'],
           exclude: [...configDefaults.exclude, BUDGETS],
           sequence: { groupOrder: 1 },

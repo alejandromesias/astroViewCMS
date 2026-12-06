@@ -1,0 +1,10 @@
+---
+// Never answers at run time, so the render timeout has something to stop; the build (which prerenders every page) sets AVC_FIXTURE_BUILDING.
+if (!process.env.AVC_FIXTURE_BUILDING) {
+  await new Promise(() => undefined);
+}
+---
+<html lang="en">
+  <head><title>Hang B</title></head>
+  <body><h1>Hang</h1></body>
+</html>
