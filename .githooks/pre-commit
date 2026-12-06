@@ -3,6 +3,13 @@
 # Enable per clone: git config core.hooksPath .githooks
 # DOCS/Historic/QUALITY-TOOLING-PLAN.md step 10b has the reasoning.
 set -e
+# Secrets first: fastest gate, and a pushed secret cannot be undone.
+# Install: winget install Gitleaks.Gitleaks (config: .gitleaks.toml).
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks not found. Install it: winget install Gitleaks.Gitleaks (then restart the shell)" >&2
+  exit 1
+fi
+gitleaks git --staged --redact --no-banner
 npm run typecheck -w preview-render-server
 npm run typecheck -w preview-protocol
 npm run lint

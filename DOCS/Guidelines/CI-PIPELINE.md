@@ -61,8 +61,8 @@ guarded push by the admin is not stopped by the ruleset: CI shows it. A push tha
 only changes `DOCS/` starts no workflow run (WORKPLAN 2.14m), so CI shows nothing for it.
 
 The local pre-commit hook (`.githooks/pre-commit`, about 7 seconds) is the fast tier
-in front of CI: two typechecks, `lint`, `format:check` and `depcruise`, all of which
-`fast` runs again. CI is the gate; the hook only saves a red run. Enable it per
+in front of CI: a gitleaks scan of the staged changes, two typechecks, `lint`,
+`format:check` and `depcruise`; `fast` runs all but the scan again. CI is the gate; the hook only saves a red run. Enable it per
 clone with `git config core.hooksPath .githooks`, and keep that setting: the
 Stryker tripwire (`.githooks/reference-transaction`) needs it too.
 

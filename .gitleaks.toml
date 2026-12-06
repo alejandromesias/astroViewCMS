@@ -1,0 +1,16 @@
+# gitleaks config: scanned by .githooks/pre-commit (staged changes) and by hand (`gitleaks git .`).
+# Default rules plus the allowlist below; see DOCS/Guidelines/QUALITY-TOOLING.md.
+title = "astroViewCMS"
+
+[extend]
+useDefault = true
+
+# Exact fake values in test fixtures, so a real secret added to the same files is still caught.
+[[allowlists]]
+description = "Fake test values that look like keys"
+regexTarget = "secret"
+regexes = [
+  '''^partners/northwind$''',
+  '''^internal-secret-for-the-gate-tests-00$''',
+  '''^e2e-internal-secret-0123456789ABCDEF$''',
+]
