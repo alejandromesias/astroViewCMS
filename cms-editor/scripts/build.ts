@@ -1,7 +1,15 @@
 // Bundles the editor (src/main.tsx) into dist/ with rolldown: content-hashed file names and a manifest.json that names
 // them. `npm run build -w cms-editor` builds once; `-- --watch` rebuilds on every change and rewrites the manifest
 // after each rebuild. cms-server serves dist/ and runs no bundler (PHASE-3-DESIGN 5.1).
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -22,6 +30,7 @@ export interface EditorManifest {
 export const PACKAGE_DIR = new URL('../', import.meta.url);
 const ENTRY = fileURLToPath(new URL('src/main.tsx', PACKAGE_DIR));
 export const DEFAULT_OUT_DIR = fileURLToPath(new URL('dist/', PACKAGE_DIR));
+const STYLESHEET = fileURLToPath(new URL('src/ui/shell.css', PACKAGE_DIR));
 
 /** The manifest of one bundle. Throws when the bundle has no entry chunk. */
 export function manifestFrom(
@@ -91,12 +100,27 @@ function manifestPlugin(dir: string): Plugin {
   };
 }
 
+/** rolldown does not bundle CSS, so the stylesheet is copied into the output as a content-hashed file (manifest.css lists it). */
+function stylesheetPlugin(): Plugin {
+  return {
+    name: 'editor-stylesheet',
+    async generateBundle() {
+      const source = await readFile(STYLESHEET, 'utf8');
+      const hash = createHash('sha256')
+        .update(source)
+        .digest('hex')
+        .slice(0, 8);
+      this.emitFile({ type: 'asset', fileName: `shell-${hash}.css`, source });
+    },
+  };
+}
+
 function options(dir: string) {
   return {
     input: ENTRY,
     platform: 'browser' as const,
     logLevel: 'warn' as const,
-    plugins: [manifestPlugin(dir)],
+    plugins: [stylesheetPlugin(), manifestPlugin(dir)],
     output: {
       dir,
       format: 'esm' as const,

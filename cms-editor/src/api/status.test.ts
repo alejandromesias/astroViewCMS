@@ -449,4 +449,36 @@ describe('startStatusPolling', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(schedule).not.toHaveBeenCalled();
   });
+
+  it('hands the whole answer of every read to onBody, changed or not, and needs no onChange', async () => {
+    const { schedule, runs } = manualSchedule();
+    const onBody = vi.fn<(body: StatusAnswerBody) => void>();
+    const stop = startStatusPolling({
+      fetchImpl: fetchAnswering(statusAnswer('idle'), statusAnswer('idle')),
+      onBody,
+      schedule,
+    });
+    await flush();
+    expect(onBody).toHaveBeenCalledExactlyOnceWith({
+      bundle: null,
+      publish: { state: 'idle', error: null },
+      errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
+    });
+    runs[0]?.run();
+    await flush();
+    expect(onBody).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('does not call onBody for a read that failed', async () => {
+    const onBody = vi.fn<(body: StatusAnswerBody) => void>();
+    const stop = startStatusPolling({
+      fetchImpl: fetchAnswering(answerWith({ error: 'x' }, 500)),
+      onBody,
+      schedule: manualSchedule().schedule,
+    });
+    await flush();
+    expect(onBody).not.toHaveBeenCalled();
+    stop();
+  });
 });
