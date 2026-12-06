@@ -29,3 +29,5 @@ When there are no required findings left:
 1. Decide whether the PR needs an extra review by Codex. Ask for one when the PR changes behaviour across modules, touches concurrency, git or file writes, security or CI, or is large. Skip it for docs, tests only, or small local changes.
 2. If it needs one, comment `@codex review` on the PR. Send the Codex findings to the Lead as one more review round, labelled as Required or Optional.
 3. Otherwise, tell the Lead that the PR is cleared. The Lead tells the user, and the user merges.
+
+Judge a second Codex pass on the same PR the same way: ask again only when the new commits add behaviour the earlier pass did not review. A narrow fix to Codex's own findings is checked by you, with no second request.
