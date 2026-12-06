@@ -40,7 +40,7 @@ tests for it; the full unit suite is for a person running the checks.
 | Tool | What it guards | Config | Gate? | Where it runs |
 | --- | --- | --- | --- | --- |
 | Strict `tsc` flags | type holes | `preview-render-server/tsconfig.json` | gate | local, CI `fast` |
-| gitleaks | no secret in a staged change; fake tokens in test fixtures are allowlisted in `.gitleaks.toml` | `.gitleaks.toml` | gate | local, pre-commit |
+| gitleaks | no secret in a staged change; the exact fake values in three test fixtures are allowlisted in `.gitleaks.toml` | `.gitleaks.toml` | gate | local, pre-commit |
 | Biome | code style and common mistakes | `biome.json` | gate | local, pre-commit, CI `fast` |
 | Unit tests and coverage floors | every package's unit tests pass, and each package stays above its line, function, branch and statement floor | `vitest.config.ts` (root), `vitest.projects.ts` | gate | local, CI `fast` |
 | Zod at the boundaries | untrusted input | code pattern | gate (tested at runtime) | in the unit tests |
