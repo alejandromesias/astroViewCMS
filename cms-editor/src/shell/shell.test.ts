@@ -62,7 +62,7 @@ interface Harness {
   readonly shell: ReturnType<typeof createShell>;
   readonly calls: string[];
   readonly frame: { postMessage: ReturnType<typeof vi.fn> };
-  readonly listeners: Set<(event: unknown) => void>;
+  readonly listeners: Map<string, Set<(event: unknown) => void>>;
   /** The types the shell listened to, in order. */
   readonly listenedTo: string[];
   readonly timers: {
@@ -91,7 +91,8 @@ function harness(
   let status: unknown = options.status ?? statusBody('starting');
   const api = apiWith(options.replies ?? standardReplies(() => status));
   const frame = { postMessage: vi.fn() };
-  const listeners = new Set<(event: unknown) => void>();
+  /** The listeners by event type: a removal must name the type it was added under, as the browser requires. */
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
   const listenedTo: string[] = [];
   const timers: Harness['timers'] = [];
   const schedule = (run: () => void, ms: number) => {
@@ -109,10 +110,12 @@ function harness(
     win: {
       addEventListener: (type, listener) => {
         listenedTo.push(type);
-        listeners.add(listener as (event: unknown) => void);
+        const set = listeners.get(type) ?? new Set();
+        set.add(listener as (event: unknown) => void);
+        listeners.set(type, set);
       },
-      removeEventListener: (_type, listener) => {
-        listeners.delete(listener as (event: unknown) => void);
+      removeEventListener: (type, listener) => {
+        listeners.get(type)?.delete(listener as (event: unknown) => void);
       },
     },
     schedule,
@@ -134,7 +137,7 @@ function harness(
         }
     },
     deliver(event) {
-      for (const listener of listeners) listener(event);
+      for (const listener of listeners.get('message') ?? []) listener(event);
     },
     setStatus(next) {
       status = next;
@@ -662,9 +665,9 @@ describe('the shell and the browser check (9.4)', () => {
   it('removes its message listener when stopped', async () => {
     const h = harness({ status: statusBody('ready') });
     const stop = h.shell.start();
-    expect(h.listeners.size).toBe(1);
+    expect(h.listeners.get('message')?.size).toBe(1);
     stop();
-    expect(h.listeners.size).toBe(0);
+    expect(h.listeners.get('message')?.size ?? 0).toBe(0);
   });
 
   it('reloads the preview with a new URL, and starts the check again at its load', async () => {
@@ -717,7 +720,7 @@ describe('the shell stops', () => {
     await settle();
     expect(h.calls).toHaveLength(calls);
     expect(h.shell.view.value.unanswered).toBe(false);
-    expect(h.listeners.size).toBe(0);
+    expect(h.listeners.get('message')?.size ?? 0).toBe(0);
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
