@@ -25,6 +25,8 @@
     "test/fixtures/schema-site",
     "test/fixtures/scan-site",
     "test/fixtures/loaderless-site",
-    "test/fixtures/flags-site"
+    "test/fixtures/flags-site",
+    "test/fixtures/isolation-a",
+    "test/fixtures/isolation-b"
   ]
 }

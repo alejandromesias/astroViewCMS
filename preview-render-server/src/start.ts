@@ -3,7 +3,11 @@
 // behind the front server (PHASE-2-DESIGN 5.7).
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { resolveRenderIsolation } from 'preview-contract';
 import { choosePort, parseCliOptions } from './cli-options.ts';
+import { createRenderPool } from './pool/pool.ts';
+import { FOOTPRINT, readMemoryCap, sizeSpares } from './pool/sizing.ts';
+import { childFactory } from './pool/worker-host.ts';
 import {
   type AdapterHandler,
   createFrontServer,
@@ -43,12 +47,33 @@ if (
   );
 }
 
+// Every render runs in a child process (WORKPLAN 3.0d); this process keeps the other routes. The spares are cut down to
+// what the machine's memory holds.
+const isolation = resolveRenderIsolation(site.renderIsolation);
+const cap = readMemoryCap();
+const sizing = sizeSpares(isolation.spares, cap.bytes, FOOTPRINT);
+if (sizing.reason !== null) {
+  console.error(
+    `[preview] renderIsolation.spares: ${sizing.reason} (${cap.source})`,
+  );
+}
+const pool = createRenderPool({
+  mode: isolation.mode,
+  spares: sizing.spares,
+  createWorker: childFactory(site.outDir),
+});
 const server = createFrontServer({
   clientDir: path.join(site.outDir, 'client'),
   handler: entry.handler as AdapterHandler,
   csp: settings.csp,
   gate,
+  pool,
 });
 server.listen(Number(process.env.PORT), process.env.HOST);
 // cms-server holds the other end of stdin, so this node ends with cms-server (stdin-exit.ts, 2.1i).
-exitWhenStdinCloses(process.stdin, () => process.exit(0));
+// The workers end first; a worker that does not end is not waited for (the reaper kills it when this process ends).
+const SHUTDOWN_MS = 3000;
+exitWhenStdinCloses(process.stdin, () => {
+  setTimeout(() => process.exit(0), SHUTDOWN_MS).unref();
+  void pool.close().finally(() => process.exit(0));
+});
