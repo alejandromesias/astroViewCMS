@@ -27,6 +27,7 @@ function statusOf(overrides: Partial<StatusBody> = {}): StatusBody {
     renamed: [],
     changesetSize: null,
     publish: { state: 'idle', error: null },
+    renderMode: 'shared',
     errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
     ...overrides,
   };

@@ -51,6 +51,7 @@ function statusOf(
 ): StatusSource {
   const status = createStatus({
     builder: 'on',
+    renderMode: () => 'shared',
     node: () => ({
       state: 'failed',
       port: PORT,
@@ -287,6 +288,87 @@ describe('warm', () => {
     expect(await errorOf(clientOf(refused).warm())).toStrictEqual(
       new PreviewUnavailableError(PREVIEW_UNAVAILABLE_TEXT),
     );
+  });
+});
+
+describe('the render mode header', () => {
+  const MODE = 'x-avc-render-mode';
+  const withMode = (response: Response, value: string | null): Response => {
+    if (value !== null) response.headers.set(MODE, value);
+    return response;
+  };
+
+  function recordingClient(fetch: Fetch) {
+    const seen: Array<string | null> = [];
+    const client = createPreviewClient({
+      port: PORT,
+      secret: SECRET,
+      nodeState: () => 'ready',
+      status: statusOf(null, null),
+      onRenderMode: (header) => seen.push(header),
+      fetch,
+    });
+    return { client, seen };
+  }
+
+  it('hands the header of a warm answer to the listener', async () => {
+    const { client, seen } = recordingClient(async () =>
+      withMode(answer(204), 'fresh'),
+    );
+    await client.warm();
+    expect(seen).toEqual(['fresh']);
+  });
+
+  it('hands the header of a validate answer to the listener, whatever its status', async () => {
+    for (const [status, body] of [
+      [200, { valid: true }],
+      [422, { errors: [{ key: 'a', path: [], message: 'm' }] }],
+    ] as const) {
+      const { client, seen } = recordingClient(async () =>
+        withMode(answer(status, body), 'shared'),
+      );
+      await client.validate(DOCUMENTS, MEDIA);
+      expect(seen).toEqual(['shared']);
+    }
+  });
+
+  it('hands over null when the answer has no header, and also for an answer the client then rejects', async () => {
+    const { client, seen } = recordingClient(async () => answer(500));
+    expect(await errorOf(client.warm())).toBeInstanceOf(
+      PreviewUnavailableError,
+    );
+    expect(seen).toEqual([null]);
+  });
+
+  it('does not call the listener when the node is not ready, or the call fails', async () => {
+    const seen: Array<string | null> = [];
+    const refused = createPreviewClient({
+      port: PORT,
+      secret: SECRET,
+      nodeState: () => 'ready',
+      status: statusOf(null, null),
+      onRenderMode: (header) => seen.push(header),
+      fetch: async () => {
+        throw new Error('refused');
+      },
+    });
+    await errorOf(refused.warm());
+    const notReady = createPreviewClient({
+      port: PORT,
+      secret: SECRET,
+      nodeState: () => 'starting',
+      status: statusOf(null, null),
+      onRenderMode: (header) => seen.push(header),
+      fetch: async () => answer(204),
+    });
+    await errorOf(notReady.warm());
+    expect(seen).toEqual([]);
+  });
+
+  it('works without a listener', async () => {
+    await expect(
+      clientOf(async () => withMode(answer(204), 'fresh')).warm(),
+    ).resolves.toBeUndefined();
   });
 });
 

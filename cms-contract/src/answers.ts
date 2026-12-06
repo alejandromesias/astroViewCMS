@@ -93,6 +93,9 @@ export const statusBodySchema = z.object({
     state: publishStateSchema,
     error: z.string().nullable(),
   }),
+  // The render isolation mode the preview runs in (3.0d): the mode the node last rendered in (`fresh` or `shared`), or
+  // `auto (checking)` while `auto` has not decided yet. Until the first answer of the node it is the configured mode.
+  renderMode: z.enum(['fresh', 'shared', 'auto (checking)']),
   errors: z.object({
     protocolMismatch: z.string().nullable(),
     // 2.10f: the origin tip that does not build, and its first error (the shape of PublishFailure's firstError), or null.
@@ -116,8 +119,8 @@ export const statusAnswerSchema = statusBodySchema.partial().extend({
 
 export type StatusAnswerBody = z.infer<typeof statusAnswerSchema>;
 
-// GET /api/site: the site's name, the preview origin and the versions (PHASE-3-DESIGN 5.8). Without the render isolation
-// mode (3.0d adds it) and without the `ui` hints (they stay in GET /api/schema).
+// GET /api/site: the site's name, the preview origin, the render isolation settings of the site config and the versions
+// (PHASE-3-DESIGN 5.8). Without the `ui` hints (they stay in GET /api/schema). The effective mode is in GET /api/status.
 export const versionsSchema = z.object({
   avc: z.string(),
   protocol: z.number().int().positive(),
@@ -127,9 +130,17 @@ export const versionsSchema = z.object({
 
 export type VersionsBody = z.infer<typeof versionsSchema>;
 
+export const renderIsolationSchema = z.object({
+  mode: z.enum(['fresh', 'shared', 'auto']),
+  spares: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+});
+
+export type RenderIsolationBody = z.infer<typeof renderIsolationSchema>;
+
 export const siteAnswerSchema = z.object({
   site: z.string(),
   previewOrigin: z.string(),
+  renderIsolation: renderIsolationSchema,
   versions: versionsSchema,
 });
 

@@ -50,6 +50,7 @@ describe('createApp', () => {
       site: {
         site: 'demo',
         previewOrigin: 'http://preview.localhost:4401',
+        renderIsolation: { mode: 'auto', spares: 2 },
         versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
       },
       diagnostics: {
@@ -61,6 +62,7 @@ describe('createApp', () => {
         bundle: noBundle,
         status: createStatus({
           builder: 'off',
+          renderMode: () => 'shared',
           node: () => ({
             state: 'stopped',
             port: 0,
