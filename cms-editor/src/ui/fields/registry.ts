@@ -1,0 +1,70 @@
+// The field registry (PHASE-3-DESIGN 5.2): the widget of each field node, by its kind. The table is the one place that
+// names a widget; the form renders whatever this returns. A kind the editor does not build yet (an image, a reference, a
+// list, a group, a union) is a json field for now (WORKPLAN 3.4a; 3.4b to 3.4d build them).
+import type { ComponentType } from 'preact';
+import type { FieldNode } from '../../model/field-tree.ts';
+import type { FieldProps } from './field-props.ts';
+import { JsonField } from './json-field.tsx';
+import {
+  CheckboxField,
+  DateField,
+  MarkdownField,
+  NumberField,
+  PublicImageField,
+  SelectField,
+  TextAreaField,
+  TextLineField,
+} from './scalar-fields.tsx';
+
+/** The widgets the form has. */
+export type WidgetName =
+  | 'text-line'
+  | 'public-image'
+  | 'text-area'
+  | 'markdown'
+  | 'select'
+  | 'number'
+  | 'checkbox'
+  | 'date'
+  | 'json';
+
+/** The widget of a field node, by its kind. */
+export function widgetOf(node: FieldNode): WidgetName {
+  switch (node.kind) {
+    case 'string':
+      return node.publicImage === true ? 'public-image' : 'text-line';
+    case 'text':
+      return 'text-area';
+    case 'markdown':
+      return 'markdown';
+    case 'enum':
+      return 'select';
+    case 'number':
+      return 'number';
+    case 'boolean':
+      return 'checkbox';
+    case 'date':
+      return 'date';
+    case 'image':
+    case 'reference':
+    case 'list':
+    case 'group':
+    case 'union':
+    case 'json':
+      return 'json';
+  }
+}
+
+/** The component of each widget. */
+export const WIDGETS: Readonly<Record<WidgetName, ComponentType<FieldProps>>> =
+  {
+    'text-line': TextLineField,
+    'public-image': PublicImageField,
+    'text-area': TextAreaField,
+    markdown: MarkdownField,
+    select: SelectField,
+    number: NumberField,
+    checkbox: CheckboxField,
+    date: DateField,
+    json: JsonField,
+  };

@@ -5,6 +5,7 @@ import {
   getDocument,
   getOverlay,
   getPreviewUrl,
+  getSchema,
   getStatus,
   publishChanges,
   saveChanges,
@@ -291,6 +292,33 @@ describe('getDocument', () => {
       ok: false,
       failure: { kind: 'network', status: 0, text: 'boom' },
     });
+  });
+});
+
+describe('getSchema', () => {
+  it('reads the collections with their schema, read-only flag and error', async () => {
+    const body = {
+      collections: [
+        {
+          name: 'blog',
+          loader: { kind: 'glob', pattern: '**/*.md' },
+          schema: { type: 'object', properties: {} },
+        },
+        { name: 'broken', error: 'no schema' },
+        { name: 'fixtures', schema: {}, readOnly: true },
+      ],
+    };
+    const fetchImpl = fetchAnswering(Response.json(body));
+    const answer = await getSchema(fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledWith('/api/schema');
+    expect(answer).toEqual({ ok: true, body });
+  });
+
+  it('gives the shape failure when a collection is not an object', async () => {
+    const answer = await getSchema(
+      fetchAnswering(Response.json({ collections: [3] })),
+    );
+    expect(answer).toEqual({ ok: false, failure: { ...SHAPE } });
   });
 });
 

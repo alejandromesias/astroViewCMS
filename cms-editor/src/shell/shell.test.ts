@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
 
@@ -86,6 +87,7 @@ function harness(
     status?: unknown;
     replies?: (url: string) => Reply;
     frameMissing?: boolean;
+    drafts?: DraftStore;
   } = {},
 ): Harness {
   let status: unknown = options.status ?? statusBody('starting');
@@ -119,6 +121,7 @@ function harness(
       },
     },
     schedule,
+    ...(options.drafts === undefined ? {} : { drafts: options.drafts }),
   };
   const shell = createShell(deps);
   return {
@@ -164,6 +167,8 @@ describe('the shell and the node', () => {
       unanswered: false,
       path: undefined,
       documents: [],
+      lastValid: false,
+      draftErrors: [],
       status: undefined,
       message: undefined,
     });
@@ -482,6 +487,137 @@ describe('the shell and the frame', () => {
       level: 'error',
       text: en.previewMismatch,
     });
+  });
+
+  it('posts the drafts on top of the overlay, and posts them again after a draft changes', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'Saved' } });
+    const h = harness({
+      status: statusBody('ready'),
+      drafts: store,
+      replies: (url) => {
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return {
+            status: 200,
+            body: { documents: { 'blog/a': { title: 'Saved' } }, media: {} },
+          };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      {
+        type: 'preview:draft',
+        protocol: 2,
+        documents: { 'blog/a': { title: 'Saved' } },
+        media: {},
+      },
+      ORIGIN,
+    );
+    store.set('blog/a', ['title'], 'Draft');
+    h.shell.draftsChanged();
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      {
+        type: 'preview:draft',
+        protocol: 2,
+        documents: { 'blog/a': { title: 'Draft' } },
+        media: {},
+      },
+      ORIGIN,
+    );
+  });
+
+  it('sends nothing when the drafts change before the overlay was read', () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.draftsChanged();
+    h.fireTimers();
+    expect(h.frame.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the last valid version and the fields of a refused draft (422), and clears them when a render succeeds', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const errors = [{ key: 'blog/a', path: ['title'], message: 'Too short' }];
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:error',
+        path: '/blog',
+        status: 422,
+        message: 'A draft does not fit its schema',
+        errors,
+      },
+    });
+    expect(h.shell.view.value.lastValid).toBe(true);
+    expect(h.shell.view.value.draftErrors).toStrictEqual(errors);
+    expect(h.shell.view.value.message).toStrictEqual({
+      level: 'error',
+      text: 'Could not render /blog: A draft does not fit its schema',
+    });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 9,
+      },
+    });
+    expect(h.shell.view.value.lastValid).toBe(false);
+    expect(h.shell.view.value.draftErrors).toStrictEqual([]);
+  });
+
+  it('shows a 422 without fields as a refused draft with no fields to mark', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:error',
+        path: '/',
+        status: 422,
+        message: 'A draft does not fit its schema',
+      },
+    });
+    expect(h.shell.view.value.lastValid).toBe(true);
+    expect(h.shell.view.value.draftErrors).toStrictEqual([]);
+  });
+
+  it('does not treat another failure as a refused draft', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:error',
+        path: '/',
+        status: 503,
+        message: '{"message":"down"}',
+      },
+    });
+    expect(h.shell.view.value.lastValid).toBe(false);
+    expect(h.shell.view.value.draftErrors).toStrictEqual([]);
   });
 
   it('shows a failed render, and a superseded one (409) not at all', async () => {

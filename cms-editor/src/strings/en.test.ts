@@ -2,6 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { en } from './en.ts';
 
 describe('en', () => {
+  it('has the text of the form and the field notes, exactly', () => {
+    expect(en.editingDocument('blog/a')).toBe('Editing blog/a');
+    expect(en.noDocumentOpen).toBe(
+      'Choose a document in the list to edit it here.',
+    );
+    expect(en.documentFailed('gone')).toBe('Could not open the document: gone');
+    expect(en.readOnlyCollection).toBe(
+      'This collection is read-only: its documents are shown, and cannot be changed here.',
+    );
+    expect(en.readOnlyFormat).toBe(
+      'The editor does not write this file format, so the document cannot be changed here.',
+    );
+    expect(en.appliesAfterRebuild).toBe('Applies after the site is rebuilt.');
+    expect(en.bodyPreviewAfterSave).toBe('The body is previewed after a save.');
+    expect(en.valueMismatch).toBe(
+      'This value does not fit the field its schema describes, so it is edited as JSON.',
+    );
+    expect(en.requiredField).toBe('This field is required.');
+    expect(en.requiredMark).toBe('required');
+    expect(en.invalidJson('Unexpected end')).toBe(
+      'Not valid JSON: Unexpected end',
+    );
+    expect(en.otherFields).toBe('Other fields');
+    expect(en.clearChoice).toBe('None');
+    expect(en.lastValidVersion).toBe(
+      'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
+    );
+    expect(en.thumbnailOf('/images/a.png')).toBe('Thumbnail of /images/a.png');
+  });
+
   it('has the text of every plain key, exactly', () => {
     expect(en.appTitle).toBe('Editor');
     expect(en.previewTitle).toBe('Site preview');

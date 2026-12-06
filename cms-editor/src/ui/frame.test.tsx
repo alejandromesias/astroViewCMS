@@ -13,6 +13,8 @@ const EMPTY: ShellView = {
   unanswered: false,
   path: undefined,
   documents: [],
+  lastValid: false,
+  draftErrors: [],
   status: undefined,
   message: undefined,
 };
@@ -23,6 +25,7 @@ function mount(view: ShellView) {
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),
+    draftsChanged: vi.fn(),
   };
   const root = document.createElement('div');
   render(<Frame view={view} shell={shell} strings={en} />, root);

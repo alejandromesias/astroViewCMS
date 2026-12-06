@@ -19,8 +19,10 @@ import {
   publishAnswerSchema,
   type SaveBody,
   type SaveRequest,
+  type SchemaBody,
   type StatusAnswerBody,
   saveAnswerSchema,
+  schemaAnswerSchema,
   statusAnswerSchema,
 } from 'cms-contract';
 
@@ -197,6 +199,13 @@ export function getDocument(
     `/api/documents?key=${encodeURIComponent(key)}`,
     editorDocumentSchema,
   );
+}
+
+/** `GET /api/schema`: the collections of the bundle, each with its schema.json entry (and whether it is read-only). */
+export function getSchema(
+  fetchImpl: FetchLike,
+): Promise<ApiResult<SchemaBody>> {
+  return request(fetchImpl, '/api/schema', schemaAnswerSchema);
 }
 
 /** `GET /api/changes`: the documents that differ from the merge base, and the broken files. */

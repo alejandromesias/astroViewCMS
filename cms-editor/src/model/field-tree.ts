@@ -4,8 +4,12 @@
 // module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
 import type { DocumentRecord } from 'preview-contract';
 
-/** A note the form shows beside a field: a build-time field (D1), or the body of an MDX document. */
-type FieldNote = 'applies-after-rebuild' | 'body-preview-after-save';
+/** A note the form shows beside a field: a build-time field (D1), the body of an MDX document, or a value that does not
+ *  match its node, which is then edited as json (5.3). */
+type FieldNote =
+  | 'applies-after-rebuild'
+  | 'body-preview-after-save'
+  | 'value-mismatch';
 
 /** Why a whole document is read-only: its collection is listed as read-only, or its format is not written (D13). */
 type ReadOnlyReason = 'collection' | 'format';
@@ -22,22 +26,26 @@ interface FieldBase {
   readonly label: string;
   readonly hidden: boolean;
   readonly note?: FieldNote;
+  /** The field may hold null: its schema is nullable (an `anyOf` of one schema and null), and clearing it writes null. */
+  readonly nullable?: true;
+  /** The schema requires the field: the form marks it when it is empty. */
+  readonly required?: true;
 }
 
 /** A node of the field tree, by its `kind` (PHASE-3-DESIGN 5.2). */
 export type FieldNode = FieldBase &
   (
+    | { readonly kind: 'string'; readonly publicImage?: true }
     | {
         readonly kind:
-          | 'string'
           | 'text'
           | 'markdown'
-          | 'date'
           | 'image'
           | 'number'
           | 'boolean'
           | 'json';
       }
+    | { readonly kind: 'date'; readonly dateTime?: true }
     | { readonly kind: 'enum'; readonly options: readonly string[] }
     | { readonly kind: 'reference'; readonly collection: string }
     | { readonly kind: 'list'; readonly item: FieldNode }
@@ -99,7 +107,12 @@ export function fieldTree(input: FieldTreeInput): FieldTree {
   const root =
     schema === undefined
       ? undefined
-      : buildNode(schema, '', 'Document', ctx, new Set());
+      : buildNode(
+          schema,
+          { path: '', label: 'Document', at: value, required: false },
+          ctx,
+          new Set(),
+        );
   const body = bodyOf(record.format, ctx);
   const readOnly = readOnlyOf(record.editable, entry);
   return {
@@ -144,44 +157,79 @@ function bodyOf(
   };
 }
 
-/** The node of a schema node at `path`. `fallbackLabel` names it when its `ui` gives no label. */
+/** Where a node sits: its path and label, its value when the caller has one (undefined when there is none), and whether
+ *  the schema requires it. */
+interface Slot {
+  readonly path: string;
+  readonly label: string;
+  readonly at: unknown;
+  readonly required: boolean;
+}
+
+/** The node of a schema node at a slot. A value that does not fit the node's kind makes the node json, with a note (5.3). */
 function buildNode(
   node: unknown,
-  path: string,
-  fallbackLabel: string,
+  slot: Slot,
   ctx: Context,
   refs: ReadonlySet<string>,
 ): FieldNode {
-  if (!isObject(node)) return jsonNode(path, fallbackLabel, ctx);
+  const built = nodeOf(node, slot, ctx, refs);
+  const fitted = fits(built, slot.at) ? built : valueMismatch(built);
+  return slot.required ? { ...fitted, required: true } : fitted;
+}
+
+/** The node of a schema node at a slot, before the value is checked. */
+function nodeOf(
+  node: unknown,
+  slot: Slot,
+  ctx: Context,
+  refs: ReadonlySet<string>,
+): FieldNode {
+  if (!isObject(node)) return jsonNode(slot.path, slot.label, ctx);
   const ref = typeof node.$ref === 'string' ? node.$ref : undefined;
   // A `$ref` already followed on this path is a cycle: the recursive part is the json fallback.
   const target =
     ref !== undefined && refs.has(ref) ? undefined : resolve(node, ctx.root);
-  if (target === undefined) return jsonNode(path, fallbackLabel, ctx);
-  const ui: Obj = isObject(target.ui) ? target.ui : {};
+  if (target === undefined) return jsonNode(slot.path, slot.label, ctx);
+  const ui = uiOf(target, ctx.root);
   const base: FieldBase = {
-    path,
-    label: typeof ui.label === 'string' ? ui.label : fallbackLabel,
+    path: slot.path,
+    label: typeof ui.label === 'string' ? ui.label : slot.label,
     hidden: ui.hidden === true,
-    ...noteField(noteOf(path, ctx)),
+    ...noteField(noteOf(slot.path, ctx)),
   };
   return shape(
     target,
     base,
+    slot.at,
     ctx,
     ref === undefined ? refs : new Set(refs).add(ref),
   );
 }
 
-/** The node of a resolved schema node, by its shape (PHASE-3-DESIGN 5.2). Any shape the table does not name is json. */
+/** The node of a resolved schema node (PHASE-3-DESIGN 5.2). A nullable schema is its non-null schema, with `nullable`. */
 function shape(
   target: Obj,
   base: FieldBase,
+  at: unknown,
+  ctx: Context,
+  refs: ReadonlySet<string>,
+): FieldNode {
+  const inner = nullableInner(target, ctx.root);
+  if (inner === undefined) return shapeOfType(target, base, at, ctx, refs);
+  return { ...shapeOfType(inner, base, at, ctx, refs), nullable: true };
+}
+
+/** The node of a schema node that is not nullable, by its shape. Any shape the table does not name is json. */
+function shapeOfType(
+  target: Obj,
+  base: FieldBase,
+  at: unknown,
   ctx: Context,
   refs: ReadonlySet<string>,
 ): FieldNode {
   if (target.oneOf !== undefined || target.anyOf !== undefined)
-    return union(target, base, ctx, refs);
+    return union(target, base, at, ctx, refs);
   const type = singleType(target.type);
   // A marker (`cms`) or an enum belongs to a string only; on any other type it makes the field json.
   if (
@@ -202,10 +250,15 @@ function shape(
         ? {
             ...base,
             kind: 'list',
+            // The items are not checked one by one: a list's value is checked as an array, the items are not.
             item: buildNode(
               target.items,
-              `${base.path}[]`,
-              base.label,
+              {
+                path: `${base.path}[]`,
+                label: base.label,
+                at: undefined,
+                required: false,
+              },
               ctx,
               refs,
             ),
@@ -216,7 +269,14 @@ function shape(
         ? {
             ...base,
             kind: 'group',
-            fields: fieldsOf(target.properties, base.path, ctx, refs),
+            fields: fieldsOf(
+              target.properties,
+              base.path,
+              ctx,
+              refs,
+              at,
+              requiredOf(target),
+            ),
           }
         : { ...base, kind: 'json' };
     default:
@@ -236,6 +296,8 @@ function stringNode(target: Obj, base: FieldBase, ctx: Context): FieldNode {
   const ui: unknown = target.ui;
   const widget = isObject(ui) ? ui.widget : undefined;
   if (widget === 'markdown') return { ...base, kind: 'markdown' };
+  if (widget === 'public-image')
+    return { ...base, kind: 'string', publicImage: true };
   if (widget === 'textarea' || ctx.multiline.has(base.path))
     return { ...base, kind: 'text' };
   return { ...base, kind: 'string' };
@@ -243,7 +305,10 @@ function stringNode(target: Obj, base: FieldBase, ctx: Context): FieldNode {
 
 /** The `cms` marker of a string: a date, an image, or a reference to a collection. Any other marker is json. */
 function cmsNode(target: Obj, base: FieldBase): FieldNode {
-  if (target.cms === 'date') return { ...base, kind: 'date' };
+  if (target.cms === 'date')
+    return target.format === 'date-time'
+      ? { ...base, kind: 'date', dateTime: true }
+      : { ...base, kind: 'date' };
   if (target.cms === 'image') return { ...base, kind: 'image' };
   if (target.cms === 'reference' && typeof target.collection === 'string') {
     return { ...base, kind: 'reference', collection: target.collection };
@@ -255,6 +320,7 @@ function cmsNode(target: Obj, base: FieldBase): FieldNode {
 function union(
   target: Obj,
   base: FieldBase,
+  at: unknown,
   ctx: Context,
   refs: ReadonlySet<string>,
 ): FieldNode {
@@ -277,7 +343,14 @@ function union(
     const discriminatorPath = joinPath(base.path, discriminator);
     variants.push({
       type,
-      fields: fieldsOf(branch.properties, base.path, ctx, refs).map((node) =>
+      fields: fieldsOf(
+        branch.properties,
+        base.path,
+        ctx,
+        refs,
+        at,
+        requiredOf(branch),
+      ).map((node) =>
         node.path === discriminatorPath ? { ...node, hidden: true } : node,
       ),
     });
@@ -291,9 +364,21 @@ function fieldsOf(
   prefix: string,
   ctx: Context,
   refs: ReadonlySet<string>,
+  at: unknown,
+  required: readonly string[],
 ): FieldNode[] {
   return Object.entries(properties).map(([key, child]) =>
-    buildNode(child, joinPath(prefix, key), readableLabel(key), ctx, refs),
+    buildNode(
+      child,
+      {
+        path: joinPath(prefix, key),
+        label: readableLabel(key),
+        at: isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined,
+        required: required.includes(key),
+      },
+      ctx,
+      refs,
+    ),
   );
 }
 
@@ -315,6 +400,72 @@ function singleType(type: unknown): string | undefined {
   const others = names.filter((name) => name !== 'null');
   const [only] = others;
   return others.length === 1 && typeof only === 'string' ? only : undefined;
+}
+
+/** The non-null schema of a nullable one (PHASE-3-DESIGN 5.2): an `anyOf` or `oneOf` of one schema and `{type: "null"}`
+ *  (Zod 4's `.nullable()`), or a `type` list that holds "null". Undefined when the schema is not nullable. */
+function nullableInner(target: Obj, root: Obj): Obj | undefined {
+  const types: unknown = target.type;
+  if (Array.isArray(types) && types.includes('null'))
+    return { ...target, type: types.filter((name) => name !== 'null') };
+  const branches: unknown = target.anyOf ?? target.oneOf;
+  if (!Array.isArray(branches) || branches.length !== 2) return undefined;
+  const [first, second] = branches;
+  const other = isNullSchema(first)
+    ? second
+    : isNullSchema(second)
+      ? first
+      : undefined;
+  if (!isObject(other) || isNullSchema(other)) return undefined;
+  return resolve(other, root) ?? {};
+}
+
+/** The `ui` hints of a schema node. A nullable node may carry them on its non-null schema instead. */
+function uiOf(target: Obj, root: Obj): Obj {
+  if (isObject(target.ui)) return target.ui;
+  const inner = nullableInner(target, root);
+  return inner !== undefined && isObject(inner.ui) ? inner.ui : {};
+}
+
+function isNullSchema(value: unknown): boolean {
+  return isObject(value) && value.type === 'null';
+}
+
+/** The names a schema lists as required. A missing or odd `required` lists none. */
+function requiredOf(target: Obj): readonly string[] {
+  return Array.isArray(target.required) ? target.required.filter(isString) : [];
+}
+
+/** Whether a value fits a node's kind. An absent value fits any node; a null fits a nullable one (and a json node). */
+function fits(node: FieldNode, value: unknown): boolean {
+  if (value === undefined || node.kind === 'json') return true;
+  if (value === null) return node.nullable === true;
+  switch (node.kind) {
+    case 'enum':
+      return typeof value === 'string' && node.options.includes(value);
+    case 'number':
+      return typeof value === 'number';
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'list':
+      return Array.isArray(value);
+    case 'group':
+    case 'union':
+      return isObject(value);
+    default:
+      return typeof value === 'string';
+  }
+}
+
+/** The json node of a field whose value does not fit its kind: edited as json, with the note that says why (5.3). */
+function valueMismatch(node: FieldNode): FieldNode {
+  return {
+    kind: 'json',
+    path: node.path,
+    label: node.label,
+    hidden: node.hidden,
+    note: 'value-mismatch',
+  };
 }
 
 /** The strings of an enum, or undefined when it is empty or holds a value that is not a string. */

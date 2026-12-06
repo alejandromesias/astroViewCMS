@@ -82,6 +82,71 @@ footer p[data-level="ok"] {
   margin: 0;
 }
 
+/* The form of the open document (WORKPLAN 3.4a): under the frame, across both columns. */
+main > .form {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.form h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.form fieldset {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field > label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field input,
+.field textarea,
+.field select {
+  font: inherit;
+  max-width: 40rem;
+}
+
+.field textarea.markdown,
+.field textarea.json {
+  font-family: ui-monospace, monospace;
+}
+
+.field .required {
+  color: color-mix(in srgb, CanvasText 60%, transparent);
+  font-size: 0.85em;
+}
+
+.field .note {
+  margin: 0;
+  font-size: 0.85em;
+  color: color-mix(in srgb, CanvasText 60%, transparent);
+}
+
+.field .error {
+  margin: 0;
+  color: #b00020;
+}
+
+.field .thumbnail {
+  display: block;
+  margin-top: 0.25rem;
+  object-fit: cover;
+}
+
 @media (max-width: 40rem) {
   main {
     grid-template-columns: 1fr;

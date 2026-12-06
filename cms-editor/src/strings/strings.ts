@@ -40,4 +40,26 @@ export interface Strings {
   readonly syncFailed: (line: string) => string;
   readonly isolation: (mode: string) => string;
   readonly isolationModes: Readonly<Record<IsolationLabel, string>>;
+  /** The heading of the open document's form. */
+  readonly editingDocument: (key: string) => string;
+  readonly noDocumentOpen: string;
+  readonly documentFailed: (text: string) => string;
+  readonly readOnlyCollection: string;
+  readonly readOnlyFormat: string;
+  /** The note of a field that the build reads: it changes after the site is rebuilt. */
+  readonly appliesAfterRebuild: string;
+  /** The note of the MDX body, which the preview shows only after a save. */
+  readonly bodyPreviewAfterSave: string;
+  /** The note of a field whose value does not fit its kind (PHASE-3-DESIGN 5.3). */
+  readonly valueMismatch: string;
+  readonly requiredField: string;
+  /** The word that marks a required field's label. */
+  readonly requiredMark: string;
+  readonly invalidJson: (text: string) => string;
+  readonly otherFields: string;
+  /** The blank choice of a nullable enum: it writes null. */
+  readonly clearChoice: string;
+  /** Shown over the preview after a refused draft (422): the frame shows the last valid version. */
+  readonly lastValidVersion: string;
+  readonly thumbnailOf: (path: string) => string;
 }

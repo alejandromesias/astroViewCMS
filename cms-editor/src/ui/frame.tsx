@@ -20,6 +20,7 @@ export function Frame({ view, shell, strings }: FrameProps) {
       />
       {view.frameText !== undefined && <p role="status">{view.frameText}</p>}
       {view.unanswered && <p role="alert">{strings.previewUnanswered}</p>}
+      {view.lastValid && <p role="status">{strings.lastValidVersion}</p>}
       <button type="button" onClick={() => shell.reload()}>
         {strings.reloadPreview}
       </button>

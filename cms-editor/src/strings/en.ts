@@ -46,4 +46,23 @@ export const en: Strings = {
     shared: 'shared',
     'auto (checking)': 'auto, checking',
   },
+  editingDocument: (key) => `Editing ${key}`,
+  noDocumentOpen: 'Choose a document in the list to edit it here.',
+  documentFailed: (text) => `Could not open the document: ${text}`,
+  readOnlyCollection:
+    'This collection is read-only: its documents are shown, and cannot be changed here.',
+  readOnlyFormat:
+    'The editor does not write this file format, so the document cannot be changed here.',
+  appliesAfterRebuild: 'Applies after the site is rebuilt.',
+  bodyPreviewAfterSave: 'The body is previewed after a save.',
+  valueMismatch:
+    'This value does not fit the field its schema describes, so it is edited as JSON.',
+  requiredField: 'This field is required.',
+  requiredMark: 'required',
+  invalidJson: (text) => `Not valid JSON: ${text}`,
+  otherFields: 'Other fields',
+  clearChoice: 'None',
+  lastValidVersion:
+    'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
+  thumbnailOf: (path) => `Thumbnail of ${path}`,
 };

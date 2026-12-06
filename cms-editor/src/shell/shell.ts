@@ -4,9 +4,12 @@
 // reads the bridge's messages from the frame's own origin, and runs the 5 s check of 9.4. The view is a signal; the
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { type ReadonlySignal, signal } from '@preact/signals';
-import type { StatusAnswerBody } from 'cms-contract';
+import type { OverlayBody, StatusAnswerBody } from 'cms-contract';
+import type { FieldError } from 'preview-protocol';
 import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
+import type { DraftStore } from '../model/draft-store.ts';
+import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
   createPreviewController,
@@ -36,6 +39,10 @@ export interface ShellView {
   readonly path: string | undefined;
   /** The documents the last render of the page read, in the order it read them. */
   readonly documents: readonly string[];
+  /** True after a render refused a draft (422): the frame shows the last valid version until a render succeeds (5.5). */
+  readonly lastValid: boolean;
+  /** The fields the last refused draft names. Empty once a render succeeds. */
+  readonly draftErrors: readonly FieldError[];
   readonly status: StatusView | undefined;
   readonly message: ShellMessage | undefined;
 }
@@ -75,7 +82,14 @@ export interface ShellDeps {
   readonly win: MessageSource;
   /** Runs `run` after `ms` and returns a function that cancels it. */
   readonly schedule: (run: () => void, ms: number) => () => void;
+  /** The drafts that go to the preview on top of the overlay. Undefined: none. */
+  readonly drafts?: Pick<DraftStore, 'entries'>;
 }
+
+/** The drafts of a shell without any: no entry, so the overlay goes unchanged. */
+const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
+  entries: () => new Map(),
+};
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
@@ -83,6 +97,8 @@ export interface Shell {
   start(): () => void;
   /** The frame's `load` event. */
   frameLoaded(): void;
+  /** A draft changed: the new drafts go to the frame, on top of the overlay the shell last read. */
+  draftsChanged(): void;
   /** The Reload preview button: asks for a new URL and loads the frame again, when the node is ready. */
   reload(): void;
 }
@@ -95,6 +111,7 @@ export function scheduleTimeout(run: () => void, ms: number): () => void {
 
 export function createShell(deps: ShellDeps): Shell {
   const { fetchImpl, strings, timeZone, frameWindow, win, schedule } = deps;
+  const drafts = deps.drafts ?? NO_DRAFTS;
   const initial: ShellView = {
     originOnly: false,
     frameSrc: undefined,
@@ -102,6 +119,8 @@ export function createShell(deps: ShellDeps): Shell {
     unanswered: false,
     path: undefined,
     documents: [],
+    lastValid: false,
+    draftErrors: [],
     status: undefined,
     message: undefined,
   };
@@ -122,6 +141,8 @@ export function createShell(deps: ShellDeps): Shell {
   let answered = false;
   /** True from a navigation to its `load` event: only that load starts the 5 s check. */
   let awaitingLoad = false;
+  /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
+  let overlayBody: OverlayBody | undefined;
 
   const watch = createAnswerWatch({
     schedule,
@@ -161,6 +182,8 @@ export function createShell(deps: ShellDeps): Shell {
       case 'rendered':
         update({
           documents: event.documents,
+          lastValid: false,
+          draftErrors: [],
           message: {
             level: 'ok',
             text: strings.rendered(event.path, event.renderMs),
@@ -170,6 +193,10 @@ export function createShell(deps: ShellDeps): Shell {
       case 'failed':
         if (event.status === 409) return;
         update({
+          // A refused draft: the frame keeps the last valid version, and the form marks the fields it names (5.5).
+          ...(event.status === 422
+            ? { lastValid: true, draftErrors: event.errors ?? [] }
+            : {}),
           message: {
             level: 'error',
             text: renderFailureText(
@@ -200,11 +227,19 @@ export function createShell(deps: ShellDeps): Shell {
     if (found !== undefined) react(found);
   }
 
+  /** Sends the overlay the shell last read, with the drafts on top, to the controller (5.4). Nothing is sent before a read. */
+  function sendDrafts(): void {
+    if (overlayBody !== undefined)
+      controller.setEnvelope(mergeOverlay(overlayBody, drafts.entries(), {}));
+  }
+
   /** Fetches the overlay and hands it to the controller, which sends it to the frame. A failure shows its message. */
   async function refreshOverlay(): Promise<void> {
     const overlay = await getOverlay(fetchImpl);
-    if (overlay.ok) controller.setEnvelope(overlay.body);
-    else
+    if (overlay.ok) {
+      overlayBody = overlay.body;
+      sendDrafts();
+    } else
       update({
         message: {
           level: 'error',
@@ -276,6 +311,9 @@ export function createShell(deps: ShellDeps): Shell {
       if (!awaitingLoad) return;
       awaitingLoad = false;
       if (!answered) watch.arm();
+    },
+    draftsChanged() {
+      sendDrafts();
     },
     reload() {
       if (!nodeReady || view.value.originOnly) return;

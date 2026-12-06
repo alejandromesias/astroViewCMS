@@ -590,7 +590,7 @@ describe('fieldTree: line breaks in a value (PHASE-3-DESIGN 5.2)', () => {
     ]);
   });
 
-  it('changes nothing when the value is not an object, or the line break is in a field the schema does not name', () => {
+  it('changes nothing when the line break is in a field the schema does not name; a value that is not an object is a json document', () => {
     const plain = fieldTree({
       document: { format: 'json' },
       entry: { schema: lineBreakSchema() },
@@ -601,7 +601,9 @@ describe('fieldTree: line breaks in a value (PHASE-3-DESIGN 5.2)', () => {
       entry: { schema: lineBreakSchema() },
       value: { other: 'a\nb' },
     });
-    expect(at(plain, 'title')?.kind).toBe('string');
+    expect(plain.fields).toStrictEqual([
+      { kind: 'json', path: '', label: 'Document', hidden: false },
+    ]);
     expect(at(other, 'title')?.kind).toBe('string');
   });
 
@@ -917,5 +919,301 @@ describe('the sample bundle', () => {
       entry: schemas.landing,
     });
     expect(at(landing, 'blocks[].title')?.label).toBe('Heading');
+  });
+});
+
+describe('fieldTree: nullable fields (PHASE-3-DESIGN 5.2)', () => {
+  it.each<[string, unknown, Partial<FieldNode>]>([
+    [
+      'an anyOf of a string and null',
+      { anyOf: [{ type: 'string' }, { type: 'null' }] },
+      { kind: 'string' },
+    ],
+    [
+      'a oneOf with null first',
+      { oneOf: [{ type: 'null' }, { type: 'number' }] },
+      { kind: 'number' },
+    ],
+    [
+      'a date with null in its type list',
+      { type: ['string', 'null'], cms: 'date' },
+      { kind: 'date' },
+    ],
+    [
+      'an enum with null',
+      { anyOf: [{ type: 'string', enum: ['a', 'b'] }, { type: 'null' }] },
+      { kind: 'enum', options: ['a', 'b'] },
+    ],
+  ])('gives %s its kind, nullable', (_name, field, expected) => {
+    expect(nodeOf(field)).toStrictEqual({
+      path: 'x',
+      label: 'X',
+      hidden: false,
+      nullable: true,
+      ...expected,
+    });
+  });
+
+  it('gives a nullable date the date-time flag of its format', () => {
+    expect(
+      nodeOf({
+        anyOf: [
+          { type: 'string', cms: 'date', format: 'date-time' },
+          { type: 'null' },
+        ],
+      }),
+    ).toStrictEqual({
+      kind: 'date',
+      dateTime: true,
+      nullable: true,
+      path: 'x',
+      label: 'X',
+      hidden: false,
+    });
+  });
+
+  it('follows a $ref to a nullable schema in $defs, and the node keywords beside it win', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          $defs: { title: { type: 'string', ui: { label: 'Title' } } },
+          properties: {
+            x: { anyOf: [{ $ref: '#/$defs/title' }, { type: 'null' }] },
+          },
+        },
+      },
+    });
+    expect(tree.fields[0]).toStrictEqual({
+      kind: 'string',
+      nullable: true,
+      path: 'x',
+      label: 'Title',
+      hidden: false,
+    });
+  });
+
+  it('gives a union of two schemas that are not null, and a union of null twice, the json kind', () => {
+    expect(
+      nodeOf({ anyOf: [{ type: 'string' }, { type: 'number' }] }),
+    ).toStrictEqual({ kind: 'json', path: 'x', label: 'X', hidden: false });
+    expect(
+      nodeOf({ anyOf: [{ type: 'null' }, { type: 'null' }] }),
+    ).toStrictEqual({ kind: 'json', path: 'x', label: 'X', hidden: false });
+  });
+
+  it('gives a field that is not nullable no nullable key at all', () => {
+    expect(nodeOf({ type: 'string' })).toStrictEqual({
+      kind: 'string',
+      path: 'x',
+      label: 'X',
+      hidden: false,
+    });
+  });
+});
+
+describe('fieldTree: required fields, public images and date-time dates', () => {
+  it('marks the fields the schema requires, and only those', () => {
+    const fields = fieldsOf({
+      type: 'object',
+      properties: { title: { type: 'string' }, body: { type: 'string' } },
+      required: ['title'],
+    });
+    expect(fields[0]).toStrictEqual({
+      kind: 'string',
+      path: 'title',
+      label: 'Title',
+      hidden: false,
+      required: true,
+    });
+    expect(fields[1]).toStrictEqual({
+      kind: 'string',
+      path: 'body',
+      label: 'Body',
+      hidden: false,
+    });
+  });
+
+  it('marks the fields of a nested group that the group requires', () => {
+    const group = nodeOf({
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      required: ['a'],
+    });
+    expect(group).toStrictEqual({
+      kind: 'group',
+      path: 'x',
+      label: 'X',
+      hidden: false,
+      fields: [
+        {
+          kind: 'string',
+          path: 'x.a',
+          label: 'A',
+          hidden: false,
+          required: true,
+        },
+      ],
+    });
+  });
+
+  it('reads a required list that is not a list of names as no requirement', () => {
+    const fields = fieldsOf({
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: 'title',
+    });
+    expect(fields[0]).toStrictEqual({
+      kind: 'string',
+      path: 'title',
+      label: 'Title',
+      hidden: false,
+    });
+  });
+
+  it('gives a public-image string its flag, and a plain string none', () => {
+    expect(
+      nodeOf({ type: 'string', ui: { widget: 'public-image' } }),
+    ).toStrictEqual({
+      kind: 'string',
+      publicImage: true,
+      path: 'x',
+      label: 'X',
+      hidden: false,
+    });
+    expect(nodeOf({ type: 'string' })).not.toHaveProperty('publicImage');
+  });
+
+  it('gives a date-time date the dateTime flag, and a date-only one none', () => {
+    expect(
+      nodeOf({ type: 'string', cms: 'date', format: 'date-time' }),
+    ).toStrictEqual({
+      kind: 'date',
+      dateTime: true,
+      path: 'x',
+      label: 'X',
+      hidden: false,
+    });
+    expect(
+      nodeOf({ type: 'string', cms: 'date', format: 'date' }),
+    ).toStrictEqual({ kind: 'date', path: 'x', label: 'X', hidden: false });
+  });
+});
+
+describe('fieldTree: values that do not fit their node (PHASE-3-DESIGN 5.3)', () => {
+  it.each<[string, unknown, unknown]>([
+    ['a string for a string', { type: 'string' }, 'a'],
+    [
+      'null for a nullable string',
+      { anyOf: [{ type: 'string' }, { type: 'null' }] },
+      null,
+    ],
+    ['a number for a number', { type: 'number' }, 3],
+    ['a boolean for a boolean', { type: 'boolean' }, false],
+    ['an option for an enum', { type: 'string', enum: ['a', 'b'] }, 'b'],
+    [
+      'an array for a list',
+      { type: 'array', items: { type: 'string' } },
+      ['a'],
+    ],
+    ['an object for a group', { type: 'object', properties: {} }, {}],
+    ['no value at all', { type: 'string' }, undefined],
+  ])('keeps %s as its own kind', (_name, field, value) => {
+    const node = fieldTree({
+      document: { format: 'json' },
+      entry: { schema: { type: 'object', properties: { x: field } } },
+      value: { x: value },
+    }).fields[0];
+    expect(node?.kind).toBe((nodeOf(field) as { kind: string }).kind);
+    expect(node).not.toHaveProperty('note');
+  });
+
+  it.each<[string, unknown, unknown]>([
+    ['a number for a string', { type: 'string' }, 3],
+    ['null for a string that is not nullable', { type: 'string' }, null],
+    ['a string for a number', { type: 'number' }, 'three'],
+    ['a string for a boolean', { type: 'boolean' }, 'true'],
+    ['an option that is not in the enum', { type: 'string', enum: ['a'] }, 'c'],
+    ['a string for a list', { type: 'array', items: { type: 'string' } }, 'a'],
+    ['a string for a group', { type: 'object', properties: {} }, 'a'],
+  ])('gives json with a note for %s', (_name, field, value) => {
+    const node = fieldTree({
+      document: { format: 'json' },
+      entry: { schema: { type: 'object', properties: { x: field } } },
+      value: { x: value },
+    }).fields[0];
+    expect(node).toStrictEqual({
+      kind: 'json',
+      path: 'x',
+      label: 'X',
+      hidden: false,
+      note: 'value-mismatch',
+    });
+  });
+
+  it('keeps the label, the hidden flag and the required flag of a mismatched field', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            x: { type: 'string', ui: { label: 'Name', hidden: true } },
+          },
+          required: ['x'],
+        },
+      },
+      value: { x: 3 },
+    });
+    expect(tree.fields[0]).toStrictEqual({
+      kind: 'json',
+      path: 'x',
+      label: 'Name',
+      hidden: true,
+      required: true,
+      note: 'value-mismatch',
+    });
+  });
+
+  it('checks the fields of a group against the value under each key, and not the items of a list', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            g: {
+              type: 'object',
+              properties: { a: { type: 'string' } },
+            },
+            l: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+      value: { g: { a: 3 }, l: ['a', 3] },
+    });
+    expect(at(tree, 'g.a')).toStrictEqual({
+      kind: 'json',
+      path: 'g.a',
+      label: 'A',
+      hidden: false,
+      note: 'value-mismatch',
+    });
+    expect(at(tree, 'l')?.kind).toBe('list');
+    expect(at(tree, 'l[]')?.kind).toBe('string');
+  });
+
+  it('gives the whole document json, without a note, when its value is not an object', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: { type: 'object', properties: { x: { type: 'string' } } },
+      },
+      value: 'not an object',
+    });
+    expect(tree.fields).toStrictEqual([
+      { kind: 'json', path: '', label: 'Document', hidden: false },
+    ]);
   });
 });

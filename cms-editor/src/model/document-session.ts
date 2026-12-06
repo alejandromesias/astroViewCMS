@@ -1,0 +1,120 @@
+// The open document of the form (PHASE-3-DESIGN 4 and 5.4): its field tree, and the writes to its draft. The schema is read
+// once (GET /api/schema); each open reads the document (GET /api/documents?key=). A document that already has a draft keeps
+// it: opening it again shows the draft and does not replace it. Each write tells the shell, which sends the drafts to the
+// preview.
+
+import { computed, type ReadonlySignal, signal } from '@preact/signals';
+import type { DocumentBody } from 'cms-contract';
+import type { DocumentRecord } from 'preview-contract';
+import { type FetchLike, getDocument, getSchema } from '../api/api.ts';
+import type { DraftStore } from './draft-store.ts';
+import { type FieldTree, fieldTree } from './field-tree.ts';
+import { dataOf, isMarkdown } from './field-values.ts';
+import type { FieldPath } from './paths.ts';
+
+/** The document the form shows: its key, its format and its field tree (built from the value it was opened with). */
+export interface OpenDocument {
+  readonly key: string;
+  readonly format: DocumentBody['format'];
+  readonly tree: FieldTree;
+}
+
+export interface DocumentSession {
+  /** The open document, or undefined before one is opened. */
+  readonly current: ReadonlySignal<OpenDocument | undefined>;
+  /** The draft value of the open document, whole: a Markdown document's `{ data, body }`. */
+  readonly value: ReadonlySignal<unknown>;
+  /** The message of the last failed open, or undefined. The open document stays as it was. */
+  readonly failure: ReadonlySignal<string | undefined>;
+  /** Opens a document, and reads the schema the first time. */
+  open(key: string): Promise<void>;
+  /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. */
+  write(path: FieldPath, value: unknown): void;
+}
+
+export interface DocumentSessionDeps {
+  readonly fetchImpl: FetchLike;
+  readonly store: DraftStore;
+  /** Called after each write, so that the shell sends the drafts to the preview. */
+  readonly changed: () => void;
+}
+
+export function createDocumentSession(
+  deps: DocumentSessionDeps,
+): DocumentSession {
+  const { fetchImpl, store, changed } = deps;
+  const current = signal<OpenDocument | undefined>(undefined);
+  const failure = signal<string | undefined>(undefined);
+  /** The schema entries by collection name, once they are read. */
+  let collections: ReadonlyMap<string, unknown> | undefined;
+
+  const value = computed(() => {
+    const open = current.value;
+    return open === undefined ? undefined : store.entry(open.key)?.value.value;
+  });
+
+  /** The schema entries, read on the first call only. A failed read says why. */
+  async function entriesOf(): Promise<
+    | { readonly ok: true; readonly entries: ReadonlyMap<string, unknown> }
+    | { readonly ok: false; readonly text: string }
+  > {
+    if (collections !== undefined) return { ok: true, entries: collections };
+    const answer = await getSchema(fetchImpl);
+    if (!answer.ok) return { ok: false, text: answer.failure.text };
+    collections = new Map(
+      answer.body.collections.map((entry) => [entry.name, entry]),
+    );
+    return { ok: true, entries: collections };
+  }
+
+  return {
+    current,
+    value,
+    failure,
+
+    async open(key) {
+      const schema = await entriesOf();
+      if (!schema.ok) {
+        failure.value = schema.text;
+        return;
+      }
+      const answer = await getDocument(fetchImpl, key);
+      if (!answer.ok) {
+        failure.value = answer.failure.text;
+        return;
+      }
+      const doc = answer.body;
+      // The collection is the key's first segment; a data document's key names no collection, so it has no schema.
+      const collection = doc.key.split('/')[0] ?? '';
+      const tree = fieldTree({
+        document: recordOf(doc),
+        entry: schema.entries.get(collection),
+        value: dataOf(isMarkdown(doc.format), doc.value),
+      });
+      if (store.entry(doc.key) === undefined)
+        store.open(doc.key, { revision: doc.revision ?? '', value: doc.value });
+      failure.value = undefined;
+      current.value = { key: doc.key, format: doc.format, tree };
+    },
+
+    write(path, next) {
+      const open = current.peek();
+      if (open === undefined) return;
+      store.set(open.key, path, next);
+      changed();
+    },
+  };
+}
+
+/** The part of a document record the field tree reads, from the document's answer. An absent flag is left out. */
+function recordOf(
+  doc: DocumentBody,
+): Pick<DocumentRecord, 'format' | 'editable' | 'buildTimeFields'> {
+  return {
+    format: doc.format,
+    ...(doc.editable ? {} : { editable: false as const }),
+    ...(doc.buildTimeFields === undefined
+      ? {}
+      : { buildTimeFields: [...doc.buildTimeFields] }),
+  };
+}

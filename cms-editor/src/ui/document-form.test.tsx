@@ -1,0 +1,363 @@
+// @vitest-environment happy-dom
+import { render } from 'preact';
+import type { FieldError } from 'preview-protocol';
+import { describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
+import { createDocumentSession } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { en } from '../strings/en.ts';
+import { DocumentForm } from './document-form.tsx';
+
+const SCHEMA = {
+  type: 'object',
+  required: ['title'],
+  properties: {
+    title: { type: 'string' },
+    description: { type: 'string', ui: { widget: 'textarea' } },
+    image: { type: 'string', ui: { widget: 'public-image' } },
+    date: { type: 'string', cms: 'date', format: 'date-time' },
+    count: { type: 'number' },
+    flag: { type: 'boolean' },
+    kind: { type: 'string', enum: ['a', 'b'] },
+    tags: { type: 'array', items: { type: 'string' } },
+    hidden: { type: 'string', ui: { hidden: true } },
+  },
+};
+
+const VALUE = {
+  title: 'Hello',
+  description: 'a\nb',
+  image: '/images/a.png',
+  date: '2025-04-04T05:00:00Z',
+  count: 2,
+  flag: true,
+  kind: 'a',
+  tags: ['x'],
+  hidden: 'h',
+  extra: 1,
+};
+
+const PREVIEW = 'http://preview.localhost:4401';
+
+/** A fake fetch: the schema (blog, and a read-only collection), and the documents by key. */
+function fakeFetch(): FetchLike {
+  return async (url) => {
+    if (url === '/api/schema')
+      return Response.json({
+        collections: [
+          { name: 'blog', schema: SCHEMA },
+          { name: 'fixtures', schema: SCHEMA, readOnly: true },
+        ],
+      });
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    const docs: Record<string, unknown> = {
+      'blog/a': {
+        key: 'blog/a',
+        format: 'json',
+        editable: true,
+        revision: 'r1',
+        buildTime: false,
+        value: VALUE,
+      },
+      'blog/md': {
+        key: 'blog/md',
+        format: 'md',
+        editable: true,
+        revision: 'r2',
+        buildTime: false,
+        value: { data: { title: 'T' }, body: 'Text' },
+      },
+      'fixtures/f': {
+        key: 'fixtures/f',
+        format: 'json',
+        editable: true,
+        revision: 'r3',
+        buildTime: false,
+        value: { title: 'F' },
+      },
+      'blog/mismatch': {
+        key: 'blog/mismatch',
+        format: 'json',
+        editable: true,
+        revision: 'r5',
+        buildTime: false,
+        value: { title: 3 },
+      },
+      'data:src/config.json': {
+        key: 'data:src/config.json',
+        format: 'json',
+        editable: true,
+        revision: 'r4',
+        buildTime: false,
+        value: { site: 'x' },
+      },
+    };
+    const doc = docs[key];
+    return doc === undefined
+      ? Response.json(
+          { error: 'unknown-document', message: 'Unknown document' },
+          { status: 404 },
+        )
+      : Response.json(doc);
+  };
+}
+
+/** A form of an opened document, rendered into a detached element. */
+async function formOf(key: string, errors: readonly FieldError[] = []) {
+  const store = createDraftStore();
+  const changed = vi.fn();
+  const session = createDocumentSession({
+    fetchImpl: fakeFetch(),
+    store,
+    changed,
+  });
+  await session.open(key);
+  const root = document.createElement('div');
+  render(
+    <DocumentForm
+      session={session}
+      errors={errors}
+      previewOrigin={PREVIEW}
+      strings={en}
+    />,
+    root,
+  );
+  return { root, session, changed };
+}
+
+/** The input, text area or select of the field with this label text. */
+function controlOf(root: HTMLElement, label: string): HTMLElement {
+  const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
+    (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+  );
+  const control = field?.querySelector<HTMLElement>('input, textarea, select');
+  if (control === undefined || control === null)
+    throw new Error(`no control for ${label}`);
+  return control;
+}
+
+/** Lets Preact render what the last change put on the page. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Types into a field the way the browser does: its value, then an input event. */
+function typeInto(control: HTMLElement, text: string, event = 'input') {
+  (control as HTMLInputElement).value = text;
+  control.dispatchEvent(new Event(event));
+}
+
+describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
+  it('renders one widget per visible field, in the schema order, with the value of the draft', async () => {
+    const { root } = await formOf('blog/a');
+    const labels = [...root.querySelectorAll('.field > label > .label')].map(
+      (label) => label.firstChild?.textContent,
+    );
+    expect(labels).toStrictEqual([
+      'Title',
+      'Description',
+      'Image',
+      'Date',
+      'Count',
+      'Flag',
+      'Kind',
+      'Tags',
+      'extra',
+    ]);
+    expect(controlOf(root, 'Title').tagName).toBe('INPUT');
+    expect((controlOf(root, 'Title') as HTMLInputElement).value).toBe('Hello');
+    expect(controlOf(root, 'Description').tagName).toBe('TEXTAREA');
+    expect((controlOf(root, 'Count') as HTMLInputElement).value).toBe('2');
+    expect((controlOf(root, 'Flag') as HTMLInputElement).checked).toBe(true);
+    expect((controlOf(root, 'Kind') as HTMLSelectElement).value).toBe('a');
+    expect((controlOf(root, 'Tags') as HTMLTextAreaElement).value).toBe(
+      '[\n  "x"\n]',
+    );
+  });
+
+  it('shows a date-time in the input form of its value, and writes it back in the same form', async () => {
+    const { root, session } = await formOf('blog/a');
+    const date = controlOf(root, 'Date') as HTMLInputElement;
+    expect(date.type).toBe('datetime-local');
+    // A browser shows a date-time without its zero seconds.
+    expect(date.value).toBe('2025-04-04T05:00');
+    typeInto(date, '2026-01-02T06:30:10', 'change');
+    expect(session.value.value).toMatchObject({
+      date: '2026-01-02T06:30:10Z',
+    });
+  });
+
+  it('gives a public image a thumbnail on the preview', async () => {
+    const { root } = await formOf('blog/a');
+    const thumbnail = root.querySelector<HTMLImageElement>('img.thumbnail');
+    expect(thumbnail?.getAttribute('src')).toBe(`${PREVIEW}/images/a.png`);
+    expect(thumbnail?.getAttribute('alt')).toBe('Thumbnail of /images/a.png');
+  });
+
+  it('keeps the other fields, the hidden field and the body out of the list of fields', async () => {
+    const { root } = await formOf('blog/a');
+    expect(root.querySelector('fieldset legend')?.textContent).toBe(
+      'Other fields',
+    );
+    expect(controlOf(root, 'extra').tagName).toBe('TEXTAREA');
+    expect(root.textContent).not.toContain('Hidden');
+    expect(root.querySelector('.markdown')).toBeNull();
+  });
+
+  it('gives the body of a Markdown document its own text area, in the monospace class', async () => {
+    const { root, session } = await formOf('blog/md');
+    const body = root.querySelector<HTMLTextAreaElement>('textarea.markdown');
+    expect(body?.value).toBe('Text');
+    typeInto(body as HTMLElement, 'Changed');
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'T' },
+      body: 'Changed',
+    });
+  });
+
+  it('edits a Markdown field in data, and not at the top of the value', async () => {
+    const { root, session } = await formOf('blog/md');
+    typeInto(controlOf(root, 'Title'), 'New');
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'New' },
+      body: 'Text',
+    });
+  });
+
+  it('gives a document that is one json field the whole value, with no body and no other fields', async () => {
+    const { root } = await formOf('data:src/config.json');
+    expect(root.querySelectorAll('.field')).toHaveLength(1);
+    expect(root.querySelector('fieldset')).toBeNull();
+    expect(root.querySelector('.label')?.firstChild?.textContent).toBe(
+      'Document',
+    );
+    expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
+      '{\n  "site": "x"\n}',
+    );
+  });
+
+  it('shows the reason and disables every widget of a read-only collection', async () => {
+    const { root } = await formOf('fixtures/f');
+    expect(root.querySelector('p[role="note"]')?.textContent).toBe(
+      en.readOnlyCollection,
+    );
+    for (const control of root.querySelectorAll('input, textarea, select'))
+      expect((control as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe('DocumentForm: edits go to the draft (WORKPLAN 3.4a)', () => {
+  it('writes a text edit to its field, and tells the shell once', async () => {
+    const { root, session, changed } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Title'), 'New title');
+    expect(session.value.value).toMatchObject({ title: 'New title' });
+    expect(changed).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('writes a number, a boolean and an enum option', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Count'), '7', 'change');
+    controlOf(root, 'Flag').dispatchEvent(new Event('change'));
+    (controlOf(root, 'Flag') as HTMLInputElement).checked = false;
+    controlOf(root, 'Flag').dispatchEvent(new Event('change'));
+    typeInto(controlOf(root, 'Kind'), 'b', 'change');
+    expect(session.value.value).toMatchObject({
+      count: 7,
+      flag: false,
+      kind: 'b',
+    });
+  });
+
+  it('writes a json field when its text parses, and keeps the last valid value while the text does not', async () => {
+    const { root, session } = await formOf('blog/a');
+    const tags = controlOf(root, 'Tags');
+    typeInto(tags, '["y", "z"]');
+    expect(session.value.value).toMatchObject({ tags: ['y', 'z'] });
+    typeInto(tags, '["y",');
+    expect(session.value.value).toMatchObject({ tags: ['y', 'z'] });
+    await settled();
+    expect(
+      root.querySelector('.field[data-invalid="true"] .error')?.textContent,
+    ).toMatch(/^Not valid JSON: /);
+  });
+
+  it('writes an edit of a field that the schema does not name, and keeps the rest of the value', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'extra'), '2');
+    expect(session.value.value).toMatchObject({ extra: 2, title: 'Hello' });
+  });
+
+  it('writes null for a cleared count', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Count'), '', 'change');
+    expect(session.value.value).toMatchObject({ count: null });
+  });
+});
+
+describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
+  it('marks an empty required field before any round trip', async () => {
+    const { root } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Title'), '');
+    await settled();
+    const field = controlOf(root, 'Title').closest('.field');
+    expect(field?.getAttribute('data-invalid')).toBe('true');
+    expect(field?.querySelector('.error')?.textContent).toBe(en.requiredField);
+  });
+
+  it('marks the required word beside the label of a required field', async () => {
+    const { root } = await formOf('blog/a');
+    expect(
+      controlOf(root, 'Title').closest('.field')?.querySelector('.required')
+        ?.textContent,
+    ).toBe(` ${en.requiredMark}`);
+    expect(
+      controlOf(root, 'Count').closest('.field')?.querySelector('.required'),
+    ).toBeNull();
+  });
+
+  it('puts the message of a 422 under the field it names, and the document message above the form', async () => {
+    const errors: FieldError[] = [
+      { key: 'blog/a', path: ['count'], message: 'Expected number' },
+      { key: 'blog/a', path: [], message: 'Whole document is wrong' },
+      { key: 'other/b', path: ['title'], message: 'Not this one' },
+    ];
+    const { root } = await formOf('blog/a', errors);
+    expect(
+      controlOf(root, 'Count').closest('.field')?.querySelector('.error')
+        ?.textContent,
+    ).toBe('Expected number');
+    expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
+      'Whole document is wrong',
+    );
+    expect(root.textContent).not.toContain('Not this one');
+  });
+
+  it('notes a value that does not fit its field, and edits that field as json', async () => {
+    const { root } = await formOf('blog/mismatch');
+    expect(root.querySelector('.note')?.textContent).toBe(en.valueMismatch);
+    expect(controlOf(root, 'Title').tagName).toBe('TEXTAREA');
+    expect(root.querySelector('.field .note')).not.toBeNull();
+  });
+
+  it('shows a failed open where the form was, and no document when none is open', async () => {
+    const store = createDraftStore();
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store,
+      changed: vi.fn(),
+    });
+    await session.open('blog/missing');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={undefined}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('p[role="alert"]')?.textContent).toBe(
+      'Could not open the document: Unknown document',
+    );
+    expect(root.textContent).toContain(en.noDocumentOpen);
+  });
+});

@@ -1,0 +1,187 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FetchLike } from '../api/api.ts';
+import { createDocumentSession } from './document-session.ts';
+import { createDraftStore } from './draft-store.ts';
+
+const SCHEMA = {
+  collections: [
+    {
+      name: 'blog',
+      schema: {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+      },
+    },
+    { name: 'fixtures', schema: {}, readOnly: true },
+  ],
+};
+
+const DOCUMENTS: Record<string, unknown> = {
+  'blog/a': {
+    key: 'blog/a',
+    format: 'md',
+    editable: true,
+    revision: 'r-a',
+    buildTime: false,
+    value: { data: { title: 'Hello' }, body: 'Text' },
+  },
+  'data:src/config.json': {
+    key: 'data:src/config.json',
+    format: 'json',
+    editable: true,
+    revision: 'r-c',
+    buildTime: false,
+    value: { site: 'x' },
+  },
+  'fixtures/f': {
+    key: 'fixtures/f',
+    format: 'json',
+    revision: null,
+    buildTime: false,
+    editable: false,
+    value: undefined,
+  },
+};
+
+/** A fake fetch: the schema, and the document of each key. Each call is recorded. */
+function fakeFetch(answers: Record<string, Response> = {}) {
+  return vi.fn<FetchLike>(async (url) => {
+    if (url === '/api/schema') return Response.json(SCHEMA);
+    const key = decodeURIComponent(url.split('key=')[1] ?? '');
+    const answer = answers[key];
+    if (answer !== undefined) return answer;
+    const doc = DOCUMENTS[key];
+    if (doc === undefined)
+      return Response.json(
+        { error: 'unknown-document', message: 'Unknown document' },
+        { status: 404 },
+      );
+    return Response.json(doc);
+  });
+}
+
+function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
+  const store = createDraftStore();
+  const changed = vi.fn();
+  const session = createDocumentSession({ fetchImpl, store, changed });
+  return { session, store, changed };
+}
+
+describe('createDocumentSession.open', () => {
+  it('reads the document and builds its field tree from the schema of its collection', async () => {
+    const fetchImpl = fakeFetch();
+    const { session } = sessionWith(fetchImpl);
+    await session.open('blog/a');
+    const open = session.current.value;
+    expect(open?.key).toBe('blog/a');
+    expect(open?.format).toBe('md');
+    expect(open?.tree.fields).toStrictEqual([
+      {
+        kind: 'string',
+        path: 'title',
+        label: 'Title',
+        hidden: false,
+      },
+    ]);
+    expect(open?.tree.body).toStrictEqual({
+      kind: 'markdown',
+      path: 'body',
+      label: 'Body',
+      hidden: false,
+    });
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'Hello' },
+      body: 'Text',
+    });
+    expect(session.failure.value).toBeUndefined();
+  });
+
+  it('reads the schema once, and each document once per open', async () => {
+    const fetchImpl = fakeFetch();
+    const { session } = sessionWith(fetchImpl);
+    await session.open('blog/a');
+    await session.open('data:src/config.json');
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toStrictEqual([
+      '/api/schema',
+      '/api/documents?key=blog%2Fa',
+      '/api/documents?key=data%3Asrc%2Fconfig.json',
+    ]);
+  });
+
+  it('gives a data document, whose key names no collection, the whole-document json field', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('data:src/config.json');
+    expect(session.current.value?.tree.fields).toStrictEqual([
+      { kind: 'json', path: '', label: 'Document', hidden: false },
+    ]);
+    expect(session.value.value).toStrictEqual({ site: 'x' });
+  });
+
+  it('gives a document of a read-only collection the reason "collection", and no value', async () => {
+    const { session, store } = sessionWith(fakeFetch());
+    await session.open('fixtures/f');
+    expect(session.current.value?.tree.readOnly).toBe('collection');
+    expect(store.entry('fixtures/f')?.peek().value).toBeUndefined();
+  });
+
+  it('keeps the failure of the schema read, and leaves the open document as it was', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      Response.json(
+        { error: 'unavailable', message: 'The server is busy' },
+        { status: 503 },
+      ),
+    );
+    const { session } = sessionWith(fetchImpl);
+    await session.open('blog/a');
+    expect(session.failure.value).toBe('The server is busy');
+    expect(session.current.value).toBeUndefined();
+  });
+
+  it('keeps the failure of a document read, and the document that was open before', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    await session.open('blog/missing');
+    expect(session.failure.value).toBe('Unknown document');
+    expect(session.current.value?.key).toBe('blog/a');
+  });
+
+  it('shows the draft of a document that already has one, and does not replace it', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    session.write(['data', 'title'], 'Edited');
+    await session.open('data:src/config.json');
+    await session.open('blog/a');
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'Edited' },
+      body: 'Text',
+    });
+  });
+
+  it('gives the tree the value it was opened with, not the draft', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    session.write(['data', 'title'], 3);
+    await session.open('blog/a');
+    expect(session.current.value?.tree.fields[0]?.kind).toBe('string');
+  });
+});
+
+describe('createDocumentSession.write', () => {
+  it('writes the value at the path of the open document, and calls changed', async () => {
+    const { session, changed } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    session.write(['data', 'title'], 'New title');
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'New title' },
+      body: 'Text',
+    });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when no document is open', () => {
+    const { session, changed } = sessionWith(fakeFetch());
+    session.write(['data', 'title'], 'x');
+    expect(session.value.value).toBeUndefined();
+    expect(changed).not.toHaveBeenCalled();
+  });
+});

@@ -140,6 +140,26 @@ describe('createPreviewController', () => {
     });
   });
 
+  it('reads a 422 answer with the fields it names', () => {
+    const { controller } = setup();
+    const errors = [{ key: 'blog/a', path: ['title'], message: 'Too short' }];
+    expect(
+      controller.handle({
+        type: 'preview:error',
+        path: '/blog',
+        status: 422,
+        message: 'A draft does not fit its schema',
+        errors,
+      }),
+    ).toStrictEqual({
+      kind: 'failed',
+      path: '/blog',
+      status: 422,
+      message: 'A draft does not fit its schema',
+      errors,
+    });
+  });
+
   it('returns nothing for a message that is not the protocol', () => {
     const { timer, controller } = setup();
     expect(controller.handle(undefined)).toBeUndefined();
