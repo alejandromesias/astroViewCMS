@@ -279,6 +279,15 @@ Bonuses of workers: a render that hangs can be stopped (`worker.terminate()` aft
 - **Crash safety.** Every worker lifecycle step (load, warm, exit) is serialized: at most one worker is loading, warming or exiting at a time. The spike saw two warm spares crash in 4 of 6 repeats on sample-site; the cause is not known yet. A native crash in a worker must show as `render-worker-failed` or the restart state, and lose no drafts (drafts live in the browser). The cms-server supervisor restarts the preview node with backoff as the safety net. If serialized workers still crash, the pool moves to a child process (more memory, survives a crash). That is a return to the Architect, not a silent change.
 - **Budgets.** Section 6.3 and section 8.
 
+*(Amended 2026-12-06, user, after the 3.0d crash finding: child processes, not worker threads.)* The worker threads of this section are replaced by **child processes**; every rule above (modes, newest render wins per page, the 10 s timeout, the backoff, `superseded`, `render-timeout`, `render-worker-failed`, the two warm spares warmed one at a time, a render never waits for a spare) stays. What changes:
+
+- **The pool forks.** `child_process.fork` of a render entry, with IPC for jobs and answers. A child warms by calling its own `POST /__preview/warm` in-process. The strict serialization of the spike decisions is dropped: warming and rendering may overlap, since the crash needed two threads in one process.
+- **Why.** In the 3.0d build, two worker threads running the site's heavy code at once, then exiting, segfaulted the node (exit 139): 6 of 6 churn runs on sample-site and 3 of 3 on AstroWind, with load, warm and exit serialized. Serializing the renders too stopped it, but it breaks the "never waits for a warm one" rule, it misses the 5 s and 8 s gate (AstroWind median 5.3 to 6.0 s, p95 8.7 to 9.9 s), and threads kept up to +408 MB of commit charge after they exited. A child process fixes all three: a crash kills one child, not the node; the OS takes back all of a child's memory at exit; spares can warm while a render runs.
+- **Spares in config:** `renderIsolation.spares: 0 | 1 | 2` (default 2), so a small machine runs lean.
+- **Memory cap.** At start the pool reads the cgroup memory limit when there is one (Linux, containers), else total RAM. If the cap cannot hold the base, one live worker and the configured spares (from the measured per-child figures), the pool lowers the spare count and logs why. The sizing is a pure function with a unit test; the cgroup read may be a stub on Windows.
+- **Children die with the node.** The parent kills its children on exit and on signals, and each child exits when its IPC channel disconnects (this covers a parent that dies hard). A test on Windows checks that no orphan survives `taskkill /F` on the parent.
+- **Gates unchanged:** the crash gate (the `WARM=1 SPARES=2` trace loop and at least 200 churn cycles on both sites: zero node crashes; a child crash, if one happens, is counted, reported and recovered by the pool); the budget gate (5 s median, 8 s p95 on AstroWind); the memory budget is the **sum over all processes** (node plus children, commit charge per process, summed), with the 20% margin, and the memory retained after the children exit is recorded (expected near zero). If processes still miss 5 s and 8 s, the 3.0d report says so with the numbers and nothing is relaxed.
+
 ### 6.3 The spike (3.0a), first task of the phase
 
 Measure on sample-site and on AstroWind (the user's test repo): the time for a fresh worker to load the bundle and render its first page; the commit charge of one worker; whether three renders in a row list the same documents (7, 7, 7); whether the Astro container, `sharp`, the overlay and the content shim run inside a worker. *(Review amendment.)* Also replay a typing trace (an edit every 150 ms for 10 s) under `fresh` with newest-wins and one spare, and record how many renders found no ready worker and the keystroke-to-preview time, to set the `fresh` budget.
@@ -311,6 +320,8 @@ Reading: the module load is cheap; the first render in a fresh worker is not. `f
 Open from the spike, for the Architect: (a) a warm-up route, `POST /__preview/warm`, cut a fresh worker's first render to 0.1 to 0.4 s, but it is not in this design; (b) two warm spares crashed in 4 of 6 repeats on sample-site, unexplained; (c) the proposed `fresh` acceptance budget of 5 s median and 8 s p95 on AstroWind is the spike's suggestion, not yet decided. The commit-charge rows are one run each.
 
 **Decisions from the spike (2026-12-05, Architect).** (a) the warm-up route joins the pool (6.2). (b) the crash is serialized first, then investigated for up to half a day; a pool that can segfault does not ship, and the crash gate is in 3.0d. (c) the `fresh` budget is set as in section 8: median at most 5 s and p95 at most 8 s, keystroke to preview on AstroWind, measured with the real pool (warm spares, serialized); a 3 s median is recorded as a drift target that does not fail the gate. If the warm pool does not reach 5 s, the 3.0d report says so; the number is not relaxed. The `shared` budgets stay as they are. UX: the last good preview stays visible, and "rendering..." shows when a render has been pending for more than 300 ms. Memory: the `fresh` budget is base, plus the plateau, plus one live worker, plus one warm spare, each measured (the warm spare first) and set with a 20% margin.
+
+**Crash finding from 3.0d (2026-12-06, builder's investigation; Architect and user decided child processes, 6.2).** The pool as specified (worker threads, load, warm and exit serialized, two spares) died with a segfault in 6 of 6 churn runs on sample-site (10 to 30 cycles) and 3 of 3 on AstroWind. Minimal trigger: two worker threads running the site's heavy code at once, then exiting; the crash comes soon after the exits, often at the next worker load. Warm-up beside warm-up, a cold render beside a warm-up, and a cold render beside a cold render crashed 3 of 3 each; one thread alone, idle spares, a hot render loop beside a cycling worker, and two concurrent loads crashed 0. Ruled out: forced or delayed exits, waiting for the warm-up, one spare instead of two, and five V8 flags (`--liftoff-only`, `--no-wasm-tier-up`, `--wasm-lazy-compilation`, `--no-wasm-async-compilation`, `--single-threaded-gc`). `sharp` is not loaded in a preview render on either site; five native addons are (satteri, rolldown, lightningcss, tailwind oxide, the Astro compiler binding), and pairs of the first four, and the shiki and oniguruma wasm alone, did not crash. **Untested: the Astro compiler binding and `AstroContainer`.** The cause is not found.
 
 ## 7. Releases
 
@@ -348,7 +359,7 @@ A git tag and a GitHub release with notes: what works, what is cut and why (the 
 | Keystroke to patched preview, in the browser, on `landing/long`: median and p95 | `shared`: 60 ms and 100 ms (phase 1). `fresh`: median at most 5 s and p95 at most 8 s, with the warm serialized pool; a 3 s median is a drift target, not a gate (6.3) *(review amendment: a fresh render waits for a worker load, so it cannot meet the phase 1 budget)* |
 | Render time with a fresh worker, cold and with the spare ready | The spike's numbers |
 | `cms-server` commit charge with the editor served (`measure:cms-memory`) | R8: growth 30 MB or less, 450 MB or less at save 50 |
-| Preview node commit charge, `shared` and `fresh` | `fresh`: base, plus the plateau, plus one live worker, plus one warm spare, each measured (warm spare first in 3.0d), with a 20% margin (6.3) |
+| Preview node commit charge, `shared` and `fresh` | `fresh`: base, plus the plateau, plus one live worker, plus one warm spare, each measured (warm spare first in 3.0d), with a 20% margin (6.3). *(Amended 2026-12-06: the sum over the node and its child processes, commit charge per process; the memory retained after the children exit is recorded.)* |
 | Clone to first edit, on two operating systems `[user]` | Recorded; no budget |
 | `npm run measure:listing` | D7's review, as decided |
 
@@ -401,7 +412,9 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 | Surviving a container restart | All state under `.cms/<site>/` and the browser; the backup ref (U5) is built in phase 4 |
 | Configuration from the environment | `GET /api/site` is the editor's only source of settings |
 | Bundles that move between machines | Phase 3 adds only the bridge changes and the protocol bump |
-| Isolation between tenants' code | Render workers (section 6) are the seam: a tenant's render already runs in its own worker |
+| Running the preview node in a container | *(Amended 2026-12-06.)* The render pool forks child processes (6.2). The Docker image runs with `--init` (or tini) so children are reaped, and on Debian-slim, not Alpine (glibc native binaries) |
+| Sizing a small server | *(Amended 2026-12-06.)* `renderIsolation.spares` and the cgroup-aware cap (6.2). Re-measure the `fresh` budget (5 s median, 8 s p95) on a 2-vCPU Linux VPS, about 2 GB RAM recommended for an AstroWind-size site |
+| Isolation between tenants' code | Render workers (section 6) are the seam: a tenant's render already runs in its own child process |
 
 ## 11. Risks
 
@@ -423,7 +436,7 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 | # | Decision | State |
 |---|---|---|
 | D25 | Preact with signals, in a new `cms-editor` package (5.1) | **Decided 2026-12-05 (user)** |
-| D26 | Render isolation by worker threads, with `fresh`, `shared` and `auto` modes per site (section 6); the default follows the spike | **Decided 2026-12-05 (user)**; the 3.0a spike sets the default mode; the pool refined by review amendments (6.2) |
+| D26 | Render isolation by child processes (amended 2026-12-06, user, after the 3.0d crash finding; first decided as worker threads), with `fresh`, `shared` and `auto` modes per site (section 6); the default follows the spike | **Decided 2026-12-05 (user); amended 2026-12-06 (user): child processes**; the 3.0a spike sets the default mode; the pool refined by review amendments (6.2) |
 | D27 | Two releases: an alpha tester preview, then the MVP (section 7); the alpha is a checkpoint with the user | **Decided 2026-12-05 (user)** |
 | D28 | MVP scope: the restricted MDX renderer (D11) and D2's plugin setting leave phase 3 | **Decided 2026-12-05 (user)** (changes D11 and D2) |
 | D29 | Page-first navigation, with a Content view beside it (section 4) | **Decided 2026-12-05 (user)** |

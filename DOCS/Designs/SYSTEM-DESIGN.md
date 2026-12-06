@@ -1571,7 +1571,7 @@ below the editor (build errors, git messages) stays in English.
 **Decided** (user, 2026-12-05), as [PHASE-3-DESIGN.md](PHASE-3-DESIGN.md)
 section 12 states them:
 
-- **D26.** Render isolation: the preview node renders in worker threads, with
+- **D26.** *(Amended 2026-12-06, user: child processes, not worker threads, after the 3.0d crash finding; PHASE-3-DESIGN 6.2 and 6.3.)* Render isolation: the preview node renders in worker threads, with
   the modes `fresh` (a use-once worker per render), `shared` and `auto` per
   site, so a site that keeps content in module state can be edited (phase 2
   finding 8). The default mode follows the 3.0a spike (PHASE-3-DESIGN 6.3).
