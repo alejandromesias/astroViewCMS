@@ -62,6 +62,7 @@ export const en: Strings = {
   invalidJson: (text) => `Not valid JSON: ${text}`,
   otherFields: 'Other fields',
   clearChoice: 'None',
+  refusedKey: 'The editor cannot write this key, so this field is read-only.',
   yes: 'Yes',
   no: 'No',
   documentUnreadable: (text) => `This file could not be read: ${text}`,

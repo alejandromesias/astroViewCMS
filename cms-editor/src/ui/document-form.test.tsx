@@ -53,6 +53,16 @@ function fakeFetch(): FetchLike {
           { name: 'blog', schema: SCHEMA },
           { name: 'fixtures', schema: SCHEMA, readOnly: true },
           {
+            name: 'reserved',
+            schema: {
+              type: 'object',
+              properties: {
+                constructor: { type: 'string' },
+                title: { type: 'string' },
+              },
+            },
+          },
+          {
             name: 'solo',
             schema: {
               type: 'object',
@@ -151,6 +161,14 @@ function fakeFetch(): FetchLike {
         revision: null,
         buildTime: false,
         error: { code: 'parse-error', message: 'Unexpected token' },
+      },
+      'reserved/x': {
+        key: 'reserved/x',
+        format: 'json',
+        editable: true,
+        revision: 'r12',
+        buildTime: false,
+        value: { constructor: 'c', title: 't', toString: 'z' },
       },
       'solo/x': {
         key: 'solo/x',
@@ -695,6 +713,20 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     );
     expect(root.querySelector('p[role="note"]')).toBeNull();
     expect((controlOf(root, 'Title') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('disables a field whose key the editor refuses, in the schema or in the other fields, and says why', async () => {
+    const { root, session } = await formOf('reserved/x');
+    for (const label of ['Constructor', 'toString']) {
+      const control = controlOf(root, label) as HTMLInputElement;
+      expect(control.disabled).toBe(true);
+      expect(
+        control.closest('.field')?.querySelector('.note')?.textContent,
+      ).toBe(en.refusedKey);
+    }
+    expect((controlOf(root, 'Title') as HTMLInputElement).disabled).toBe(false);
+    typeInto(controlOf(root, 'Constructor'), 'new');
+    expect(session.value.value).toMatchObject({ constructor: 'c' });
   });
 
   it('marks no widget invalid when it has no error', async () => {

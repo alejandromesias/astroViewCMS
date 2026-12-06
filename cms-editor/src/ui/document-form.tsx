@@ -12,7 +12,7 @@ import {
   messagesOf,
   otherKeysOf,
 } from '../model/field-values.ts';
-import { getPath } from '../model/paths.ts';
+import { getPath, isRefusedKey } from '../model/paths.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { FieldProps } from './fields/field-props.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
@@ -167,23 +167,26 @@ function FieldView({
   onChange,
 }: FieldViewProps) {
   const Widget = WIDGETS[widgetOf(node)];
+  // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
+  const refused = isRefusedKey(node.path);
   const props: FieldProps = {
     id,
     label: node.label,
     value,
     required: node.required === true,
     nullable: node.nullable === true,
-    disabled,
-    note: noteText(node.note, strings),
-    error:
-      node.required === true && isEmptyValue(value)
+    disabled: disabled || refused,
+    note: refused ? strings.refusedKey : noteText(node.note, strings),
+    error: refused
+      ? undefined
+      : node.required === true && isEmptyValue(value)
         ? strings.requiredField
         : serverError,
     options: node.kind === 'enum' ? node.options : NO_OPTIONS,
     dateTime: node.kind === 'date' && node.dateTime === true,
     thumbnail: thumbnailOf(node, value, previewOrigin),
     strings,
-    onChange,
+    onChange: refused ? () => undefined : onChange,
   };
   return <Widget {...props} />;
 }

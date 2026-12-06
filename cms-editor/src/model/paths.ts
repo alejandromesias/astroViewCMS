@@ -12,6 +12,11 @@ const REFUSED_KEYS: ReadonlySet<string> = new Set([
   'toString',
 ]);
 
+/** Whether a key is refused in any path. A field with such a key is shown read-only, since the editor cannot write it (3.4a review). */
+export function isRefusedKey(name: string): boolean {
+  return REFUSED_KEYS.has(name);
+}
+
 const isNode = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
