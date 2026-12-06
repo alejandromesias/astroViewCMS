@@ -131,6 +131,23 @@ describe('sourceOf', () => {
     expect(sourceOf('cms-server/src/git/gone.test.ts', exists)).toBeUndefined();
   });
 
+  it('maps a changed test.tsx to its tsx source, and a tsx file is its own source', () => {
+    const existsTsx = (file: string): boolean =>
+      file === 'cms-editor/src/ui/app.tsx';
+    expect(sourceOf('cms-editor/src/ui/app.test.tsx', existsTsx)).toBe(
+      'cms-editor/src/ui/app.tsx',
+    );
+    expect(sourceOf('cms-editor/src/ui/app.tsx', existsTsx)).toBe(
+      'cms-editor/src/ui/app.tsx',
+    );
+    expect(
+      sourceOf('cms-editor/src/ui/gone.test.tsx', existsTsx),
+    ).toBeUndefined();
+    expect(
+      sourceOf('cms-editor/src/ui/app.test.tsx', () => false),
+    ).toBeUndefined();
+  });
+
   it('is its own source for a TypeScript file, and none for another file', () => {
     expect(sourceOf('cms-server/src/git/repo.ts', exists)).toBe(
       'cms-server/src/git/repo.ts',
