@@ -29,6 +29,7 @@ Do this only when a new wave starts.
 2. **Assign.**
    - For a coding task, start a subagent in its own worktree (`npm run worktree -- new <id> <slug>`). Use Haiku at xhigh effort, or Sonnet at medium effort for a complex task.
    - Do a task that is not coding yourself.
+   - A **spike** brief carries the spike rules of `DOCS/Workplans/WORKPLAN-PHASE-3.md` section 2: measure the configuration that ships, include a "stable under load" outcome with N cycles set in the brief, and treat an unexplained native crash as a failed outcome (fallback: isolation, not sequencing).
    - Subagents commit and push their task branch. They do not open pull requests. They push once the work is ready for review, not after every commit.
    - **Mutation testing runs in CI, not in the builder's task** (`DOCS/Guidelines/TESTING-RECOMMENDATIONS.md`, section 7). Put this in every coding brief: the builder never runs Stryker (no `npx stryker run`, and no local run unless CI is down), pushes once when reviewable, and the `mutation on changed files` job on the PR scores the change. A branch with no PR yet uses the `mutation-branch` workflow. A red mutation job is read from the job log, then fixed with tests, never with a threshold, a waiver or an exclusion.
 3. **Check.** Review each subagent's work yourself. Send it back to the same subagent until it is right. If the branch breaks or the work gets muddy, fix it yourself.
