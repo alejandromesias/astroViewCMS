@@ -46,19 +46,37 @@ in section 9.
 | Check | Blocks? |
 | --- | --- |
 | `fast` | yes |
-| `mutation-diff` | yes (section 3) |
+| `mutation-diff` | no for the merge button, yes for the hand-over (rules below and section 3) |
 | `e2e` | yes (since 2026-11-07; the job no longer has `continue-on-error`) |
 | `mutation-full` | no. It runs after the merge, and a wave is closed only when it is green (section 4) |
 | `mutation-branch` | no. It runs by hand on a pushed branch, for a check before its pull request exists |
 
 The repository ruleset "main protection" (set 2026-11-07) requires a pull request
-for `main`, merge commits only, no force push and no deletion, and the three
-checks above. Repository admins can bypass it ("always"), so direct pushes by
+for `main`, merge commits only, no force push and no deletion, and the two
+required checks above (`fast`, `e2e`; `mutation-diff` was removed from the list on 2026-12-06). Repository admins can bypass it ("always"), so direct pushes by
 the admin still land; other contributors need a green pull request. Direct pushes
 are the policy for changes under `DOCS/` only (README section 2); the `pre-push` hook
 refuses any other file. A red
 guarded push by the admin is not stopped by the ruleset: CI shows it. A push that
 only changes `DOCS/` starts no workflow run (WORKPLAN 2.14m), so CI shows nothing for it.
+
+### Mutation check rules (since 2026-12-06)
+
+`mutation-diff` runs on every pull request push but does not block the merge button: it takes
+1 to 35 minutes, `fast` and `e2e` take 1 to 3. The merge button is not the gate; these rules are.
+
+1. **Hand-over.** The Lead does not tell the user a PR is ready, and the Reviewer does not
+   clear it, until `mutation-diff` has finished on the last push and its survivors were read
+   (killed with tests or classified). A red or unread run blocks the hand-over, not the button.
+   Wait for it only after the last push of the task ("How often to push").
+2. **Merged before it finished, or red.** If the user merges anyway, the Lead records it in the
+   task's Result and the survivors are fixed in a follow-up task (or the next task) of the same group
+   **before any other task starts in that group**. It is never carried to the wave close.
+3. **`no-mutation` label.** Set it when the PR is opened (or before a push; adding it later
+   affects the next push, not the run in progress). Allowed for: a hotfix the user asks for, and a
+   change with no source file (the job already ends in under a minute). Not allowed for source in
+   `cms-server` or `cms-git`. Say in the PR body why it is set. Wave close still covers the code.
+4. **Wave close** (section 4) is the backstop: `mutation-full` green, no file under 80.
 
 The local pre-commit hook (`.githooks/pre-commit`, about 7 seconds) is the fast tier
 in front of CI: two typechecks, `lint`, `format:check` and `depcruise`, all of which
@@ -140,7 +158,7 @@ Add an entry only when a real run needs one, and review it like code.
 
 1. **Every change, locally:** write the tests the way TESTING-RECOMMENDATIONS.md
    says. No Stryker run is needed to finish a task.
-2. **Every pull request, in CI:** `mutation-diff`, or by hand for a branch with no pull request yet: `mutation-branch`. The task is done when the
+2. **Every pull request, in CI:** `mutation-diff` (advisory, section 2 rules), or by hand for a branch with no pull request yet: `mutation-branch`. The task is handed over when the
    survivors of its changed files are killed or classified, and the job is green.
 3. **Every wave, in CI:** `mutation-full` is green (overall 75 or more), the
    files under 80 are listed in its summary, and the wave is tagged
