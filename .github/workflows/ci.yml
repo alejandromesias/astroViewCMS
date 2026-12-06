@@ -1,5 +1,5 @@
 # CI (WORKPLAN 2.1k, 2.1l and 2.1s). The three jobs run side by side. Gates: `fast` (the npm run check --fast set), `e2e` (end-to-end and browser
-# suites) and `mutation-diff` (Stryker on the files the branch changed). The nightly whole-repo run is
+# suites) and `mutation-diff` (Stryker on the files the branch changed; advisory, read before hand-over). The nightly whole-repo run is
 # mutation-full.yml. Runs on push to main (not for a push that only changes DOCS/, WORKPLAN 2.14m), pull requests
 # and by hand. Read-only token: no secret is needed.
 name: CI
@@ -123,6 +123,9 @@ jobs:
     # under 75 overall, or a file under 80 unless .mutation-waivers.json lowers its floor (WORKPLAN 2.1l).
     # On main the changed set is empty, so the job passes at once.
     name: mutation on changed files
+    # Advisory, not a required check (CI-PIPELINE.md section 2): the Lead and the Reviewer read it before a task is
+    # handed over. The `no-mutation` label, set when the pull request is opened or before a push, skips it.
+    if: github.event_name != 'pull_request' || !contains(github.event.pull_request.labels.*.name, 'no-mutation')
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:

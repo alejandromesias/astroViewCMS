@@ -83,4 +83,4 @@ Stryker runs in CI, not in your task. See `DOCS/Guidelines/CI-PIPELINE.md`.
 - [ ] Prototype keys are tried wherever user keys are accepted.
 - [ ] At least one test uses the real default of each injected dependency.
 - [ ] The targeted tests passed locally before the push, and the branch took 2 or 3 pushes (more means a failure CI found that a local run would have found).
-- [ ] `mutation-diff` is green, and the survivors of the changed files were read.
+- [ ] `mutation-diff` finished on the last push and is green (or the `no-mutation` label is set for an allowed reason), and the survivors of the changed files were read.

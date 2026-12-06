@@ -82,10 +82,11 @@ only.
 - **One branch per task, one worktree per branch.** A task lives on
   `task/<id>-<slug>`, cut from `main`, in its own worktree (section 6). Push the
   branch and open a pull request: CI runs `fast`, `e2e` and `mutation-diff`
-  (see [CI-PIPELINE.md](Guidelines/CI-PIPELINE.md)). To check a pushed branch that
+  (see [CI-PIPELINE.md](Guidelines/CI-PIPELINE.md)); `fast` and `e2e` block the merge, `mutation-diff`
+  must be finished and read before hand-over (CI-PIPELINE.md section 2, "Mutation check rules"). To check a pushed branch that
   has no pull request yet, run the `mutation-branch` workflow by hand (CI-PIPELINE.md,
   section 1). Merge into `main` with a
-  merge commit once all three are green. For now the user merges the pull
+  merge commit once `fast` and `e2e` are green and `mutation-diff` was read. For now the user merges the pull
   request; agents report when it is green and leave it open. (Revisit this rule
   to let agents merge.) A wave is a milestone, not a branch: it
   is closed when `mutation-full` is green, and tagged `wave-<n>-closed`. Start that
@@ -100,8 +101,8 @@ only.
   for it only after the last push. Details: CI-PIPELINE.md, "How often to push".
 - **Watch the pipeline.** After a push, read `fast`, `e2e` and `mutation-diff`
   with `gh pr checks` or `gh run list`, and fix failures on the branch. Kill or
-  classify Stryker survivors. A task is not done while a check is red or
-  pending. An agent commits to its task branch, pushes it and opens the pull
+  classify Stryker survivors. A task is not handed over while a check is red or
+  pending, `mutation-diff` included. An agent commits to its task branch, pushes it and opens the pull
   request on its own; it never pushes code to `main` directly (docs-only changes follow
   the docs policy above).
 - **Stryker runs in CI.** A task does not wait on a local Stryker run. A local

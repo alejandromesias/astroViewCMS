@@ -348,7 +348,7 @@ that behaviour down).
   and function-level hot spots. Use it to see what has already been judged noise.
 - **One file (local, the exception):** `node scripts/stryker-run.mjs stryker.renderer.config.mjs --mutate "preview-render-server/src/overlay/dates.ts"`
   takes seconds to a few minutes depending on the file.
-- **Where it runs:** in CI (`mutation-diff` on every pull request push, `mutation-full`
+- **Where it runs:** in CI (`mutation-diff` on every pull request push, advisory: read before hand-over, not a required check; `mutation-full`
   nightly and by hand at the end of a wave); see [CI-PIPELINE.md](CI-PIPELINE.md). Locally only through
   `scripts/stryker-run.mjs`, never `npx stryker run`. The history below is from
   before CI.
