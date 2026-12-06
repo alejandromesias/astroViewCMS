@@ -13,14 +13,17 @@ import { loadConfig } from '../cms-server/src/config/load.ts';
 import { checkAstroResolves } from '../cms-server/src/preview/dependencies.ts';
 
 /** The result of a check: `ok`, or the text that says how to fix it. */
-export type CheckResult = { ok: true } | { ok: false; fix: string };
+export type CheckResult =
+  | { level: 'ok' }
+  | { level: 'warn' | 'fail'; fix: string };
 
-const OK: CheckResult = { ok: true };
-const fail = (fix: string): CheckResult => ({ ok: false, fix });
+const OK: CheckResult = { level: 'ok' };
+const fail = (fix: string): CheckResult => ({ level: 'fail', fix });
+const warn = (fix: string): CheckResult => ({ level: 'warn', fix });
 
 /** The ports the run guide (RUN-CMS-SERVER.md, section 2) names for cms-server and the preview node. */
 export const DEFAULT_PORTS = { cms: 4400, preview: 4401 } as const;
-const HOSTS = ['cms.localhost', 'preview.localhost'] as const;
+const DEFAULT_HOSTS = ['cms.localhost', 'preview.localhost'] as const;
 const REMOTE_TIMEOUT_MS = 15_000;
 
 export type RunCommand = (
@@ -56,25 +59,69 @@ export function checkGit(run: RunCommand): CheckResult {
     : fail('git was not found on PATH. Install git and open a new terminal.');
 }
 
-/** 3. A host name resolves to loopback only. */
+/** The hosts file of the OS, named in the warning. */
+function hostsFile(platform: string): string {
+  return platform === 'win32'
+    ? 'C:\\Windows\\System32\\drivers\\etc\\hosts'
+    : '/etc/hosts';
+}
+
+/**
+ * 3. A host name resolves to loopback. Pass: it does. Warn: it does not resolve (browsers map *.localhost
+ * themselves). Fail: it resolves to an address that is not loopback, a real misconfiguration.
+ */
 export async function checkHost(
   host: string,
   resolveHost: (host: string) => Promise<string[]>,
+  platform: string = process.platform,
 ): Promise<CheckResult> {
   let addresses: string[];
   try {
     addresses = await resolveHost(host);
   } catch {
-    return fail(
-      `${host} does not resolve. Add "127.0.0.1 ${host}" to your hosts file, or use a browser that maps *.localhost.`,
+    addresses = [];
+  }
+  if (addresses.length === 0) {
+    return warn(
+      `Chrome, Edge and Firefox map *.localhost themselves. Safari, curl and other tools may need a hosts entry in ${hostsFile(platform)}: \`127.0.0.1 ${host}\``,
     );
   }
   const loopback = (a: string) => a === '::1' || a.startsWith('127.');
-  return addresses.length > 0 && addresses.every(loopback)
+  return addresses.every(loopback)
     ? OK
     : fail(
-        `${host} resolves to ${addresses.join(', ') || 'nothing'}, not to loopback. Point it at 127.0.0.1 in your hosts file.`,
+        `${host} resolves to ${addresses.join(', ')}, not to loopback. Point it at 127.0.0.1 in ${hostsFile(platform)}.`,
       );
+}
+
+/** The host names to check: those of the configured origins, or the defaults. IP addresses and plain localhost are skipped. */
+export function hostsOf(
+  config: Pick<CmsConfig, 'origins'> | undefined,
+): string[] {
+  const names =
+    config === undefined
+      ? [...DEFAULT_HOSTS]
+      : [config.origins.cms, config.origins.preview].map(
+          (origin) => new URL(origin).hostname,
+        );
+  const isIp = (h: string) => /^[\d.]+$/.test(h) || h.includes(':');
+  return [...new Set(names)].filter((h) => h !== 'localhost' && !isIp(h));
+}
+
+/** Prints-ready lines and the exit code: only a fail makes it non-zero. */
+export function summarize(results: Array<[string, CheckResult]>): {
+  lines: string[];
+  exitCode: number;
+} {
+  const count = { ok: 0, warn: 0, fail: 0 };
+  const lines = results.map(([label, result]) => {
+    count[result.level] += 1;
+    if (result.level === 'ok') return `ok   ${label}`;
+    const tag = result.level === 'warn' ? 'WARN' : 'FAIL';
+    return `${tag} ${label}: ${result.fix}`;
+  });
+  lines.push(`${count.ok} ok, ${count.warn} warn, ${count.fail} fail`);
+  return { lines, exitCode: count.fail > 0 ? 1 : 0 };
 }
 
 /** 4. A port is free. `isFree` is the probe. */
@@ -195,10 +242,6 @@ export async function main(argv: string[], root: string): Promise<number> {
   };
   results.push(['node', checkNode(process.version, rootPackage.engines?.node)]);
   results.push(['git', checkGit(runCommand)]);
-  for (const host of HOSTS) {
-    results.push([host, await checkHost(host, resolveLoopback)]);
-  }
-
   const configPath = resolve(root, argv[0] ?? 'cms.config.ts');
   let config: CmsConfig | undefined;
   if (existsSync(configPath)) {
@@ -210,6 +253,9 @@ export async function main(argv: string[], root: string): Promise<number> {
         fail(`${configPath} did not load: ${(error as Error).message}`),
       ]);
     }
+  }
+  for (const host of hostsOf(config)) {
+    results.push([host, await checkHost(host, resolveLoopback)]);
   }
   const ports = portsOf(config);
   for (const [name, port] of Object.entries(ports)) {
@@ -239,15 +285,9 @@ export async function main(argv: string[], root: string): Promise<number> {
     }
   }
 
-  let failed = false;
-  for (const [label, result] of results) {
-    if (result.ok) console.log(`ok   ${label}`);
-    else {
-      failed = true;
-      console.log(`FAIL ${label}: ${result.fix}`);
-    }
-  }
-  return failed ? 1 : 0;
+  const { lines, exitCode } = summarize(results);
+  for (const line of lines) console.log(line);
+  return exitCode;
 }
 
 if (
