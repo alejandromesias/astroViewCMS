@@ -609,6 +609,64 @@ describe('the shell and the browser check (9.4)', () => {
     expect(h.shell.view.value.unanswered).toBe(false);
   });
 
+  it('does not start the check after a mismatch that came before the frame loaded', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 1 },
+    });
+    h.shell.frameLoaded();
+    h.fireTimers();
+    expect(h.shell.view.value.unanswered).toBe(false);
+  });
+
+  it('fetches the overlay again on each page ready, and not only once per open', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    await vi.waitFor(() =>
+      expect(
+        h.calls.filter((url) => url.startsWith('/api/overlay')),
+      ).toHaveLength(2),
+    );
+  });
+
+  it('reloads the page the frame is on, not the homepage', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.shell.frameLoaded();
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
+    });
+    h.shell.reload();
+    await vi.waitFor(() =>
+      expect(urlCalls(h)).toStrictEqual([
+        '/api/preview-url?path=%2F',
+        '/api/preview-url?path=%2Fblog',
+      ]),
+    );
+  });
+
+  it('removes its message listener when stopped', async () => {
+    const h = harness({ status: statusBody('ready') });
+    const stop = h.shell.start();
+    expect(h.listeners.size).toBe(1);
+    stop();
+    expect(h.listeners.size).toBe(0);
+  });
+
   it('reloads the preview with a new URL, and starts the check again at its load', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

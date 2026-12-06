@@ -113,7 +113,7 @@ export function createShell(deps: ShellDeps): Shell {
   /** The origin the frame's messages come from: the one the preview URL named. */
   let previewOrigin: string | undefined;
   /** The page the frame is on or was asked for; a reload asks for it again. */
-  const path = '/';
+  let path = '/';
   /** True while the node is ready. The frame loads at the step to ready, and again after each one. */
   let nodeReady = false;
   /** True once the frame was asked for a URL in this ready period, so a status read does not ask again. */
@@ -143,6 +143,10 @@ export function createShell(deps: ShellDeps): Shell {
       case 'ready':
         answered = true;
         watch.answered();
+        // The page the user navigated to inside the frame: a reload asks for this one.
+        path = event.path;
+        // Each page answers the overlay again (PHASE-3-DESIGN 5.4 and the page flow): fetch it fresh, not the cached copy.
+        void refreshOverlay();
         update({
           path: event.path,
           unanswered: false,
@@ -196,8 +200,8 @@ export function createShell(deps: ShellDeps): Shell {
     if (found !== undefined) react(found);
   }
 
-  /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message. Returns false when the URL was not given. */
-  async function openPreview(): Promise<boolean> {
+  /** Fetches the overlay and hands it to the controller, which sends it to the frame. A failure shows its message. */
+  async function refreshOverlay(): Promise<void> {
     const overlay = await getOverlay(fetchImpl);
     if (overlay.ok) controller.setEnvelope(overlay.body);
     else
@@ -207,6 +211,11 @@ export function createShell(deps: ShellDeps): Shell {
           text: strings.requestFailed(overlay.failure.text),
         },
       });
+  }
+
+  /** Asks for the overlay and a fresh URL, then points the frame at it. A refusal for another origin shows its one message. Returns false when the URL was not given. */
+  async function openPreview(): Promise<boolean> {
+    await refreshOverlay();
     const answer = await getPreviewUrl(fetchImpl, path);
     if (!answer.ok) {
       if (answer.failure.code === 'cross-origin') {
