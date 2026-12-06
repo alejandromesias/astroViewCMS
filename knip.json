@@ -39,6 +39,10 @@
       "entry": ["src/*.test.ts"],
       "project": ["src/**"]
     },
+    "cms-editor": {
+      "entry": ["src/main.tsx", "src/**/*.test.{ts,tsx}", "scripts/*.test.ts"],
+      "project": ["src/**", "scripts/**"]
+    },
     "cms-server": {
       "entry": ["src/**/*.test.ts", "test/**/*.test.ts", "editor/editor.ts", "editor/**/*.test.ts"],
       "project": ["src/**", "test/**", "editor/**"],

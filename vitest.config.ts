@@ -50,6 +50,12 @@ export default defineConfig({
           branches: 80,
           statements: 80,
         },
+        'cms-editor/**': {
+          lines: 80,
+          functions: 90,
+          branches: 80,
+          statements: 80,
+        },
       },
       include: [
         'preview-render-server/src/**',
@@ -57,10 +63,13 @@ export default defineConfig({
         'preview-contract/src/**',
         'cms-contract/src/**',
         'cms-server/src/**',
+        'cms-editor/src/**',
       ],
       exclude: [
         '**/*.test.ts',
         '**/*.d.ts',
+        // The browser entry: it mounts into the page, so the browser journeys cover it (3.5b), not a unit test.
+        'cms-editor/src/main.tsx',
         'preview-render-server/src/types.ts',
         // Glue scripts with top-level side effects: covered by the
         // end-to-end suite, not unit tests.

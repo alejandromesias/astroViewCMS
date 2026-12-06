@@ -50,5 +50,7 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Build the editor (cms-server serves it and refuses to start without it)
+        run: npm run build -w cms-editor
       - name: Memory of cms-server after 50 saves
         run: npm run measure:cms-memory

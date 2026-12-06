@@ -42,6 +42,11 @@ const FAST: Step[] = [
     kind: 'gate',
   },
   {
+    name: 'tsc cms-editor',
+    command: 'npm run typecheck -w cms-editor',
+    kind: 'gate',
+  },
+  {
     name: 'tsc sample-site',
     command: 'npm run typecheck -w sample-site',
     kind: 'gate',
@@ -64,6 +69,12 @@ const FAST: Step[] = [
 ];
 
 const E2E: Step[] = [
+  // cms-server serves the built editor and refuses to start without it, so the e2e and browser steps need dist/ (3.0b).
+  {
+    name: 'build cms-editor',
+    command: 'npm run build -w cms-editor',
+    kind: 'gate',
+  },
   // cms-server's supervisor against the real preview node (WORKPLAN 2.9b); its global setup builds sample-site.
   {
     name: 'cms-server e2e',

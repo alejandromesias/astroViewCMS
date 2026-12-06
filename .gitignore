@@ -21,3 +21,6 @@ cms-publish-measure.config.ts
 
 # TypeScript incremental cache (sample-site tsconfig)
 *.tsbuildinfo
+
+# cms-editor: the bundle (npm run build -w cms-editor)
+cms-editor/dist/

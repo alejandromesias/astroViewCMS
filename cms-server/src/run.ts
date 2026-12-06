@@ -13,6 +13,7 @@ import { createBundleStore } from './bundle/store.ts';
 import { loadConfig } from './config/load.ts';
 import { type CmsConfig, originsShareHost } from './config/schema.ts';
 import { type Env, loadSecrets, type Secrets } from './config/secrets.ts';
+import { type EditorDist, openEditorDist } from './editor/dist.ts';
 import { type EditorPage, loadEditorPage } from './editor/page.ts';
 import { openRepo, type Repo } from './git/ops.ts';
 import {
@@ -79,6 +80,8 @@ export interface RunDeps {
   loadSecrets: (dir: string, env: Env) => Promise<Secrets>;
   ensureRepo: (options: EnsureRepoOptions) => Promise<RepoState>;
   loadEditorPage: () => Promise<EditorPage>;
+  /** The built editor (cms-editor/dist/). Rejects with the build command when it is missing. */
+  openEditorDist: () => Promise<EditorDist>;
   directoryBundleSource: (dir: string) => BundleSource;
   sweepLeftovers: (options: SweepOptions) => Promise<SweepResult>;
   checkAstroResolves: (siteFolder: string) => string;
@@ -93,6 +96,7 @@ export const realDeps: RunDeps = {
   loadSecrets,
   ensureRepo,
   loadEditorPage,
+  openEditorDist: () => openEditorDist(),
   directoryBundleSource,
   sweepLeftovers,
   checkAstroResolves,
@@ -169,6 +173,8 @@ export async function run(
   deps: RunDeps = realDeps,
 ): Promise<Running> {
   const args = parseArgs(argv);
+  // First, so a start without `npm run build -w cms-editor` stops before the clone and the config work (3.0b).
+  const editorDist = await deps.openEditorDist();
   const config = await deps.loadConfig(args.configPath);
   const cmsPort = portOf('origins.cms', config.origins.cms);
   const previewPort = portOf('origins.preview', config.origins.preview);
@@ -326,7 +332,12 @@ export async function run(
     log: deps.logger,
   });
   const appDeps: AppDeps = {
-    editor: { page: editorPage, previewOrigin: config.origins.preview },
+    editor: {
+      page: editorPage,
+      dist: editorDist,
+      siteName: config.site,
+      previewOrigin: config.origins.preview,
+    },
     media,
     cmsOrigin: config.origins.cms,
     bundle: source,

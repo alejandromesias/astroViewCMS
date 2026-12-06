@@ -1,5 +1,32 @@
 import type { Hono } from 'hono';
+import type { EditorDist } from '../../src/editor/dist.ts';
 import { type AppDeps, createApp } from '../../src/http/app.ts';
+
+/** A small fake dist: an entry script and a stylesheet, as the built editor would name them. */
+export const FAKE_DIST_FILES: Readonly<Record<string, string>> = {
+  'main-abc123.js': 'export {};',
+  'main-abc123.css': 'body {}',
+};
+
+/** The /editor/ page and files of a fake build (the real reader is src/editor/dist.ts). */
+function fakeEditorDist(): EditorDist {
+  return {
+    html: (siteName) =>
+      Promise.resolve(
+        `<!doctype html><title>Editor</title><div id="app" data-site="${siteName}"></div>`,
+      ),
+    file: (name) => {
+      const text = FAKE_DIST_FILES[name];
+      if (text === undefined) return Promise.resolve(undefined);
+      return Promise.resolve({
+        body: new TextEncoder().encode(text),
+        contentType: name.endsWith('.css')
+          ? 'text/css; charset=utf-8'
+          : 'text/javascript; charset=utf-8',
+      });
+    },
+  };
+}
 
 export const PREVIEW_ORIGIN = 'http://preview.localhost:4401';
 
@@ -12,6 +39,8 @@ export function fakeAppDeps(): AppDeps {
         css: 'body {}',
         script: 'export {};',
       },
+      dist: fakeEditorDist(),
+      siteName: 'Test site',
       previewOrigin: PREVIEW_ORIGIN,
     },
     // Placeholder folders: no test in the app-level suite uploads through this.
