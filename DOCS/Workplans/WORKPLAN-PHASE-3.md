@@ -141,6 +141,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - *(Review amendment, new task.)* After PR #106 (the `LICENSE` file) merges: `"license": "Apache-2.0"` in the root `package.json` and in each workspace package's `package.json`, except `sample-site`, which keeps `"MIT"` and its own license file. The lockfile updates its package entries.
 - *(Readiness answers, 2026-12-05.)* PR #106 is merged (`46bdb86`). 3.8c goes before 3.0b and 3.8a, which also edit `package.json` files and the lockfile. 3.0b adds `"license": "Apache-2.0"` to the new `cms-editor/package.json` itself.
 - **Done when:** every `package.json` has the right `license` field, and `npm ci` and the fast checks pass.
+- **Result (2026-12-06):** PR #107, merged as `df675f1` (branch commit `c5670f3`). Root and the five workspaces set to `Apache-2.0`; `sample-site` stays `MIT`; lockfile 8 lines, no dependency changes. Reviewed by Reviewer-11.18 (approved, no findings); all seven checks passed (fast gates, e2e and browser, mutation on changed files, CodeQL, osv-scanner and its SARIF). Open: none. Worktree `avc-wt/3.8c` still present.
 
 ### Wave 16: shell and isolation
 
