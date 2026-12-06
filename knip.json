@@ -41,8 +41,7 @@
     },
     "cms-editor": {
       "entry": ["src/main.tsx", "src/**/*.test.{ts,tsx}", "scripts/*.test.ts"],
-      "project": ["src/**", "scripts/**"],
-      "ignoreDependencies": ["preview-contract"]
+      "project": ["src/**", "scripts/**"]
     },
     "cms-server": {
       "entry": ["src/**/*.test.ts", "test/**/*.test.ts", "editor/editor.ts", "editor/**/*.test.ts"],
