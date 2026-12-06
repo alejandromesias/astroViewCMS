@@ -83,6 +83,22 @@ describe('scrubberOf: paths', () => {
     expect(scrub(`read ${WIN_HOME}\\notes.txt`)).toBe('read ~\\notes.txt');
   });
 
+  it('does not cut a folder out of a longer name: a sibling of the site, a home that is a prefix of another', () => {
+    const scrub = scrubberOf({
+      secrets: [],
+      siteFolder: WIN_SITE,
+      homeFolder: WIN_HOME,
+    });
+    expect(scrub(`read ${WIN_SITE}2\\a.txt`)).toBe(
+      `read ${WIN_SITE}2\\a.txt`.replace(WIN_HOME, '~'),
+    );
+    expect(scrub('read C:\\Users\\alejandro\\x')).toBe(
+      'read C:\\Users\\alejandro\\x',
+    );
+    expect(scrub(`'${WIN_HOME}': not found`)).toBe("'~': not found");
+    expect(scrub(WIN_HOME)).toBe('~');
+  });
+
   it('shows the site folder before the home folder, so a site under home is only .', () => {
     const scrub = scrubberOf({
       secrets: [],

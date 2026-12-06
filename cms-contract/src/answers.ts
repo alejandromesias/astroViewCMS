@@ -44,7 +44,7 @@ export const documentListItemSchema = z.object({
   editable: z.boolean(),
   buildTime: z.boolean(),
   buildTimeFields: z.array(z.string()).readonly().optional(),
-  title: z.string().optional(),
+  title: z.string(),
   error: z.literal(true).optional(),
 });
 

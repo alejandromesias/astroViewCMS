@@ -29,8 +29,14 @@ export function scrubberOf({
     for (const [folder, name] of folders) {
       if (folder === '') continue;
       for (const form of new Set([folder, folder.replaceAll('\\', '/')]))
-        shown = shown.replaceAll(form, name);
+        shown = shown.replace(folderPattern(form), name);
     }
     return shown;
   };
+}
+
+// A folder matches only where its name ends: not before a name character, so `site` is not found in `site2`, nor `~` in `alejandro`.
+function folderPattern(folder: string): RegExp {
+  const escaped = folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`${escaped}(?![\\w.-])`, 'g');
 }

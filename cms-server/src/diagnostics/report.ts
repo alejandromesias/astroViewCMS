@@ -64,10 +64,14 @@ export async function diagnosticsOf(
     publish: { state: status.publish.state },
     errors: {
       build: nullableOf(status.build.error, (text) => scrub(firstLineOf(text))),
-      sync: nullableOf(status.syncError, scrub),
-      publish: nullableOf(status.publish.error, scrub),
-      swap: nullableOf(status.errors.swap, scrub),
-      protocolMismatch: nullableOf(status.errors.protocolMismatch, scrub),
+      sync: nullableOf(status.syncError, (text) => scrub(firstLineOf(text))),
+      publish: nullableOf(status.publish.error, (text) =>
+        scrub(firstLineOf(text)),
+      ),
+      swap: nullableOf(status.errors.swap, (text) => scrub(firstLineOf(text))),
+      protocolMismatch: nullableOf(status.errors.protocolMismatch, (text) =>
+        scrub(firstLineOf(text)),
+      ),
       upstreamBuildFailed:
         upstream === null
           ? null

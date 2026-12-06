@@ -81,6 +81,7 @@ describe('answer schemas accept the bodies the routes send', () => {
             format: 'json',
             editable: false,
             buildTime: true,
+            title: 'b',
             error: true,
           },
         ],
