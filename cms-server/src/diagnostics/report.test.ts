@@ -251,6 +251,32 @@ describe('diagnosticsOf', () => {
     expect(body.errors.publish).toBe(`read ${join('~', 'notes.txt')}`);
   });
 
+  it('hides the values of the remote query string wherever an error prints the URL', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo.git?token=sup3rsecret',
+        status: statusSource(
+          statusOf({
+            syncError: 'fetch https://host/repo.git?token=sup3rsecret failed',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fetch https://host/repo.git?token=*** failed',
+    );
+    expect(JSON.stringify(body)).not.toContain('sup3rsecret');
+  });
+
+  it('shows a local remote outside the site and the home folder by its last name only', async () => {
+    const body = await diagnosticsOf(
+      inputOf({ remote: '/srv/remotes/site.git' }),
+      OS,
+    );
+    expect(body.remote).toBe('<local path>/site.git');
+  });
+
   it('answers no bundle when the source has none', async () => {
     const body = await diagnosticsOf(
       inputOf({ bundle: { current: async () => null } }),

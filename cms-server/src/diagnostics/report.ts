@@ -11,7 +11,12 @@ import {
 import type { DiagnosticsBody, VersionsBody } from 'cms-contract';
 import type { BundleRef, BundleSource } from '../bundle/source.ts';
 import type { StatusSource } from '../preview/status.ts';
-import { credentialsOf, remoteForReport } from './remote.ts';
+import {
+  credentialsOf,
+  hideLocalPath,
+  queryValuesOf,
+  remoteForReport,
+} from './remote.ts';
 import { scrubberOf } from './scrub.ts';
 
 /** The operating system the report names. */
@@ -40,7 +45,11 @@ export async function diagnosticsOf(
   os: OsInfo = osInfoOf(),
 ): Promise<DiagnosticsBody> {
   const scrub = scrubberOf({
-    secrets: [...input.secrets, ...credentialsOf(input.remote)],
+    secrets: [
+      ...input.secrets,
+      ...credentialsOf(input.remote),
+      ...queryValuesOf(input.remote),
+    ],
     siteFolder: input.siteFolder,
     homeFolder: homedir(),
   });
@@ -53,7 +62,7 @@ export async function diagnosticsOf(
     site: input.site,
     versions: input.versions,
     os,
-    remote: scrub(remoteForReport(input.remote)),
+    remote: hideLocalPath(scrub(remoteForReport(input.remote))),
     bundle,
     build: {
       builder: status.builder,

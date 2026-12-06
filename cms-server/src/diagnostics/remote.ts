@@ -22,3 +22,28 @@ export function credentialsOf(remote: string): string[] {
       : [userInfo.slice(0, colon), userInfo.slice(colon + 1)];
   return parts.filter((part) => part !== '');
 }
+
+/** The values of a remote URL's query string that are long enough to be a secret and not a common letter (a value of one or
+ *  two characters would hide every such letter in a report). The query goes from the remote field, but a failed git
+ *  operation can print the whole URL in an error. */
+export function queryValuesOf(remote: string): string[] {
+  if (!SCHEME.test(remote)) return [];
+  const query = /\?([^#]*)/.exec(remote)?.[1] ?? '';
+  return query
+    .split('&')
+    .map((pair) => pair.slice(pair.indexOf('=') + 1))
+    .filter((value) => value.length >= 4);
+}
+
+const ABSOLUTE_PATH = /^(?:\/|[a-z]:[\\/]|\\\\)/i;
+
+/** A remote that is a local absolute path and was not made relative by the scrubber: only its last name shows, since
+ *  where it lives on this machine is not for a report. Any other remote is returned as it is. */
+export function hideLocalPath(remote: string): string {
+  if (!ABSOLUTE_PATH.test(remote)) return remote;
+  const name = remote
+    .split(/[\\/]/)
+    .filter((part) => part !== '')
+    .pop();
+  return `<local path>/${name ?? ''}`;
+}

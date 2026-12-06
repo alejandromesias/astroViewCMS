@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { credentialsOf, remoteForReport } from './remote.ts';
+import {
+  credentialsOf,
+  hideLocalPath,
+  queryValuesOf,
+  remoteForReport,
+} from './remote.ts';
 
 describe('remoteForReport', () => {
   it('removes the user, the password and the query string of a URL', () => {
@@ -100,5 +105,49 @@ describe('credentialsOf', () => {
   it('gives nothing for an scp-like or a local remote', () => {
     expect(credentialsOf('git@host:org/repo.git')).toEqual([]);
     expect(credentialsOf('/srv/remotes/repo.git')).toEqual([]);
+  });
+});
+
+describe('queryValuesOf', () => {
+  it('gives the values of the query string that are long enough to be a secret', () => {
+    expect(
+      queryValuesOf('https://host/repo.git?token=abcd1234&x=1&sig=wxyz'),
+    ).toEqual(['abcd1234', 'wxyz']);
+  });
+
+  it('gives a value of four characters and not one of three', () => {
+    expect(queryValuesOf('https://host/r.git?a=abcd&b=abc')).toEqual(['abcd']);
+  });
+
+  it('stops at the fragment', () => {
+    expect(queryValuesOf('https://host/r.git?a=abcdef#frag-ment')).toEqual([
+      'abcdef',
+    ]);
+  });
+
+  it('gives nothing without a query, and nothing for a remote with no scheme', () => {
+    expect(queryValuesOf('https://host/r.git')).toEqual([]);
+    expect(queryValuesOf('git@host:org/r.git?x=abcdef')).toEqual([]);
+  });
+});
+
+describe('hideLocalPath', () => {
+  it.each([
+    ['/srv/remotes/site.git', '<local path>/site.git'],
+    ['C:\\remotes\\site.git', '<local path>/site.git'],
+    ['c:/remotes/site.git', '<local path>/site.git'],
+    ['\\\\server\\share\\site.git', '<local path>/site.git'],
+  ])('shows only the last name of the absolute path %s', (path, shown) => {
+    expect(hideLocalPath(path)).toBe(shown);
+  });
+
+  it.each([
+    'https://host/repo.git',
+    'git@host:org/repo.git',
+    '.\\remote.git',
+    './remote.git',
+    '~/remote.git',
+  ])('keeps %s as it is', (remote) => {
+    expect(hideLocalPath(remote)).toBe(remote);
   });
 });
