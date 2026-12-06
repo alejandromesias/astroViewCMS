@@ -125,4 +125,42 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(root.querySelectorAll('li')).toHaveLength(2);
   });
+
+  it('gives a public image the thumbnail on the origin of the frame, and none without a usable address', async () => {
+    const session: DocumentSession = {
+      ...sessionStub(),
+      current: signal<OpenDocument | undefined>({
+        key: 'blog/a',
+        format: 'json',
+        tree: {
+          fields: [
+            {
+              kind: 'string',
+              publicImage: true,
+              path: 'image',
+              label: 'Image',
+              hidden: false,
+            },
+          ],
+        },
+      }),
+      value: signal<unknown>({ image: '/images/a.png' }),
+    };
+    const framed = await mounted(
+      { ...EMPTY, frameSrc: 'http://preview.localhost:4401/?preview_token=t' },
+      'Acme',
+      session,
+    );
+    expect(
+      framed.root.querySelector('img.thumbnail')?.getAttribute('src'),
+    ).toBe('http://preview.localhost:4401/images/a.png');
+    const notUrl = await mounted(
+      { ...EMPTY, frameSrc: 'not a url' },
+      'Acme',
+      session,
+    );
+    expect(notUrl.root.querySelector('img.thumbnail')).toBeNull();
+    const unframed = await mounted({ ...EMPTY }, 'Acme', session);
+    expect(unframed.root.querySelector('img.thumbnail')).toBeNull();
+  });
 });

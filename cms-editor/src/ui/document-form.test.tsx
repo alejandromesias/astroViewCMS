@@ -21,6 +21,10 @@ const SCHEMA = {
     kind: { type: 'string', enum: ['a', 'b'] },
     tags: { type: 'array', items: { type: 'string' } },
     hidden: { type: 'string', ui: { hidden: true } },
+    nickname: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    mood: { anyOf: [{ type: 'string', enum: ['a', 'b'] }, { type: 'null' }] },
+    notes: { type: 'string', ui: { widget: 'markdown' } },
+    day: { type: 'string', cms: 'date' },
   },
 };
 
@@ -47,6 +51,13 @@ function fakeFetch(): FetchLike {
         collections: [
           { name: 'blog', schema: SCHEMA },
           { name: 'fixtures', schema: SCHEMA, readOnly: true },
+          {
+            name: 'solo',
+            schema: {
+              type: 'object',
+              properties: { name: { type: 'string' } },
+            },
+          },
         ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
@@ -91,6 +102,55 @@ function fakeFetch(): FetchLike {
         buildTime: false,
         value: { site: 'x' },
       },
+      'blog/empty': {
+        key: 'blog/empty',
+        format: 'json',
+        editable: true,
+        revision: 'r6',
+        buildTime: false,
+        value: {},
+      },
+      'blog/paths': {
+        key: 'blog/paths',
+        format: 'json',
+        editable: true,
+        revision: 'r7',
+        buildTime: false,
+        value: { title: '/not-an-image', image: 'relative.png' },
+      },
+      'blog/mdx': {
+        key: 'blog/mdx',
+        format: 'mdx',
+        editable: true,
+        revision: 'r8',
+        buildTime: false,
+        value: { data: { title: 'T' }, body: 'Text' },
+      },
+      'blog/built': {
+        key: 'blog/built',
+        format: 'json',
+        editable: true,
+        revision: 'r9',
+        buildTime: false,
+        buildTimeFields: ['title'],
+        value: { title: 'B' },
+      },
+      'blog/unwritable': {
+        key: 'blog/unwritable',
+        format: 'json',
+        editable: false,
+        revision: 'r10',
+        buildTime: false,
+        value: { title: 'U' },
+      },
+      'solo/x': {
+        key: 'solo/x',
+        format: 'json',
+        editable: true,
+        revision: 'r11',
+        buildTime: false,
+        value: { name: 'n', extra: 1 },
+      },
     };
     const doc = docs[key];
     return doc === undefined
@@ -103,7 +163,11 @@ function fakeFetch(): FetchLike {
 }
 
 /** A form of an opened document, rendered into a detached element. */
-async function formOf(key: string, errors: readonly FieldError[] = []) {
+async function formOf(
+  key: string,
+  errors: readonly FieldError[] = [],
+  origin: string | null = PREVIEW,
+) {
   const store = createDraftStore();
   const changed = vi.fn();
   const session = createDocumentSession({
@@ -117,7 +181,7 @@ async function formOf(key: string, errors: readonly FieldError[] = []) {
     <DocumentForm
       session={session}
       errors={errors}
-      previewOrigin={PREVIEW}
+      previewOrigin={origin ?? undefined}
       strings={en}
     />,
     root,
@@ -160,6 +224,10 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
       'Flag',
       'Kind',
       'Tags',
+      'Nickname',
+      'Mood',
+      'Notes',
+      'Day',
       'extra',
     ]);
     expect(controlOf(root, 'Title').tagName).toBe('INPUT');
@@ -199,12 +267,14 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
     );
     expect(controlOf(root, 'extra').tagName).toBe('TEXTAREA');
     expect(root.textContent).not.toContain('Hidden');
-    expect(root.querySelector('.markdown')).toBeNull();
+    expect(root.querySelector('[id="field-%23body"]')).toBeNull();
   });
 
   it('gives the body of a Markdown document its own text area, in the monospace class', async () => {
     const { root, session } = await formOf('blog/md');
-    const body = root.querySelector<HTMLTextAreaElement>('textarea.markdown');
+    const body = root.querySelector<HTMLTextAreaElement>(
+      'textarea[id="field-%23body"]',
+    );
     expect(body?.value).toBe('Text');
     typeInto(body as HTMLElement, 'Changed');
     expect(session.value.value).toStrictEqual({
@@ -359,5 +429,228 @@ describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
       'Could not open the document: Unknown document',
     );
     expect(root.textContent).toContain(en.noDocumentOpen);
+  });
+});
+
+describe('DocumentForm: the widgets, their states and their ids (3.4a review)', () => {
+  it('gives each control the id of its path', async () => {
+    const { root } = await formOf('blog/a');
+    expect(root.querySelector('#field-title')?.tagName).toBe('INPUT');
+    expect(root.querySelector('#field-count')?.tagName).toBe('INPUT');
+  });
+
+  it('leaves the widgets of an editable document enabled', async () => {
+    const { root } = await formOf('blog/a');
+    expect((controlOf(root, 'Title') as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('shows the reason of a document the format does not write, and disables its widgets', async () => {
+    const { root } = await formOf('blog/unwritable');
+    expect(root.querySelector('p[role="note"]')?.textContent).toBe(
+      en.readOnlyFormat,
+    );
+    expect((controlOf(root, 'Title') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('shows no note and no alert for an editable document with no failure', async () => {
+    const { root } = await formOf('blog/a');
+    expect(root.querySelector('p[role="note"]')).toBeNull();
+    expect(root.querySelector('p[role="alert"]')).toBeNull();
+  });
+
+  it('shows a failed open above the form, and keeps the document that was open', async () => {
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    await session.open('blog/missing');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={PREVIEW}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
+      'Could not open the document: Unknown document',
+    );
+    expect(root.querySelector('h2')?.textContent).toBe(
+      en.editingDocument('blog/a'),
+    );
+  });
+
+  it('shows no document and no alert when none is open and none failed', () => {
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: createDraftStore(),
+      changed: vi.fn(),
+    });
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={PREVIEW}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('p[role="alert"]')).toBeNull();
+    expect(root.textContent).toContain(en.noDocumentOpen);
+  });
+
+  it('shows a message of the whole file in its field, not above the form', async () => {
+    const { root } = await formOf('data:src/config.json', [
+      { key: 'data:src/config.json', path: [], message: 'Whole wrong' },
+    ]);
+    expect(root.querySelector('section > p[role="alert"]')).toBeNull();
+    expect(root.querySelector('.field .error')?.textContent).toBe(
+      'Whole wrong',
+    );
+  });
+
+  it('keeps the other fields of a one-field schema, which is not a whole file', async () => {
+    const { root } = await formOf('solo/x');
+    expect(root.querySelector('fieldset legend')?.textContent).toBe(
+      'Other fields',
+    );
+    expect(controlOf(root, 'extra').tagName).toBe('TEXTAREA');
+  });
+
+  it('marks a widget invalid while it has an error, and only then', async () => {
+    const errors: FieldError[] = [
+      { key: 'blog/a', path: ['nickname'], message: 'N' },
+      { key: 'blog/a', path: ['description'], message: 'D' },
+      { key: 'blog/a', path: ['image'], message: 'I' },
+      { key: 'blog/a', path: ['notes'], message: 'M' },
+      { key: 'blog/a', path: ['count'], message: 'C' },
+      { key: 'blog/a', path: ['date'], message: 'Dt' },
+    ];
+    const { root } = await formOf('blog/a', errors);
+    for (const label of [
+      'Nickname',
+      'Description',
+      'Image',
+      'Notes',
+      'Count',
+      'Date',
+    ])
+      expect(controlOf(root, label).getAttribute('aria-invalid')).toBe('true');
+    for (const label of ['Title', 'Day'])
+      expect(controlOf(root, label).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('writes the edits of a text area, a public image and a Markdown field to their fields', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Description'), 'new text');
+    typeInto(controlOf(root, 'Image'), '/images/b.png');
+    typeInto(controlOf(root, 'Notes'), '# head');
+    expect(session.value.value).toMatchObject({
+      description: 'new text',
+      image: '/images/b.png',
+      notes: '# head',
+    });
+  });
+
+  it('writes null when a nullable text is cleared, and "" when a required text is cleared', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Nickname'), 'Ann');
+    expect(session.value.value).toMatchObject({ nickname: 'Ann' });
+    typeInto(controlOf(root, 'Nickname'), '');
+    expect(session.value.value).toMatchObject({ nickname: null });
+    typeInto(controlOf(root, 'Title'), '');
+    expect(session.value.value).toMatchObject({ title: '' });
+  });
+
+  it('offers a clear choice only for a nullable select, and writes null for it', async () => {
+    const { root, session } = await formOf('blog/a');
+    const kind = controlOf(root, 'Kind') as HTMLSelectElement;
+    const mood = controlOf(root, 'Mood') as HTMLSelectElement;
+    expect([...kind.options].map((option) => option.value)).toStrictEqual([
+      'a',
+      'b',
+    ]);
+    expect([...mood.options].map((option) => option.value)).toStrictEqual([
+      '',
+      'a',
+      'b',
+    ]);
+    typeInto(mood, 'b', 'change');
+    typeInto(mood, '', 'change');
+    expect(session.value.value).toMatchObject({ mood: null });
+  });
+
+  it('shows an absent value empty or unchecked, and marks no absent optional field', async () => {
+    const { root } = await formOf('blog/empty');
+    const count = controlOf(root, 'Count') as HTMLInputElement;
+    expect(count.value).toBe('');
+    expect(count.closest('.field')?.getAttribute('data-invalid')).toBeNull();
+    expect((controlOf(root, 'Flag') as HTMLInputElement).checked).toBe(false);
+    expect((controlOf(root, 'Title') as HTMLInputElement).value).toBe('');
+  });
+
+  it('shows an absent date-time as a date-time input, and an absent date as a date input', async () => {
+    const { root } = await formOf('blog/empty');
+    expect((controlOf(root, 'Date') as HTMLInputElement).type).toBe(
+      'datetime-local',
+    );
+    expect((controlOf(root, 'Day') as HTMLInputElement).type).toBe('date');
+  });
+
+  it('writes null for a cleared date', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Date'), '', 'change');
+    expect(session.value.value).toMatchObject({ date: null });
+  });
+
+  it('writes nothing for a number it cannot read', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'Count'), 'Infinity', 'change');
+    expect(session.value.value).toMatchObject({ count: 2 });
+  });
+
+  it('gives no thumbnail without a preview origin, nor to a path that is not on the site', async () => {
+    const { root } = await formOf('blog/a', [], null);
+    expect(root.querySelector('img.thumbnail')).toBeNull();
+    const relative = await formOf('blog/paths');
+    expect(relative.root.querySelector('img.thumbnail')).toBeNull();
+  });
+
+  it('gives the note of a build-time field and of an MDX body, and no note to a plain field', async () => {
+    const built = await formOf('blog/built');
+    expect(
+      controlOf(built.root, 'Title').closest('.field')?.querySelector('.note')
+        ?.textContent,
+    ).toBe(en.appliesAfterRebuild);
+    const mdx = await formOf('blog/mdx');
+    expect(
+      mdx.root
+        .querySelector('[id="field-%23body"]')
+        ?.closest('.field')
+        ?.querySelector('.note')?.textContent,
+    ).toBe(en.bodyPreviewAfterSave);
+    expect(
+      controlOf(mdx.root, 'Title').closest('.field')?.querySelector('.note'),
+    ).toBeNull();
+  });
+
+  it('marks the json text invalid while it does not parse, and shows what was typed', async () => {
+    const { root, session } = await formOf('blog/a');
+    const tags = controlOf(root, 'Tags') as HTMLTextAreaElement;
+    typeInto(tags, '["y",');
+    await settled();
+    expect(tags.value).toBe('["y",');
+    expect(tags.getAttribute('aria-invalid')).toBe('true');
+    expect(tags.getAttribute('spellcheck')).toBeNull();
+    typeInto(tags, '["y"]');
+    await settled();
+    expect(tags.getAttribute('aria-invalid')).toBeNull();
+    expect(tags.closest('.field')?.getAttribute('data-invalid')).toBeNull();
+    expect(session.value.value).toMatchObject({ tags: ['y'] });
   });
 });

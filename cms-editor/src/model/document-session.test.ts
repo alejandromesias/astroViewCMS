@@ -33,6 +33,23 @@ const DOCUMENTS: Record<string, unknown> = {
     buildTime: false,
     value: { site: 'x' },
   },
+  'blog/locked': {
+    key: 'blog/locked',
+    format: 'json',
+    editable: false,
+    revision: 'r-l',
+    buildTime: false,
+    value: { title: 'L' },
+  },
+  'blog/built': {
+    key: 'blog/built',
+    format: 'json',
+    editable: true,
+    revision: 'r-b',
+    buildTime: false,
+    buildTimeFields: ['title'],
+    value: { title: 'B' },
+  },
   'fixtures/f': {
     key: 'fixtures/f',
     format: 'json',
@@ -70,9 +87,10 @@ function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
 describe('createDocumentSession.open', () => {
   it('reads the document and builds its field tree from the schema of its collection', async () => {
     const fetchImpl = fakeFetch();
-    const { session } = sessionWith(fetchImpl);
+    const { session, store } = sessionWith(fetchImpl);
     await session.open('blog/a');
     const open = session.current.value;
+    expect(store.entry('blog/a')?.peek().baseRevision).toBe('r-a');
     expect(open?.key).toBe('blog/a');
     expect(open?.format).toBe('md');
     expect(open?.tree.fields).toStrictEqual([
@@ -122,14 +140,18 @@ describe('createDocumentSession.open', () => {
     await session.open('fixtures/f');
     expect(session.current.value?.tree.readOnly).toBe('collection');
     expect(store.entry('fixtures/f')?.peek().value).toBeUndefined();
+    expect(store.entry('fixtures/f')?.peek().baseRevision).toBe('');
   });
 
   it('keeps the failure of the schema read, and leaves the open document as it was', async () => {
-    const fetchImpl = vi.fn<FetchLike>(async () =>
-      Response.json(
-        { error: 'unavailable', message: 'The server is busy' },
-        { status: 503 },
-      ),
+    const documents = fakeFetch();
+    const fetchImpl = vi.fn<FetchLike>(async (...args) =>
+      args[0] === '/api/schema'
+        ? Response.json(
+            { error: 'unavailable', message: 'The server is busy' },
+            { status: 503 },
+          )
+        : documents(...args),
     );
     const { session } = sessionWith(fetchImpl);
     await session.open('blog/a');
@@ -176,6 +198,46 @@ describe('createDocumentSession.open', () => {
       data: { title: 3 },
       body: 'Text',
     });
+  });
+
+  it('drops the failure of an earlier open whose schema read answers after a later open', async () => {
+    const schemaAnswers: Array<(response: Response) => void> = [];
+    const documents = fakeFetch();
+    const fetchImpl = vi.fn<FetchLike>(async (...args) => {
+      if (args[0] === '/api/schema')
+        return new Promise<Response>((resolve) => schemaAnswers.push(resolve));
+      return documents(...args);
+    });
+    const { session } = sessionWith(fetchImpl);
+    const first = session.open('blog/a');
+    await vi.waitFor(() => expect(schemaAnswers).toHaveLength(1));
+    const second = session.open('data:src/config.json');
+    await vi.waitFor(() => expect(schemaAnswers).toHaveLength(2));
+    schemaAnswers[1]?.(Response.json(SCHEMA));
+    await second;
+    schemaAnswers[0]?.(
+      Response.json(
+        { error: 'unavailable', message: 'The server is busy' },
+        { status: 503 },
+      ),
+    );
+    await first;
+    expect(session.failure.value).toBeUndefined();
+    expect(session.current.value?.key).toBe('data:src/config.json');
+  });
+
+  it('gives a document the format does not write the reason "format"', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/locked');
+    expect(session.current.value?.tree.readOnly).toBe('format');
+  });
+
+  it('gives the build-time note of a field the schema lists as built', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/built');
+    expect(session.current.value?.tree.fields[0]?.note).toBe(
+      'applies-after-rebuild',
+    );
   });
 
   it('keeps the last open when an earlier open answers last', async () => {
