@@ -3,6 +3,7 @@
   "type": "module",
   "version": "0.0.1",
   "private": true,
+  "license": "Apache-2.0",
   "scripts": {
     "build": "node src/build.ts sites/sample-site.config.ts",
     "start": "node src/start.ts sites/sample-site.config.ts",
