@@ -148,3 +148,26 @@ describe('createPreviewController', () => {
     expect(timer.queued).toStrictEqual([]);
   });
 });
+
+describe('the media of the envelope', () => {
+  it('sends the media as a copy, taken when the envelope is set', () => {
+    const { timer, post, controller } = setup();
+    const media: Record<
+      string,
+      { url: string; width: number; height: number; format: string }
+    > = {
+      '/img/a.png': { url: '/img/a.png', width: 2, height: 3, format: 'png' },
+    };
+    controller.setEnvelope({ documents: {}, media });
+    media['/img/b.png'] = {
+      url: '/img/b.png',
+      width: 1,
+      height: 1,
+      format: 'png',
+    };
+    timer.fire();
+    expect(post.mock.calls[0]?.[0].media).toStrictEqual({
+      '/img/a.png': { url: '/img/a.png', width: 2, height: 3, format: 'png' },
+    });
+  });
+});
