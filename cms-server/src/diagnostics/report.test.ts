@@ -28,6 +28,7 @@ function statusOf(overrides: Partial<StatusBody> = {}): StatusBody {
     changesetSize: null,
     publish: { state: 'idle', error: null },
     renderMode: 'shared',
+    renderSpares: null,
     errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
     ...overrides,
   };
@@ -62,6 +63,7 @@ function inputOf(overrides: Partial<DiagnosticsInput> = {}): DiagnosticsInput {
   return {
     site: 'demo',
     versions: VERSIONS,
+    renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: 10 },
     remote: 'https://host/repo.git',
     siteFolder: SITE_FOLDER,
     secrets: ['preview-token-value', 'preview-internal-value'],
@@ -89,6 +91,9 @@ describe('diagnosticsOf', () => {
       build: { builder: 'on', state: 'idle', failedCommit: null },
       sync: { lastSync: null },
       publish: { state: 'idle' },
+      renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: 10 },
+      renderMode: 'shared',
+      renderSpares: null,
       errors: {
         build: null,
         sync: null,
@@ -98,6 +103,25 @@ describe('diagnosticsOf', () => {
         upstreamBuildFailed: null,
       },
     });
+  });
+
+  it('shows the configured isolation and the mode the preview last rendered in, as the status has them', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        renderIsolation: { mode: 'auto', spares: 0, idleMinutes: 15 },
+        status: statusSource(
+          statusOf({ renderMode: 'auto (checking)', renderSpares: 1 }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.renderIsolation).toStrictEqual({
+      mode: 'auto',
+      spares: 0,
+      idleMinutes: 15,
+    });
+    expect(body.renderMode).toBe('auto (checking)');
+    expect(body.renderSpares).toBe(1);
   });
 
   it('answers every status error that is set, in its own field', async () => {

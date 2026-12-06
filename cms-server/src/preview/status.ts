@@ -74,6 +74,8 @@ export interface StatusOptions {
   readonly node: () => ReturnType<Supervisor['status']>;
   /** The render isolation mode to show (render-mode.ts), read on each snapshot. */
   readonly renderMode: () => RenderModeName;
+  /** The warm spares the node keeps (render-mode.ts), or null before it has answered. */
+  readonly renderSpares: () => number | null;
   readonly changedPaths: () => Promise<readonly unknown[]>;
 }
 
@@ -93,7 +95,7 @@ interface Values {
 
 /** Makes the status holder. Its fields start empty, and the builder's state is `off` when the builder is off. */
 export function createStatus(options: StatusOptions): Status {
-  const { builder, node, renderMode, changedPaths } = options;
+  const { builder, node, renderMode, renderSpares, changedPaths } = options;
   const values: Values = {
     buildState: builder === 'off' ? 'off' : 'idle',
     buildError: null,
@@ -181,6 +183,7 @@ export function createStatus(options: StatusOptions): Status {
         syncError: values.syncError,
         renamed: values.renamed,
         renderMode: renderMode(),
+        renderSpares: renderSpares(),
         changesetSize: await changesetSize(),
         publish: values.publish,
         errors: {

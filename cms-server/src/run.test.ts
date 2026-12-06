@@ -179,6 +179,7 @@ function harness(
     readRenderIsolation: vi.fn(async (_file: string) => ({
       mode: options.renderIsolation?.mode ?? 'auto',
       spares: options.renderIsolation?.spares ?? 2,
+      idleMinutes: options.renderIsolation?.idleMinutes ?? 15,
     })),
     logger: log,
   };
@@ -323,12 +324,13 @@ describe('run', () => {
           site: {
             site: 'sample-site',
             previewOrigin: PREVIEW_ORIGIN,
-            renderIsolation: { mode: 'auto', spares: 2 },
+            renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
             versions: expect.objectContaining({ protocol: 2 }),
           },
           diagnostics: {
             site: 'sample-site',
             versions: expect.objectContaining({ protocol: 2 }),
+            renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
             remote: 'C:/remotes/sample-site.git',
             siteFolder: configDir,
             secrets: [

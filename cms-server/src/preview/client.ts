@@ -45,8 +45,9 @@ interface PreviewClientOptions {
   readonly nodeState: () => ReturnType<Supervisor['status']>['state'];
   /** The status snapshot. It is read only when the node is not ready, to name the build or node error. */
   readonly status: StatusSource;
-  /** Gets the `x-avc-render-mode` header of every answer of the node (null when it has none), so the status can show the mode. */
-  readonly onRenderMode?: (header: string | null) => void;
+  /** Gets the `x-avc-render-mode` and `x-avc-render-spares` headers of every answer of the node (null when it has none), so the
+   *  status can show them. */
+  readonly onRenderMode?: (mode: string | null, spares: string | null) => void;
   /** The HTTP call. Default: the global fetch. */
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
@@ -104,7 +105,10 @@ export function createPreviewClient(
         body,
         signal: AbortSignal.timeout(timeoutMs),
       });
-      onRenderMode(response.headers.get('x-avc-render-mode'));
+      onRenderMode(
+        response.headers.get('x-avc-render-mode'),
+        response.headers.get('x-avc-render-spares'),
+      );
       return response;
     } catch {
       // The node can stop between the state check and the call, so a refused connection is no answer either.

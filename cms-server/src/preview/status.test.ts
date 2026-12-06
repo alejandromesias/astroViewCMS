@@ -20,6 +20,7 @@ function optionsOf(overrides: Partial<StatusOptions> = {}): StatusOptions {
     builder: 'on',
     node: () => READY,
     renderMode: () => 'shared',
+    renderSpares: () => null,
     changedPaths: () => Promise.resolve([{ path: 'a.md' }, { path: 'b.md' }]),
     ...overrides,
   };
@@ -38,6 +39,7 @@ describe('the status snapshot', () => {
       changesetSize: 2,
       publish: { state: 'idle', error: null },
       renderMode: 'shared',
+      renderSpares: null,
       errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
     });
   });
@@ -48,6 +50,14 @@ describe('the status snapshot', () => {
     expect((await status.snapshot()).renderMode).toBe('auto (checking)');
     mode = 'fresh';
     expect((await status.snapshot()).renderMode).toBe('fresh');
+  });
+
+  it('shows the spare count as the reader gives it, read on each snapshot', async () => {
+    let spares: number | null = null;
+    const status = createStatus(optionsOf({ renderSpares: () => spares }));
+    expect((await status.snapshot()).renderSpares).toBeNull();
+    spares = 1;
+    expect((await status.snapshot()).renderSpares).toBe(1);
   });
 
   it('with the builder off, its state is off', async () => {
@@ -184,6 +194,7 @@ describe('the setters', () => {
       changesetSize: 2,
       publish: { state: 'failed', error: 'The remote refused the push' },
       renderMode: 'shared',
+      renderSpares: null,
       errors: {
         protocolMismatch: 'Bundle b-1 speaks protocol 1',
         upstreamBuildFailed: UPSTREAM,

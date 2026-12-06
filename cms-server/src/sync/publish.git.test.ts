@@ -139,6 +139,7 @@ async function rigOf(options: RigOptions = {}): Promise<Rig> {
   const status = createStatus({
     builder: 'on',
     renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => ({
       state: 'ready',
       port: 4401,

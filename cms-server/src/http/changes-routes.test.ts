@@ -793,6 +793,7 @@ describe('PUT /api/changes: the publish gate (2.10l)', () => {
     const status = createStatus({
       builder: 'off',
       renderMode: () => 'shared',
+      renderSpares: () => null,
       node: () => ({
         state: 'ready',
         port: 4401,

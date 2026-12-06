@@ -9,20 +9,30 @@ const loaderOf = (module: unknown) => async () => module;
 
 describe('readRenderIsolation', () => {
   it.each([
-    [{ default: { root: '.' } }, { mode: 'auto', spares: 2 }],
-    [{ default: { renderIsolation: 'fresh' } }, { mode: 'fresh', spares: 2 }],
-    [{ default: { renderIsolation: 'shared' } }, { mode: 'shared', spares: 2 }],
+    [{ default: { root: '.' } }, { mode: 'auto', spares: 2, idleMinutes: 15 }],
     [
-      { default: { renderIsolation: { mode: 'fresh', spares: 1 } } },
-      { mode: 'fresh', spares: 1 },
+      { default: { renderIsolation: 'fresh' } },
+      { mode: 'fresh', spares: 2, idleMinutes: 15 },
+    ],
+    [
+      { default: { renderIsolation: 'shared' } },
+      { mode: 'shared', spares: 2, idleMinutes: 15 },
+    ],
+    [
+      {
+        default: {
+          renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: 15 },
+        },
+      },
+      { mode: 'fresh', spares: 1, idleMinutes: 15 },
     ],
     [
       { default: { renderIsolation: { spares: 0 } } },
-      { mode: 'auto', spares: 0 },
+      { mode: 'auto', spares: 0, idleMinutes: 15 },
     ],
-    [{}, { mode: 'auto', spares: 2 }],
-    [{ default: null }, { mode: 'auto', spares: 2 }],
-    [{ default: 'text' }, { mode: 'auto', spares: 2 }],
+    [{}, { mode: 'auto', spares: 2, idleMinutes: 15 }],
+    [{ default: null }, { mode: 'auto', spares: 2, idleMinutes: 15 }],
+    [{ default: 'text' }, { mode: 'auto', spares: 2, idleMinutes: 15 }],
   ])('reads %j as %j', async (module, expected) => {
     expect(await readRenderIsolation(FILE, loaderOf(module))).toEqual(expected);
   });
@@ -81,11 +91,12 @@ describe('readRenderIsolation with the real import', () => {
     const file = path.join(dir, 'site.config.mjs');
     fs.writeFileSync(
       file,
-      "export default { root: '.', renderIsolation: { mode: 'fresh', spares: 1 } };\n",
+      "export default { root: '.', renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: 15 } };\n",
     );
     expect(await readRenderIsolation(file)).toEqual({
       mode: 'fresh',
       spares: 1,
+      idleMinutes: 15,
     });
   });
 
@@ -103,6 +114,7 @@ describe('readRenderIsolation with the real import', () => {
     expect(await readRenderIsolation(sample)).toEqual({
       mode: 'auto',
       spares: 2,
+      idleMinutes: 15,
     });
   });
 });

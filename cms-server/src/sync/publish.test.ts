@@ -120,6 +120,7 @@ function rig(options: RigOptions = {}) {
   const status: Status = createStatus({
     builder: 'on',
     renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => ({
       state: 'ready',
       port: 4401,

@@ -246,6 +246,7 @@ async function rigOf(options: RigOptions = {}) {
   const status: Status = createStatus({
     builder: 'on',
     renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => supervisor.status(),
     changedPaths: () => Promise.resolve([]),
   });

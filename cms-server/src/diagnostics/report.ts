@@ -8,7 +8,11 @@ import {
   platform as osPlatform,
   release as osRelease,
 } from 'node:os';
-import type { DiagnosticsBody, VersionsBody } from 'cms-contract';
+import type {
+  DiagnosticsBody,
+  RenderIsolationBody,
+  VersionsBody,
+} from 'cms-contract';
 import type { BundleRef, BundleSource } from '../bundle/source.ts';
 import type { StatusSource } from '../preview/status.ts';
 import {
@@ -29,6 +33,8 @@ export interface OsInfo {
 export interface DiagnosticsInput {
   readonly site: string;
   readonly versions: VersionsBody;
+  /** The render isolation settings of the site config. */
+  readonly renderIsolation: RenderIsolationBody;
   /** `git.remote` as the config has it: its credentials and query are removed before it is shown. */
   readonly remote: string;
   /** The folder of cms.config.ts, which the report shows as `.`. */
@@ -71,6 +77,9 @@ export async function diagnosticsOf(
     },
     sync: { lastSync: status.lastSync },
     publish: { state: status.publish.state },
+    renderIsolation: input.renderIsolation,
+    renderMode: status.renderMode,
+    renderSpares: status.renderSpares,
     errors: {
       build: nullableOf(status.build.error, (text) => scrub(firstLineOf(text))),
       sync: nullableOf(status.syncError, (text) => scrub(firstLineOf(text))),

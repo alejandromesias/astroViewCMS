@@ -8,6 +8,7 @@ function statusOf() {
   return createStatus({
     builder: 'off',
     renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => ({
       state: 'ready',
       port: 4401,

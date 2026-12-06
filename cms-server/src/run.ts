@@ -218,6 +218,7 @@ export async function run(
     builder: args.bundleDir === undefined ? 'on' : 'off',
     node: () => supervisor.status(),
     renderMode: () => renderMode.current(),
+    renderSpares: () => renderMode.spares(),
     changedPaths: () => openedRepo.changedPaths(),
   });
   // The publish gate (2.10l): one per app, shared by the saves, the poll loop and the publish.
@@ -305,7 +306,7 @@ export async function run(
     secret: secrets.previewInternalSecret,
     nodeState: () => supervisor.status().state,
     status,
-    onRenderMode: (header) => renderMode.record(header),
+    onRenderMode: (mode, spares) => renderMode.record(mode, spares),
   });
   const media: MediaFiles = {
     stagingDir: join(siteDir, 'staging'),
@@ -371,6 +372,7 @@ export async function run(
     diagnostics: {
       site: config.site,
       versions,
+      renderIsolation,
       remote: config.remote,
       siteFolder: configDir,
       secrets: [secrets.previewTokenSecret, secrets.previewInternalSecret],

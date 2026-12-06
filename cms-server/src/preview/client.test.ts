@@ -52,6 +52,7 @@ function statusOf(
   const status = createStatus({
     builder: 'on',
     renderMode: () => 'shared',
+    renderSpares: () => null,
     node: () => ({
       state: 'failed',
       port: PORT,
@@ -299,13 +300,13 @@ describe('the render mode header', () => {
   };
 
   function recordingClient(fetch: Fetch) {
-    const seen: Array<string | null> = [];
+    const seen: Array<[string | null, string | null]> = [];
     const client = createPreviewClient({
       port: PORT,
       secret: SECRET,
       nodeState: () => 'ready',
       status: statusOf(null, null),
-      onRenderMode: (header) => seen.push(header),
+      onRenderMode: (mode, spares) => seen.push([mode, spares]),
       fetch,
     });
     return { client, seen };
@@ -316,7 +317,7 @@ describe('the render mode header', () => {
       withMode(answer(204), 'fresh'),
     );
     await client.warm();
-    expect(seen).toEqual(['fresh']);
+    expect(seen).toEqual([['fresh', null]]);
   });
 
   it('hands the header of a validate answer to the listener, whatever its status', async () => {
@@ -328,8 +329,18 @@ describe('the render mode header', () => {
         withMode(answer(status, body), 'shared'),
       );
       await client.validate(DOCUMENTS, MEDIA);
-      expect(seen).toEqual(['shared']);
+      expect(seen).toEqual([['shared', null]]);
     }
+  });
+
+  it('hands over the spares header with the mode header', async () => {
+    const { client, seen } = recordingClient(async () => {
+      const response = withMode(answer(204), 'fresh');
+      response.headers.set('x-avc-render-spares', '1');
+      return response;
+    });
+    await client.warm();
+    expect(seen).toEqual([['fresh', '1']]);
   });
 
   it('hands over null when the answer has no header, and also for an answer the client then rejects', async () => {
@@ -337,17 +348,17 @@ describe('the render mode header', () => {
     expect(await errorOf(client.warm())).toBeInstanceOf(
       PreviewUnavailableError,
     );
-    expect(seen).toEqual([null]);
+    expect(seen).toEqual([[null, null]]);
   });
 
   it('does not call the listener when the node is not ready, or the call fails', async () => {
-    const seen: Array<string | null> = [];
+    const seen: Array<[string | null, string | null]> = [];
     const refused = createPreviewClient({
       port: PORT,
       secret: SECRET,
       nodeState: () => 'ready',
       status: statusOf(null, null),
-      onRenderMode: (header) => seen.push(header),
+      onRenderMode: (mode, spares) => seen.push([mode, spares]),
       fetch: async () => {
         throw new Error('refused');
       },
@@ -358,7 +369,7 @@ describe('the render mode header', () => {
       secret: SECRET,
       nodeState: () => 'starting',
       status: statusOf(null, null),
-      onRenderMode: (header) => seen.push(header),
+      onRenderMode: (mode, spares) => seen.push([mode, spares]),
       fetch: async () => answer(204),
     });
     await errorOf(notReady.warm());

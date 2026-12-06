@@ -96,6 +96,8 @@ export const statusBodySchema = z.object({
   // The render isolation mode the preview runs in (3.0d): the mode the node last rendered in (`fresh` or `shared`), or
   // `auto (checking)` while `auto` has not decided yet. Until the first answer of the node it is the configured mode.
   renderMode: z.enum(['fresh', 'shared', 'auto (checking)']),
+  // The warm spares the preview keeps, after its memory cap (the node's own answer), or null until it has answered.
+  renderSpares: z.number().int().min(0).max(2).nullable(),
   errors: z.object({
     protocolMismatch: z.string().nullable(),
     // 2.10f: the origin tip that does not build, and its first error (the shape of PublishFailure's firstError), or null.
@@ -133,6 +135,8 @@ export type VersionsBody = z.infer<typeof versionsSchema>;
 export const renderIsolationSchema = z.object({
   mode: z.enum(['fresh', 'shared', 'auto']),
   spares: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  // The editing session ends after this many minutes with no render or warm call, and the render workers exit (3.0d).
+  idleMinutes: z.number().positive(),
 });
 
 export type RenderIsolationBody = z.infer<typeof renderIsolationSchema>;
@@ -175,6 +179,10 @@ export const diagnosticsAnswerSchema = z.object({
   }),
   sync: z.object({ lastSync: z.string().nullable() }),
   publish: z.object({ state: publishStateSchema }),
+  // The render isolation the site config sets (mode, spares, idle minutes) and the mode the preview last rendered in (3.0d).
+  renderIsolation: renderIsolationSchema,
+  renderMode: statusBodySchema.shape.renderMode,
+  renderSpares: statusBodySchema.shape.renderSpares,
   errors: z.object({
     build: z.string().nullable(),
     sync: z.string().nullable(),

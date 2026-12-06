@@ -38,6 +38,9 @@ const DIAGNOSTICS = {
   build: { builder: 'on', state: 'idle', failedCommit: null },
   sync: { lastSync: null },
   publish: { state: 'idle' },
+  renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
+  renderMode: 'shared',
+  renderSpares: null,
   errors: {
     build: null,
     sync: null,
@@ -182,7 +185,7 @@ describe('answer schemas accept the bodies the routes send', () => {
       {
         site: 'demo',
         previewOrigin: 'http://preview.localhost:4401',
-        renderIsolation: { mode: 'auto', spares: 2 },
+        renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         versions: VERSIONS,
       },
     ],
@@ -192,7 +195,7 @@ describe('answer schemas accept the bodies the routes send', () => {
       {
         site: 'demo',
         previewOrigin: 'http://preview.localhost:4401',
-        renderIsolation: { mode: 'auto', spares: 2 },
+        renderIsolation: { mode: 'auto', spares: 2, idleMinutes: 15 },
         versions: { ...VERSIONS, astro: null },
       },
     ],
@@ -460,6 +463,7 @@ function statusBody(): Record<string, unknown> {
     changesetSize: null,
     publish: { state: 'idle', error: null },
     renderMode: 'shared',
+    renderSpares: null,
     errors: { protocolMismatch: null, upstreamBuildFailed: null, swap: null },
   };
 }
@@ -542,7 +546,7 @@ describe('the render isolation fields (3.0d)', () => {
   const site = {
     site: 'demo',
     previewOrigin: 'http://preview.localhost:4401',
-    renderIsolation: { mode: 'fresh', spares: 1 },
+    renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: 15 },
     versions: { avc: '0.1.0', protocol: 2, astro: null, node: '26.0.0' },
   };
 
@@ -554,15 +558,52 @@ describe('the render isolation fields (3.0d)', () => {
     ['no renderIsolation', { ...site, renderIsolation: undefined }],
     [
       'a mode that is not one',
-      { ...site, renderIsolation: { mode: 'always', spares: 2 } },
+      {
+        ...site,
+        renderIsolation: { mode: 'always', spares: 2, idleMinutes: 15 },
+      },
     ],
-    ['spares 3', { ...site, renderIsolation: { mode: 'fresh', spares: 3 } }],
+    [
+      'spares 3',
+      {
+        ...site,
+        renderIsolation: { mode: 'fresh', spares: 3, idleMinutes: 15 },
+      },
+    ],
     ['spares -1', { ...site, renderIsolation: { mode: 'fresh', spares: -1 } }],
     [
       'spares as text',
       { ...site, renderIsolation: { mode: 'fresh', spares: '1' } },
     ],
-    ['no spares', { ...site, renderIsolation: { mode: 'fresh' } }],
+    [
+      'no spares',
+      { ...site, renderIsolation: { mode: 'fresh', idleMinutes: 15 } },
+    ],
+    [
+      'no idleMinutes',
+      { ...site, renderIsolation: { mode: 'fresh', spares: 1 } },
+    ],
+    [
+      'idleMinutes 0',
+      {
+        ...site,
+        renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: 0 },
+      },
+    ],
+    [
+      'idleMinutes -5',
+      {
+        ...site,
+        renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: -5 },
+      },
+    ],
+    [
+      'idleMinutes as text',
+      {
+        ...site,
+        renderIsolation: { mode: 'fresh', spares: 1, idleMinutes: '15' },
+      },
+    ],
   ])('refuses GET /api/site with %s', (_name, body) => {
     expect(siteAnswerSchema.safeParse(body).success).toBe(false);
   });
@@ -571,7 +612,7 @@ describe('the render isolation fields (3.0d)', () => {
     expect(
       siteAnswerSchema.safeParse({
         ...site,
-        renderIsolation: { mode, spares: 0 },
+        renderIsolation: { mode, spares: 0, idleMinutes: 15 },
       }).success,
     ).toBe(true);
   });
@@ -593,4 +634,28 @@ describe('the render isolation fields (3.0d)', () => {
       ).toBe(false);
     },
   );
+
+  it.each([null, 0, 1, 2])('takes the status spare count %j', (spares) => {
+    expect(statusBodySchema.shape.renderSpares.safeParse(spares).success).toBe(
+      true,
+    );
+  });
+
+  it.each([3, -1, 1.5, '1', undefined, true])(
+    'refuses the status spare count %j',
+    (spares) => {
+      expect(
+        statusBodySchema.shape.renderSpares.safeParse(spares).success,
+      ).toBe(false);
+    },
+  );
+
+  it('carries the isolation in GET /api/diagnostics', () => {
+    expect(diagnosticsAnswerSchema.safeParse(DIAGNOSTICS).success).toBe(true);
+    for (const missing of ['renderIsolation', 'renderMode', 'renderSpares']) {
+      const body: Record<string, unknown> = { ...DIAGNOSTICS };
+      delete body[missing];
+      expect(diagnosticsAnswerSchema.safeParse(body).success).toBe(false);
+    }
+  });
 });
