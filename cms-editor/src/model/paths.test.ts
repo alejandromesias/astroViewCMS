@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getPath, setPath } from './paths.ts';
+import { getPath, isRefusedKey, setPath } from './paths.ts';
 
 describe('getPath', () => {
   it('reads a value by string and number keys, and returns the root for an empty path', () => {
@@ -37,6 +37,19 @@ describe('getPath', () => {
       expect(getPath(root, [key, 'inner'])).toBeUndefined();
     },
   );
+});
+
+describe('isRefusedKey', () => {
+  it('refuses the keys that could change a prototype or call one, and no other', () => {
+    expect(
+      ['__proto__', 'constructor', 'toString'].map((key) => isRefusedKey(key)),
+    ).toStrictEqual([true, true, true]);
+    expect(
+      ['title', 'valueOf', 'hasOwnProperty', ''].map((key) =>
+        isRefusedKey(key),
+      ),
+    ).toStrictEqual([false, false, false, false]);
+  });
 });
 
 describe('setPath', () => {

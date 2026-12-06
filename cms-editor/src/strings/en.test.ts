@@ -25,6 +25,14 @@ describe('en', () => {
       'Not valid JSON: Unexpected end',
     );
     expect(en.otherFields).toBe('Other fields');
+    expect(en.yes).toBe('Yes');
+    expect(en.no).toBe('No');
+    expect(en.documentUnreadable('bad')).toBe(
+      'This file could not be read: bad',
+    );
+    expect(en.refusedKey).toBe(
+      'The editor cannot write this key, so this field is read-only.',
+    );
     expect(en.clearChoice).toBe('None');
     expect(en.lastValidVersion).toBe(
       'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',

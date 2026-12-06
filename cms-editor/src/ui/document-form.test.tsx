@@ -692,13 +692,32 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
   it('clears a nullable boolean to null, and shows the blank state for null', async () => {
     const { root, session } = await formOf('blog/a');
     const pending = controlOf(root, 'Pending') as HTMLSelectElement;
+    // An absent value shows the blank choice, not a value the select does not have.
+    expect(pending.selectedIndex).toBe(0);
     typeInto(pending, 'true', 'change');
     expect(session.value.value).toMatchObject({ pending: true });
     typeInto(pending, '', 'change');
     expect(session.value.value).toMatchObject({ pending: null });
+    session.write(['pending'], true);
+    await settled();
+    expect(
+      (controlOf(root, 'Pending') as HTMLSelectElement).selectedIndex,
+    ).toBe(1);
     session.write(['pending'], null);
     await settled();
     expect((controlOf(root, 'Pending') as HTMLSelectElement).value).toBe('');
+    expect(
+      (controlOf(root, 'Pending') as HTMLSelectElement).selectedIndex,
+    ).toBe(0);
+    session.write(['pending'], true);
+    await settled();
+    session.write(['pending'], undefined);
+    await settled();
+    expect(
+      (controlOf(root, 'Pending') as HTMLSelectElement).selectedIndex,
+    ).toBe(0);
+    typeInto(controlOf(root, 'Pending'), 'false', 'change');
+    expect(session.value.value).toMatchObject({ pending: false });
     session.write(['pending'], false);
     await settled();
     expect((controlOf(root, 'Pending') as HTMLSelectElement).value).toBe(
