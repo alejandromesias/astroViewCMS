@@ -1,0 +1,14 @@
+# gitleaks config: scanned by .githooks/pre-commit (staged changes) and by hand (`gitleaks git .`).
+# Only the default rules plus the allowlist below; see DOCS/Guidelines/CI-PIPELINE.md.
+title = "astroViewCMS"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake tokens in test fixtures (no real credential is stored in the repo)"
+paths = [
+  '''cms-server/test/fixtures/bundle/documents\.json''',
+  '''preview-render-server/src/serve/gate\.test\.ts''',
+  '''preview-render-server/test/e2e/gated-node\.e2e\.test\.ts''',
+]
