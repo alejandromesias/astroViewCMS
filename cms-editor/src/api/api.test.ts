@@ -824,6 +824,12 @@ describe('waitForNewBundle', () => {
     expect(pause.mock.calls).toEqual([[250], [250]]);
   });
 
+  it('does not take a status with no bundle id for a new bundle', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () => statusWith(null));
+    const changed = await waitForNewBundle(fetchImpl, 'b1', 2, async () => {});
+    expect(changed).toBe(false);
+  });
+
   it('resolves false after the given number of polls', async () => {
     const fetchImpl = vi.fn<FetchLike>(async () => statusWith('b1'));
     const changed = await waitForNewBundle(fetchImpl, 'b1', 3, async () => {});

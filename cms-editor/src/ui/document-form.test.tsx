@@ -25,6 +25,7 @@ const SCHEMA = {
     mood: { anyOf: [{ type: 'string', enum: ['a', 'b'] }, { type: 'null' }] },
     notes: { type: 'string', ui: { widget: 'markdown' } },
     day: { type: 'string', cms: 'date' },
+    pending: { anyOf: [{ type: 'boolean' }, { type: 'null' }] },
   },
 };
 
@@ -143,6 +144,14 @@ function fakeFetch(): FetchLike {
         buildTime: false,
         value: { title: 'U' },
       },
+      'blog/broken': {
+        key: 'blog/broken',
+        format: 'json',
+        editable: false,
+        revision: null,
+        buildTime: false,
+        error: { code: 'parse-error', message: 'Unexpected token' },
+      },
       'solo/x': {
         key: 'solo/x',
         format: 'json',
@@ -228,6 +237,7 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
       'Mood',
       'Notes',
       'Day',
+      'Pending',
       'extra',
     ]);
     expect(controlOf(root, 'Title').tagName).toBe('INPUT');
@@ -652,5 +662,44 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     expect(tags.getAttribute('aria-invalid')).toBeNull();
     expect(tags.closest('.field')?.getAttribute('data-invalid')).toBeNull();
     expect(session.value.value).toMatchObject({ tags: ['y'] });
+  });
+
+  it('shows an absent text as empty, also after it had a value', async () => {
+    const { root, session } = await formOf('blog/a');
+    session.write(['title'], undefined);
+    await settled();
+    expect((controlOf(root, 'Title') as HTMLInputElement).value).toBe('');
+  });
+
+  it('clears a nullable boolean to null, and shows the blank state for null', async () => {
+    const { root, session } = await formOf('blog/a');
+    const pending = controlOf(root, 'Pending') as HTMLSelectElement;
+    typeInto(pending, 'true', 'change');
+    expect(session.value.value).toMatchObject({ pending: true });
+    typeInto(pending, '', 'change');
+    expect(session.value.value).toMatchObject({ pending: null });
+    session.write(['pending'], null);
+    await settled();
+    expect((controlOf(root, 'Pending') as HTMLSelectElement).value).toBe('');
+    session.write(['pending'], false);
+    await settled();
+    expect((controlOf(root, 'Pending') as HTMLSelectElement).value).toBe(
+      'false',
+    );
+  });
+
+  it('shows the parse error of a file that does not parse, and edits nothing', async () => {
+    const { root } = await formOf('blog/broken');
+    expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
+      en.documentUnreadable('Unexpected token'),
+    );
+    expect(root.querySelector('p[role="note"]')).toBeNull();
+    expect((controlOf(root, 'Title') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('marks no widget invalid when it has no error', async () => {
+    const { root } = await formOf('blog/a');
+    for (const label of ['Description', 'Image', 'Notes', 'Count'])
+      expect(controlOf(root, label).getAttribute('aria-invalid')).toBeNull();
   });
 });

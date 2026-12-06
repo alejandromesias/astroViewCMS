@@ -58,7 +58,7 @@ export function DocumentForm({
   const { tree } = open;
   // A document with one field of the whole file (path '') is edited as one json field: no body, no other fields.
   const whole = tree.fields.length === 1 && tree.fields[0]?.path === '';
-  const disabled = tree.readOnly !== undefined;
+  const disabled = tree.readOnly !== undefined || open.unreadable !== undefined;
   const readOnly =
     tree.readOnly === 'collection'
       ? strings.readOnlyCollection
@@ -82,6 +82,9 @@ export function DocumentForm({
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
       <h2>{strings.editingDocument(open.key)}</h2>
+      {open.unreadable !== undefined && (
+        <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
+      )}
       {readOnly !== undefined && <p role="note">{readOnly}</p>}
       {!whole && messages.has('') && <p role="alert">{messages.get('')}</p>}
       <div key={open.key}>

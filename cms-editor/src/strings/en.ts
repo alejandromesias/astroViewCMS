@@ -62,6 +62,9 @@ export const en: Strings = {
   invalidJson: (text) => `Not valid JSON: ${text}`,
   otherFields: 'Other fields',
   clearChoice: 'None',
+  yes: 'Yes',
+  no: 'No',
+  documentUnreadable: (text) => `This file could not be read: ${text}`,
   lastValidVersion:
     'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
   thumbnailOf: (path) => `Thumbnail of ${path}`,

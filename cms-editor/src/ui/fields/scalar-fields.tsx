@@ -139,7 +139,29 @@ export function NumberField(props: FieldProps) {
   );
 }
 
+/** A nullable boolean: a select with a clear choice that writes null, as a nullable enum has (PHASE-3-DESIGN 5.2). */
+export function NullableBooleanField(props: FieldProps) {
+  return (
+    <FieldFrame {...props}>
+      <select
+        id={props.id}
+        value={typeof props.value === 'boolean' ? String(props.value) : ''}
+        disabled={props.disabled}
+        onChange={(event) => {
+          const text = event.currentTarget.value;
+          props.onChange(text === '' ? null : text === 'true');
+        }}
+      >
+        <option value="">{props.strings.clearChoice}</option>
+        <option value="true">{props.strings.yes}</option>
+        <option value="false">{props.strings.no}</option>
+      </select>
+    </FieldFrame>
+  );
+}
+
 export function CheckboxField(props: FieldProps) {
+  if (props.nullable) return <NullableBooleanField {...props} />;
   return (
     <FieldFrame {...props}>
       <input

@@ -291,6 +291,34 @@ describe('the shell and the node', () => {
     expect(h.shell.view.value.status?.saved).toBeUndefined();
   });
 
+  it('keeps the status of an origin-only view empty, however the node answers', async () => {
+    let answer: unknown = statusBody('ready');
+    const h = harness({
+      replies: (url) => {
+        if (url.startsWith('/api/status')) return { status: 200, body: answer };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return {
+          status: 403,
+          body: { error: 'cross-origin', message: 'not origins.cms' },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.originOnly).toBe(true));
+    const statusBefore = h.shell.view.value.status;
+    answer = { ...statusBody('ready'), changesetSize: 9 };
+    const statusCalls = () =>
+      h.calls.filter((url) => url.startsWith('/api/status')).length;
+    const before = statusCalls();
+    await vi.waitFor(() => {
+      h.fireTimers();
+      expect(statusCalls()).toBeGreaterThan(before);
+    });
+    await settle();
+    expect(h.shell.view.value.status).toBe(statusBefore);
+  });
+
   it('asks again on the next read after a failed URL request, and says why', async () => {
     let refused = true;
     const h = harness({

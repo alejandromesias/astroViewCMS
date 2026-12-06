@@ -59,6 +59,11 @@ export interface Strings {
   readonly otherFields: string;
   /** The blank choice of a nullable enum: it writes null. */
   readonly clearChoice: string;
+  /** The two values of a nullable boolean's select. */
+  readonly yes: string;
+  readonly no: string;
+  /** Shown above the form of a document whose file does not parse; the parser's message is the argument. */
+  readonly documentUnreadable: (text: string) => string;
   /** Shown over the preview after a refused draft (422): the frame shows the last valid version. */
   readonly lastValidVersion: string;
   readonly thumbnailOf: (path: string) => string;

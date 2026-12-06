@@ -17,6 +17,8 @@ export interface OpenDocument {
   readonly key: string;
   readonly format: DocumentBody['format'];
   readonly tree: FieldTree;
+  /** The message of the file's parse error, when the file does not parse: the form shows it and edits nothing. */
+  readonly unreadable?: string;
 }
 
 export interface DocumentSession {
@@ -101,7 +103,12 @@ export function createDocumentSession(
         value: dataOf(isMarkdown(doc.format), shown),
       });
       failure.value = undefined;
-      current.value = { key: doc.key, format: doc.format, tree };
+      current.value = {
+        key: doc.key,
+        format: doc.format,
+        tree,
+        ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
+      };
     },
 
     write(path, next) {
@@ -119,7 +126,10 @@ function recordOf(
 ): Pick<DocumentRecord, 'format' | 'editable' | 'buildTimeFields'> {
   return {
     format: doc.format,
-    ...(doc.editable ? {} : { editable: false as const }),
+    // A file that does not parse is not editable, but the form shows its error, not the format reason (3.4a review).
+    ...(doc.editable || doc.error !== undefined
+      ? {}
+      : { editable: false as const }),
     ...(doc.buildTimeFields === undefined
       ? {}
       : { buildTimeFields: [...doc.buildTimeFields] }),

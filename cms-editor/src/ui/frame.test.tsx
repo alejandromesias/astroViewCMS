@@ -72,4 +72,17 @@ describe('Frame', () => {
     button?.click();
     expect(shell.reload).toHaveBeenCalledOnce();
   });
+
+  it('shows the last valid note only while the frame shows the last valid version', () => {
+    const plain = mount({ ...EMPTY, frameSrc: 'http://preview.localhost/' });
+    expect(plain.root.textContent).not.toContain(en.lastValidVersion);
+    const lastValid = mount({
+      ...EMPTY,
+      frameSrc: 'http://preview.localhost/',
+      lastValid: true,
+    });
+    expect(lastValid.root.querySelector('p[role="status"]')?.textContent).toBe(
+      en.lastValidVersion,
+    );
+  });
 });

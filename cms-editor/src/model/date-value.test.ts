@@ -97,6 +97,24 @@ describe('dateValueOf: a date keeps the form of the value it replaces (WORKPLAN 
     );
   });
 
+  it('writes a date alone when the stored value is a date alone, even for a date-time field', () => {
+    expect(dateValueOf('2026-01-02T06:30', '2025-04-04', true)).toBe(
+      '2026-01-02',
+    );
+  });
+
+  it('writes no seconds when the stored value has none', () => {
+    expect(dateValueOf('2026-01-02T06:30', '2025-04-04T05:00Z', true)).toBe(
+      '2026-01-02T06:30Z',
+    );
+  });
+
+  it('writes the seconds that a stored fraction implies', () => {
+    expect(dateValueOf('2026-01-02T06:30', '2025-04-04T05:00.5Z', true)).toBe(
+      '2026-01-02T06:30:00.5Z',
+    );
+  });
+
   it('refuses an input that is not a date, and a date-time that does not exist', () => {
     expect(dateValueOf('soon', '2025-04-04', false)).toBeUndefined();
     expect(dateValueOf('2026-13-45T10:00', undefined, true)).toBeUndefined();

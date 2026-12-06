@@ -41,6 +41,14 @@ const DOCUMENTS: Record<string, unknown> = {
     buildTime: false,
     value: { title: 'L' },
   },
+  'blog/broken': {
+    key: 'blog/broken',
+    format: 'json',
+    editable: false,
+    revision: null,
+    buildTime: false,
+    error: { code: 'parse-error', message: 'Unexpected token' },
+  },
   'blog/built': {
     key: 'blog/built',
     format: 'json',
@@ -224,6 +232,13 @@ describe('createDocumentSession.open', () => {
     await first;
     expect(session.failure.value).toBeUndefined();
     expect(session.current.value?.key).toBe('data:src/config.json');
+  });
+
+  it('gives a file that does not parse its error, and no read-only reason', async () => {
+    const { session } = sessionWith(fakeFetch());
+    await session.open('blog/broken');
+    expect(session.current.value?.unreadable).toBe('Unexpected token');
+    expect(session.current.value?.tree.readOnly).toBeUndefined();
   });
 
   it('gives a document the format does not write the reason "format"', async () => {
