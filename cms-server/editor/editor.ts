@@ -31,8 +31,11 @@ import {
   saveChanges,
   uploadMedia,
   waitForNewBundle,
-} from './api.ts';
-import { replaceStagingUrls, stagingPaths } from './media.ts';
+} from '../../cms-editor/src/api/api.ts';
+import {
+  replaceStagingUrls,
+  stagingPaths,
+} from '../../cms-editor/src/api/media.ts';
 import {
   failureMessages,
   failureText,
@@ -41,7 +44,7 @@ import {
   publishMessages,
   saveMessages,
   statusMessages,
-} from './messages.ts';
+} from '../../cms-editor/src/api/messages.ts';
 import {
   type PublishStatus,
   previewChanging,
@@ -49,7 +52,7 @@ import {
   publishStatusOf,
   startStatusPolling,
   withoutFailedPublish,
-} from './status.ts';
+} from '../../cms-editor/src/api/status.ts';
 
 export const RENDER_DELAY_MS = 120;
 

@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@preact/signals": "2.11.4",
-    "preact": "11.2.0"
+    "cms-contract": "*",
+    "preact": "11.2.0",
+    "preview-contract": "*"
   },
   "devDependencies": {
     "happy-dom": "^21.0.4",

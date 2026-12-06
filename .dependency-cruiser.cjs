@@ -70,6 +70,8 @@ module.exports = {
           '^cms-editor/',
           '^sample-site/',
         ],
+        // 3.0c: the test editor imports the moved logic by relative path. 3.5b deletes the editor and this exception.
+        pathNot: '^cms-editor/src/api/',
       },
     },
     {

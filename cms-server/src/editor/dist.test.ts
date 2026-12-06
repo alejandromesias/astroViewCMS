@@ -28,6 +28,19 @@ describe('renderEditorHtml', () => {
     expect(html).toMatch(/^<!doctype html>/);
   });
 
+  it('links two stylesheets in the manifest order, before the entry script', () => {
+    const html = renderEditorHtml(
+      { ...MANIFEST, css: ['b.css', 'a.css'] },
+      'x',
+    );
+    const links = html.match(/<link [^>]*>/g);
+    expect(links).toEqual([
+      '<link rel="stylesheet" href="/editor/b.css" />',
+      '<link rel="stylesheet" href="/editor/a.css" />',
+    ]);
+    expect(html.indexOf('/editor/a.css')).toBeLessThan(html.indexOf('<script'));
+  });
+
   it('has no stylesheet link when the build made none', () => {
     expect(renderEditorHtml({ ...MANIFEST, css: [] }, 'x')).not.toContain(
       '<link',
@@ -74,6 +87,49 @@ describe('openEditorDist', () => {
     );
     await writeFile(path.join(dir, 'manifest.json'), '{');
     await expect(openEditorDist(dir)).rejects.toThrow(SyntaxError);
+  });
+
+  it.each([
+    ['null', null],
+    ['a number', 7],
+    ['a string', 'manifest'],
+    ['an array', [MANIFEST]],
+    ['an entry that is not a string', { ...MANIFEST, entry: 1 }],
+    ['an entry that is null', { ...MANIFEST, entry: null }],
+    ['css that is not a list', { ...MANIFEST, css: 'main-aaa.css' }],
+    ['css that is null', { ...MANIFEST, css: null }],
+    [
+      'css with a name that is not a string',
+      { ...MANIFEST, css: ['a.css', 2] },
+    ],
+    ['files that is not a list', { ...MANIFEST, files: 'main-aaa.js' }],
+    ['files that is an object', { ...MANIFEST, files: { 0: 'main-aaa.js' } }],
+    [
+      'files with a name that is not a string',
+      { ...MANIFEST, files: ['main-aaa.js', null] },
+    ],
+    ['no entry', { css: MANIFEST.css, files: MANIFEST.files }],
+    ['no css', { entry: MANIFEST.entry, files: MANIFEST.files }],
+    ['no files', { entry: MANIFEST.entry, css: MANIFEST.css }],
+  ])('rejects a manifest with %s', async (_what, manifest) => {
+    await build(manifest);
+    await expect(openEditorDist(dir)).rejects.toThrow(
+      `${path.join(dir, 'manifest.json')} is not a cms-editor manifest`,
+    );
+  });
+
+  it('accepts a manifest with empty lists', async () => {
+    await build({ entry: 'main-aaa.js', css: [], files: [] });
+    const dist = await openEditorDist(dir);
+    expect(await dist.html('s')).toContain('/editor/main-aaa.js');
+    expect(await dist.file('main-aaa.js')).toBeUndefined();
+  });
+
+  it('serves a file named only by its extension when the manifest lists it', async () => {
+    await build({ ...MANIFEST, files: [...MANIFEST.files, '.js'] });
+    await writeFile(path.join(dir, '.js'), 'x');
+    const served = await (await openEditorDist(dir)).file('.js');
+    expect(served?.contentType).toBe('text/javascript; charset=utf-8');
   });
 
   it('serves the listed files with their types, and nothing else', async () => {

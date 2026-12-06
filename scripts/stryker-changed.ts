@@ -103,7 +103,7 @@ function plan(options: Options): { plan: Plan; mergeBase: string | undefined } {
   let mergeBase: string | undefined;
   let changed: string[];
   if (options.all) {
-    changed = gitLines(['ls-files', '--', '*.ts']);
+    changed = gitLines(['ls-files', '--', '*.ts', '*.tsx']);
   } else {
     const found = spawnSync(
       'git',

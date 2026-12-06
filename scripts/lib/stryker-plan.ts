@@ -31,9 +31,13 @@ const RULES: ReadonlyArray<{ group: string; prefixes: readonly string[] }> = [
     prefixes: ['cms-server/src/codecs/', 'cms-server/src/schema/'],
   },
   { group: 'cms-server', prefixes: ['cms-server/src/'] },
-  // The browser editor is not under cms-server/src/ (WORKPLAN 2.11e).
-  { group: 'cms-editor', prefixes: ['cms-server/editor/'] },
-  // The new editor SPA (3.0b). A new name: 3.0c moves the test editor's logic here and re-points `cms-editor`.
+  // The editor's API, messages, media and status logic (moved to cms-editor/src/api/ by 3.0c) and the test editor
+  // that still imports it (cms-server/editor/, WORKPLAN 2.11e; 3.5b deletes it). Before the SPA rule: first match wins.
+  {
+    group: 'cms-editor',
+    prefixes: ['cms-editor/src/api/', 'cms-server/editor/'],
+  },
+  // The rest of the editor SPA (3.0b).
   { group: 'cms-editor-app', prefixes: ['cms-editor/src/'] },
 ];
 
@@ -59,17 +63,18 @@ export function isMutated(file: string, patterns: readonly string[]): boolean {
 }
 
 // The source a changed file stands for: a changed foo.test.ts counts as a change to foo.ts (only when
-// foo.ts exists); a changed .ts file is its own source; anything else has no source.
+// foo.ts exists; likewise foo.test.tsx and foo.tsx, 3.0c); a changed .ts or .tsx file is its own source; anything
+// else has no source.
 export function sourceOf(
   changed: string,
   exists: (file: string) => boolean = existsSync,
 ): string | undefined {
-  const TEST = '.test.ts';
-  if (changed.endsWith(TEST)) {
-    const source = `${changed.slice(0, -TEST.length)}.ts`;
+  const test = /\.test\.(tsx?)$/.exec(changed);
+  if (test?.[1]) {
+    const source = `${changed.slice(0, -test[0].length)}.${test[1]}`;
     return exists(source) ? source : undefined;
   }
-  return changed.endsWith('.ts') ? changed : undefined;
+  return /\.tsx?$/.test(changed) ? changed : undefined;
 }
 
 export interface Plan {
