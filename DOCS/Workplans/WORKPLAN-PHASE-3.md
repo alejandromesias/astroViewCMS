@@ -2,7 +2,7 @@
 
 Written 2026-12-05 by the architect, after `phase-2-closed` (`684f65b`, record `4fc86a5`). It turns [PHASE-3-DESIGN.md](../Designs/PHASE-3-DESIGN.md) into tasks and waves.
 
-**Status: approved by the user, 2026-12-05,** with the decisions of section 3. Wave 15 can start. **Review amendments (2026-12-05):** a review before wave 15 fixed gaps in the tasks below; each fixed place is marked *(review amendment)*. Task 3.8c is new (the license fields, D34).
+**Status: approved by the user, 2026-12-05,** with the decisions of section 3. Wave 15 is closed; wave 16 is next. **Review amendments (2026-12-05):** a review before wave 15 fixed gaps in the tasks below; each fixed place is marked *(review amendment)*. Task 3.8c is new (the license fields, D34).
 
 ## 1. Goal and done-when
 
@@ -148,6 +148,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - *(Readiness answers, 2026-12-05.)* PR #106 is merged (`46bdb86`). 3.8c goes before 3.0b and 3.8a, which also edit `package.json` files and the lockfile. 3.0b adds `"license": "Apache-2.0"` to the new `cms-editor/package.json` itself.
 - **Done when:** every `package.json` has the right `license` field, and `npm ci` and the fast checks pass.
 - **Result (2026-12-06):** PR #107, merged as `df675f1` (branch commit `c5670f3`). Root and the five workspaces set to `Apache-2.0`; `sample-site` stays `MIT`; lockfile 8 lines, no dependency changes. Reviewed by Reviewer-11.18 (approved, no findings); all seven checks passed (fast gates, e2e and browser, mutation on changed files, CodeQL, osv-scanner and its SARIF). Open: none. Worktree `avc-wt/3.8c` still present.
+
+**Wave 15 closed (2026-12-06).** All seven tasks merged (3.0a spike, 3.8c, 3.8a, 3.0b, 3.0c, 3.1a, 3.1b). `mutation-full` run 47614450731 on `3fd046b` (all code of the wave; later commits are docs) is green: overall 94.53 (floor 75), every listed file at or above 80. New files: cms-editor/src/api/* 96.25 to 98.80, cms-editor/src/model/* 85.71 to 100, `field-tree.ts` 95.36, `display-name.ts` 93.55, `dist.ts` 95.00, and `app.tsx` 100.00 (1 of 1 mutants): `.tsx` files are scored in CI, so the open point from 3.0b and 3.0c is closed. Architect review of the wave: no blocker; the fixes it found are in 3.4a (nullable fields) and PHASE-3-DESIGN 5.2, 5.4 and 6.2. The tag `wave-15-closed` is pushed on the user's go.
 
 ### Wave 16: shell and isolation
 
