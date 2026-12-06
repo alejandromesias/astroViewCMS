@@ -30,6 +30,7 @@ Do this only when a new wave starts.
    - For a coding task, start a subagent in its own worktree (`npm run worktree -- new <id> <slug>`). Use Haiku at xhigh effort, or Sonnet at medium effort for a complex task.
    - Do a task that is not coding yourself.
    - Subagents commit and push their task branch. They do not open pull requests. They push once the work is ready for review, not after every commit.
+   - **Mutation testing runs in CI, not in the builder's task** (`DOCS/Guidelines/TESTING-RECOMMENDATIONS.md`, section 7). Put this in every coding brief: the builder never runs Stryker (no `npx stryker run`, and no local run unless CI is down), pushes once when reviewable, and the `mutation on changed files` job on the PR scores the change. A branch with no PR yet uses the `mutation-branch` workflow. A red mutation job is read from the job log, then fixed with tests, never with a threshold, a waiver or an exclusion.
 3. **Check.** Review each subagent's work yourself. Send it back to the same subagent until it is right. If the branch breaks or the work gets muddy, fix it yourself.
 4. **Escalate.** If a task fails, gives an unexpected result, or changes later tasks, ask the Architect and tell the user. Wait for the user before you build tasks that depend on it.
 5. **Open the pull request.** When you are satisfied, open it (`gh pr create`) and send the Reviewer:
