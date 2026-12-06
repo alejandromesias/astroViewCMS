@@ -7,6 +7,7 @@ How to start `cms-server` on a site repo, from the config to the first save and 
 - Node 26 (`.node-version`), then `npm ci` at the repo root.
 - Create `cms.config.ts` at the repo root (gitignored). Start from `cms.config.example.ts`.
 - The config file must sit inside the workspace (the repo root does). The clone of the site is made under the config's folder, and `astro` must resolve from there: a config outside the workspace stops the start with `dependencies-missing`.
+- Build the editor first: `npm run build -w cms-editor`, or start with the root `npm start`, which builds it. `npm start -w cms-server` and `dev:remote` do not, and refuse to start without `cms-editor/dist/`.
 - Run `npm run doctor` to check the machine before the first start: Node version, git, the two `*.localhost` names, the two ports, the config's place, the remote, and the site's packages. Each failed check prints its fix.
 
 ## 2. The config (`cms.config.ts`)

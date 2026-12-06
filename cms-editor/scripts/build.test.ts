@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { OutputAsset, OutputChunk } from 'rolldown';
@@ -10,6 +10,7 @@ import {
   type EditorManifest,
   findNodeImports,
   manifestFrom,
+  pruneStale,
 } from './build.ts';
 
 function chunk(fileName: string, isEntry: boolean, code = ''): OutputChunk {
@@ -104,3 +105,23 @@ describe.skipIf(!existsSync(path.join(DEFAULT_OUT_DIR, 'manifest.json')))(
     });
   },
 );
+
+describe('pruneStale', () => {
+  it('deletes the files and folders the manifest does not list, and keeps the listed ones and manifest.json', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'cms-editor-prune-'));
+    try {
+      await writeFile(path.join(dir, 'main-new.js'), 'new');
+      await writeFile(path.join(dir, 'main-old.js'), 'old');
+      await writeFile(path.join(dir, 'manifest.json'), '{}');
+      await mkdir(path.join(dir, 'old-dir'));
+      await pruneStale(dir, {
+        entry: 'main-new.js',
+        css: [],
+        files: ['main-new.js'],
+      });
+      expect(readdirSync(dir).sort()).toEqual(['main-new.js', 'manifest.json']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

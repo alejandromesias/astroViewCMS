@@ -1,7 +1,8 @@
 // Bundles the editor (src/main.tsx) into dist/ with rolldown: content-hashed file names and a manifest.json that names
 // them. `npm run build -w cms-editor` builds once; `-- --watch` rebuilds on every change and rewrites the manifest
 // after each rebuild. cms-server serves dist/ and runs no bundler (PHASE-3-DESIGN 5.1).
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type OutputAsset,
@@ -56,6 +57,18 @@ async function writeManifest(
   await rename(`${target}.tmp`, target);
 }
 
+/** Deletes the files of `dir` that the manifest does not list (the hashed files of an earlier watch build), and keeps manifest.json. */
+export async function pruneStale(
+  dir: string,
+  manifest: EditorManifest,
+): Promise<void> {
+  const keep = new Set([...manifest.files, 'manifest.json']);
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (!keep.has(entry.name))
+      await rm(join(dir, entry.name), { recursive: true, force: true });
+  }
+}
+
 /** Runs after each write of the bundle (a build, or a rebuild in watch mode): refuses a `node:` import, writes the manifest. */
 function manifestPlugin(dir: string): Plugin {
   return {
@@ -71,7 +84,9 @@ function manifestPlugin(dir: string): Plugin {
           );
         }
       }
-      await writeManifest(dir, manifestFrom(output));
+      const manifest = manifestFrom(output);
+      await writeManifest(dir, manifest);
+      await pruneStale(dir, manifest);
     },
   };
 }

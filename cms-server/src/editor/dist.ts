@@ -2,6 +2,7 @@
 // manifest.json; this module only reads those files, runs no bundler, and never imports cms-editor. The /editor/ HTML is
 // made from the manifest, which is read again when its mtime changes (so the watch build's rebuilds show at once).
 import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The build command a missing dist/ names. */
@@ -84,7 +85,7 @@ ${styles}  </head>
 export async function openEditorDist(
   dir: string = DEFAULT_DIST_DIR,
 ): Promise<EditorDist> {
-  const manifestPath = `${dir.replace(/[/]+$/, '')}/manifest.json`;
+  const manifestPath = join(dir, 'manifest.json');
   let cached: { mtimeMs: number; manifest: Manifest } | undefined;
 
   async function manifest(): Promise<Manifest> {
@@ -117,9 +118,7 @@ export async function openEditorDist(
       if (contentType === undefined) return undefined;
       if (!(await manifest()).files.includes(name)) return undefined;
       return {
-        body: await readFile(
-          `${manifestPath.slice(0, -'manifest.json'.length)}${name}`,
-        ),
+        body: await readFile(join(dir, name)),
         contentType,
       };
     },

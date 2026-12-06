@@ -97,7 +97,7 @@ describe('editor routes', () => {
       const response = await createTestApp(fakeAppDeps()).request('/editor/', {
         headers: { host: 'evil.example' },
       });
-      expect(response.status).not.toBe(200);
+      expect(response.status).toBe(421);
     });
   });
 });
