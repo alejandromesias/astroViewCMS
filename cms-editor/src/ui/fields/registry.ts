@@ -1,6 +1,6 @@
 // The field registry (PHASE-3-DESIGN 5.2): the widget of each field node, by its kind. The table is the one place that
 // names a widget; the form renders whatever this returns. A kind the editor does not build yet (an image, a reference, a
-// list, a group, a union) is a json field for now (WORKPLAN 3.4a; 3.4b to 3.4d build them).
+// union) is a json field for now. Container widgets are rendered recursively by the form.
 import type { ComponentType } from 'preact';
 import type { FieldNode } from '../../model/field-tree.ts';
 import type { FieldProps } from './field-props.ts';
@@ -16,7 +16,7 @@ import {
   TextLineField,
 } from './scalar-fields.tsx';
 
-/** The widgets the form has. */
+/** The widgets of scalar fields. A list and a group are rendered by the form itself. */
 export type WidgetName =
   | 'text-line'
   | 'public-image'
@@ -28,8 +28,14 @@ export type WidgetName =
   | 'date'
   | 'json';
 
-/** The widget of a field node, by its kind. */
-export function widgetOf(node: FieldNode): WidgetName {
+/** A field node a scalar widget renders: every kind but a list and a group. */
+export type ScalarNode = Exclude<
+  FieldNode,
+  { readonly kind: 'list' | 'group' }
+>;
+
+/** The widget of a scalar field node, by its kind. */
+export function widgetOf(node: ScalarNode): WidgetName {
   switch (node.kind) {
     case 'string':
       return node.publicImage === true ? 'public-image' : 'text-line';
@@ -47,8 +53,6 @@ export function widgetOf(node: FieldNode): WidgetName {
       return 'date';
     case 'image':
     case 'reference':
-    case 'list':
-    case 'group':
     case 'union':
     case 'json':
       return 'json';

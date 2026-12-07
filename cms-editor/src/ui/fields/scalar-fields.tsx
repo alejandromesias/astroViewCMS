@@ -1,6 +1,6 @@
 // The widgets of the scalar kinds (PHASE-3-DESIGN 5.2): one line of text, a text area, Markdown, an enum's select, a number, a
 // boolean, a date in the form its value has, and a public image's path with its thumbnail. Each writes through `onChange`.
-// An empty text is null for a nullable field and the empty text for the others; an empty number or date is null.
+// An empty value is null for a nullable field and the empty text for the others.
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
 import { FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
@@ -131,7 +131,7 @@ export function NumberField(props: FieldProps) {
         aria-invalid={props.error === undefined ? undefined : 'true'}
         onChange={(event) => {
           const text = event.currentTarget.value;
-          if (text === '') props.onChange(null);
+          if (text === '') props.onChange(props.nullable ? null : '');
           else if (Number.isFinite(Number(text))) props.onChange(Number(text));
         }}
       />
@@ -193,7 +193,8 @@ export function DateField(props: FieldProps) {
             props.value,
             props.dateTime,
           );
-          if (next !== undefined) props.onChange(next);
+          if (next !== undefined)
+            props.onChange(next === null && !props.nullable ? '' : next);
         }}
       />
     </FieldFrame>

@@ -3,7 +3,10 @@ import { render } from 'preact';
 import type { FieldError } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { createDocumentSession } from '../model/document-session.ts';
+import {
+  createDocumentSession,
+  type DocumentSession,
+} from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
@@ -17,15 +20,122 @@ const SCHEMA = {
     image: { type: 'string', ui: { widget: 'public-image' } },
     date: { type: 'string', cms: 'date', format: 'date-time' },
     count: { type: 'number' },
+    optionalCount: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+    optionalDate: {
+      anyOf: [{ type: 'string', cms: 'date' }, { type: 'null' }],
+    },
     flag: { type: 'boolean' },
     kind: { type: 'string', enum: ['a', 'b'] },
-    tags: { type: 'array', items: { type: 'string' } },
+    tags: { type: 'array' },
+    items: { type: 'array', items: { type: 'string' } },
+    details: { type: 'object', properties: { name: { type: 'string' } } },
     hidden: { type: 'string', ui: { hidden: true } },
     nickname: { anyOf: [{ type: 'string' }, { type: 'null' }] },
     mood: { anyOf: [{ type: 'string', enum: ['a', 'b'] }, { type: 'null' }] },
     notes: { type: 'string', ui: { widget: 'markdown' } },
     day: { type: 'string', cms: 'date' },
     pending: { anyOf: [{ type: 'boolean' }, { type: 'null' }] },
+  },
+};
+
+/** A schema with a required group and list, a hidden and an encoded child, a group under a refused key, and one list per item kind. */
+const SHAPES = {
+  type: 'object',
+  required: ['settings', 'entries'],
+  properties: {
+    settings: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        secret: { type: 'string', ui: { hidden: true } },
+        'first name': { type: 'string' },
+      },
+    },
+    entries: { type: 'array', items: { type: 'string' } },
+    numbers: { type: 'array', items: { type: 'number' } },
+    flags: { type: 'array', items: { type: 'boolean' } },
+    choices: {
+      type: 'array',
+      items: { type: 'string', enum: ['first', 'second'] },
+    },
+    objects: {
+      type: 'array',
+      items: { type: 'object', properties: { name: { type: 'string' } } },
+    },
+    unions: {
+      type: 'array',
+      items: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+    },
+    constructor: { type: 'object', properties: { label: { type: 'string' } } },
+    toString: { type: 'array', items: { type: 'string' } },
+    grids: {
+      type: 'array',
+      items: { type: 'array', items: { type: 'string' } },
+    },
+    variants: {
+      type: 'array',
+      items: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: { type: { const: 'text' }, text: { type: 'string' } },
+          },
+          {
+            type: 'object',
+            properties: { type: { const: 'count' }, count: { type: 'number' } },
+          },
+        ],
+        cmsDiscriminator: 'type',
+      },
+    },
+    box: {
+      type: 'object',
+      properties: {
+        label: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+        inner: {
+          type: 'object',
+          properties: { a: { type: 'string' }, b: { type: 'string' } },
+        },
+      },
+    },
+    people: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { first: { type: 'string' }, last: { type: 'string' } },
+      },
+    },
+  },
+};
+
+const SHAPE_DOCS: Record<string, unknown> = {
+  'shapes/a': {
+    key: 'shapes/a',
+    format: 'json',
+    editable: true,
+    revision: 's1',
+    buildTime: false,
+    buildTimeFields: ['settings', 'entries'],
+    value: {
+      settings: { name: 'Bob', secret: 's', 'first name': 'Ann' },
+      entries: ['e1', 'e2', 'e3'],
+      numbers: [1],
+      flags: [true],
+      choices: ['first'],
+      objects: [{ name: 'x' }],
+      unions: ['u'],
+      box: { label: 'L', tags: ['t1'], inner: { a: 'x', b: 'y' } },
+      people: [{ first: 'F', last: 'L' }],
+    },
+  },
+  'shapes/empty': {
+    key: 'shapes/empty',
+    format: 'json',
+    editable: true,
+    revision: 's2',
+    buildTime: false,
+    value: {},
   },
 };
 
@@ -38,6 +148,8 @@ const VALUE = {
   flag: true,
   kind: 'a',
   tags: ['x'],
+  items: ['first', 'second'],
+  details: { name: 'Alice', extra: 'kept' },
   hidden: 'h',
   extra: 1,
 };
@@ -51,6 +163,7 @@ function fakeFetch(): FetchLike {
       return Response.json({
         collections: [
           { name: 'blog', schema: SCHEMA },
+          { name: 'shapes', schema: SHAPES },
           { name: 'fixtures', schema: SCHEMA, readOnly: true },
           {
             name: 'reserved',
@@ -73,6 +186,7 @@ function fakeFetch(): FetchLike {
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
     const docs: Record<string, unknown> = {
+      ...SHAPE_DOCS,
       'blog/a': {
         key: 'blog/a',
         format: 'json',
@@ -237,6 +351,90 @@ function typeInto(control: HTMLElement, text: string, event = 'input') {
 }
 
 describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
+  it('keeps two list additions made before the form renders again', async () => {
+    const { root, session } = await formOf('blog/a');
+    const list = [...root.querySelectorAll('fieldset')].find(
+      (field) => field.querySelector('legend')?.textContent === 'Items',
+    );
+    const add = [...(list?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Add item',
+    );
+    if (add === undefined) throw new Error('add button missing');
+    add.click();
+    add.click();
+    expect(session.value.value).toMatchObject({
+      items: ['first', 'second', '', ''],
+    });
+  });
+
+  it('keeps an item edit followed by an add before the form renders again', async () => {
+    const { root, session } = await formOf('blog/a');
+    const list = [...root.querySelectorAll('fieldset')].find(
+      (field) => field.querySelector('legend')?.textContent === 'Items',
+    );
+    const input = list?.querySelector('input');
+    const add = [...(list?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Add item',
+    );
+    if (input === null || input === undefined || add === undefined)
+      throw new Error('list control missing');
+    typeInto(input, 'edited');
+    add.click();
+    expect(session.value.value).toMatchObject({
+      items: ['edited', 'second', ''],
+    });
+  });
+  it('adds, edits, moves and removes list items without changing other fields', async () => {
+    const { root, session } = await formOf('blog/a');
+    const list = [...root.querySelectorAll('fieldset')].find(
+      (field) => field.querySelector('legend')?.textContent === 'Items',
+    );
+    if (list === undefined) throw new Error('list missing');
+    const buttons = (name: string) =>
+      [...list.querySelectorAll('button')].filter(
+        (button) => button.textContent === name,
+      );
+    expect(buttons('Move up')[0]?.disabled).toBe(true);
+    expect(buttons('Move down')[1]?.disabled).toBe(true);
+    buttons('Add item')[0]?.click();
+    await settled();
+    expect(session.value.value).toMatchObject({
+      items: ['first', 'second', ''],
+    });
+    const inputs = list.querySelectorAll('input');
+    const added = inputs[2];
+    if (added === undefined) throw new Error('item missing');
+    typeInto(added, 'third');
+    await settled();
+    buttons('Move up')[2]?.click();
+    await settled();
+    expect(session.value.value).toMatchObject({
+      items: ['first', 'third', 'second'],
+    });
+    buttons('Move down')[0]?.click();
+    await settled();
+    expect(session.value.value).toMatchObject({
+      items: ['third', 'first', 'second'],
+    });
+    buttons('Remove')[1]?.click();
+    expect(session.value.value).toMatchObject({
+      items: ['third', 'second'],
+      title: 'Hello',
+    });
+  });
+
+  it('shows a collapsible group and keeps unknown keys when editing', async () => {
+    const { root, session } = await formOf('blog/a');
+    const group = root.querySelector('details');
+    expect(group?.open).toBe(true);
+    expect(group?.querySelector('summary')?.textContent).toBe('Details');
+    typeInto(controlOf(root, 'Name'), 'Bob');
+    expect(session.value.value).toMatchObject({
+      details: { name: 'Bob', extra: 'kept' },
+    });
+    if (group !== null) group.open = false;
+    expect(group?.open).toBe(false);
+  });
   it('renders one widget per visible field, in the schema order, with the value of the draft', async () => {
     const { root } = await formOf('blog/a');
     const labels = [...root.querySelectorAll('.field > label > .label')].map(
@@ -248,9 +446,14 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
       'Image',
       'Date',
       'Count',
+      'OptionalCount',
+      'OptionalDate',
       'Flag',
       'Kind',
       'Tags',
+      'Items',
+      'Items',
+      'Name',
       'Nickname',
       'Mood',
       'Notes',
@@ -290,9 +493,11 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
 
   it('keeps the other fields, the hidden field and the body out of the list of fields', async () => {
     const { root } = await formOf('blog/a');
-    expect(root.querySelector('fieldset legend')?.textContent).toBe(
-      'Other fields',
-    );
+    expect(
+      [...root.querySelectorAll('fieldset legend')].map(
+        (legend) => legend.textContent,
+      ),
+    ).toContain('Other fields');
     expect(controlOf(root, 'extra').tagName).toBe('TEXTAREA');
     expect(root.textContent).not.toContain('Hidden');
     expect(root.querySelector('[id="field-%23body"]')).toBeNull();
@@ -383,10 +588,22 @@ describe('DocumentForm: edits go to the draft (WORKPLAN 3.4a)', () => {
     expect(session.value.value).toMatchObject({ extra: 2, title: 'Hello' });
   });
 
-  it('writes null for a cleared count', async () => {
+  it('writes an empty value for a cleared non-nullable count', async () => {
     const { root, session } = await formOf('blog/a');
     typeInto(controlOf(root, 'Count'), '', 'change');
-    expect(session.value.value).toMatchObject({ count: null });
+    expect(session.value.value).toMatchObject({ count: '' });
+  });
+
+  it('writes null for cleared nullable number and date fields', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'OptionalCount'), '3', 'change');
+    typeInto(controlOf(root, 'OptionalDate'), '2025-04-04', 'change');
+    typeInto(controlOf(root, 'OptionalCount'), '', 'change');
+    typeInto(controlOf(root, 'OptionalDate'), '', 'change');
+    expect(session.value.value).toMatchObject({
+      optionalCount: null,
+      optionalDate: null,
+    });
   });
 });
 
@@ -630,10 +847,10 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     expect((controlOf(root, 'Day') as HTMLInputElement).type).toBe('date');
   });
 
-  it('writes null for a cleared date', async () => {
+  it('writes an empty value for a cleared non-nullable date', async () => {
     const { root, session } = await formOf('blog/a');
     typeInto(controlOf(root, 'Date'), '', 'change');
-    expect(session.value.value).toMatchObject({ date: null });
+    expect(session.value.value).toMatchObject({ date: '' });
   });
 
   it('writes nothing for a number it cannot read', async () => {
@@ -752,5 +969,483 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     const { root } = await formOf('blog/a');
     for (const label of ['Description', 'Image', 'Notes', 'Count'])
       expect(controlOf(root, label).getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+/** The fieldset of the list whose legend starts with this label. */
+function listOf(root: HTMLElement, label: string): HTMLFieldSetElement {
+  const list = [...root.querySelectorAll('fieldset')].find((field) =>
+    field.querySelector('legend')?.textContent?.startsWith(label),
+  );
+  if (list === undefined) throw new Error(`no list ${label}`);
+  return list;
+}
+
+/** The details of the group whose summary starts with this label. */
+function groupOf(root: HTMLElement, label: string): HTMLElement {
+  const group = [...root.querySelectorAll('details')].find((item) =>
+    item.querySelector('summary')?.textContent?.startsWith(label),
+  );
+  if (group === undefined) throw new Error(`no group ${label}`);
+  return group;
+}
+
+/** The buttons of a list with this visible text, in row order. */
+function buttonsOf(list: HTMLElement, name: string): HTMLButtonElement[] {
+  return [...list.querySelectorAll('button')].filter(
+    (button) => button.textContent === name,
+  );
+}
+
+/** The value of a top-level key of the draft, as the session holds it now. */
+function storedOf(session: DocumentSession, key: string): unknown {
+  return (session.value.value as Record<string, unknown>)[key];
+}
+
+describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review)', () => {
+  it('marks a required group with the required word, and notes its build-time field', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(
+      groupOf(root, 'Settings').querySelector('summary')?.textContent,
+    ).toBe(`Settings ${en.requiredMark}`);
+    expect(groupOf(root, 'Settings').querySelector('p.note')?.textContent).toBe(
+      en.appliesAfterRebuild,
+    );
+    expect(groupOf(root, 'Settings').querySelector('p.error')).toBeNull();
+  });
+
+  it('shows the required message for an empty required group, and a 422 under a group that has a value', async () => {
+    const empty = await formOf('shapes/empty');
+    expect(
+      groupOf(empty.root, 'Settings').querySelector('p.error')?.textContent,
+    ).toBe(en.requiredField);
+    const refused = await formOf('shapes/a', [
+      { key: 'shapes/a', path: ['settings'], message: 'Group wrong' },
+    ]);
+    expect(
+      groupOf(refused.root, 'Settings').querySelector('p.error')?.textContent,
+    ).toBe('Group wrong');
+  });
+
+  it('renders the visible children of a group, with the ids and values of their keys', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(groupOf(root, 'Settings').querySelectorAll('.field')).toHaveLength(
+      2,
+    );
+    expect(root.querySelector('[id="field-settings-secret"]')).toBeNull();
+    expect(
+      (root.querySelector('[id="field-settings-name"]') as HTMLInputElement)
+        .value,
+    ).toBe('Bob');
+    expect(
+      (
+        root.querySelector(
+          '[id="field-settings-first%20name"]',
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('Ann');
+  });
+
+  it('disables the children of a group under a refused key, and says why', async () => {
+    const { root } = await formOf('shapes/a');
+    const group = groupOf(root, 'Constructor');
+    expect(group.querySelector('p.note')?.textContent).toBe(en.refusedKey);
+    expect((group.querySelector('input') as HTMLInputElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('marks a required list with the required word, and shows its note and a 422 under it', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(listOf(root, 'Entries').querySelector('legend')?.textContent).toBe(
+      `Entries ${en.requiredMark}`,
+    );
+    expect(listOf(root, 'Entries').querySelector('p.note')?.textContent).toBe(
+      en.appliesAfterRebuild,
+    );
+    const refused = await formOf('shapes/a', [
+      { key: 'shapes/a', path: ['entries'], message: 'List wrong' },
+    ]);
+    expect(
+      listOf(refused.root, 'Entries').querySelector('p.error')?.textContent,
+    ).toBe('List wrong');
+  });
+
+  it('shows the required message for an empty required list', async () => {
+    const { root } = await formOf('shapes/empty');
+    expect(listOf(root, 'Entries').querySelector('p.error')?.textContent).toBe(
+      en.requiredField,
+    );
+  });
+
+  it('gives each row the id of its index, and disables a list of a read-only collection', async () => {
+    const { root } = await formOf('blog/a');
+    expect(
+      (root.querySelector('[id="field-items-1"]') as HTMLInputElement).value,
+    ).toBe('second');
+    const read = await formOf('fixtures/f');
+    expect(listOf(read.root, 'Items').disabled).toBe(true);
+  });
+
+  it('shows no rows for a list the document lacks or has as null, and adds the empty item to it', async () => {
+    const { root, session } = await formOf('shapes/empty');
+    expect(listOf(root, 'Entries').querySelectorAll('input')).toHaveLength(0);
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    expect(storedOf(session, 'entries')).toStrictEqual(['']);
+    buttonsOf(listOf(root, 'Numbers'), 'Add item')[0]?.click();
+    expect(storedOf(session, 'numbers')).toStrictEqual([0]);
+  });
+
+  it.each<[string, string, unknown]>([
+    ['entries', 'Entries', ['e1', 'e2', 'e3', '']],
+    ['numbers', 'Numbers', [1, 0]],
+    ['flags', 'Flags', [true, false]],
+    ['choices', 'Choices', ['first', 'first']],
+    ['objects', 'Objects', [{ name: 'x' }, {}]],
+    ['unions', 'Unions', ['u', null]],
+    ['grids', 'Grids', [[]]],
+    ['variants', 'Variants', [null]],
+  ])(
+    'adds a row to the list %s with the value its kind starts from',
+    async (key, label, expected) => {
+      const { root, session } = await formOf('shapes/a');
+      buttonsOf(listOf(root, label), 'Add item')[0]?.click();
+      expect(storedOf(session, key)).toStrictEqual(expected);
+    },
+  );
+
+  it.each<[number, string[]]>([
+    [0, ['e2', 'e3']],
+    [1, ['e1', 'e3']],
+    [2, ['e1', 'e2']],
+  ])(
+    'removes the row at position %i and keeps the others',
+    async (index, expected) => {
+      const { root, session } = await formOf('shapes/a');
+      buttonsOf(listOf(root, 'Entries'), 'Remove')[index]?.click();
+      expect(storedOf(session, 'entries')).toStrictEqual(expected);
+    },
+  );
+
+  it('moves a row with its input, so the input node follows the row', async () => {
+    const { root } = await formOf('blog/a');
+    const items = listOf(root, 'Items');
+    const [first, second] = items.querySelectorAll('input');
+    buttonsOf(items, 'Move down')[0]?.click();
+    await settled();
+    const after = listOf(root, 'Items').querySelectorAll('input');
+    expect(after[0]).toBe(second);
+    expect(after[1]).toBe(first);
+  });
+
+  it('removes a row without re-keying the rows after it', async () => {
+    const { root } = await formOf('blog/a');
+    const items = listOf(root, 'Items');
+    const [, second] = items.querySelectorAll('input');
+    buttonsOf(items, 'Remove')[0]?.click();
+    await settled();
+    expect(listOf(root, 'Items').querySelectorAll('input')[0]).toBe(second);
+  });
+
+  it('adds a row without re-keying the rows before it', async () => {
+    const { root } = await formOf('blog/a');
+    const items = listOf(root, 'Items');
+    const [first] = items.querySelectorAll('input');
+    buttonsOf(items, 'Add item')[0]?.click();
+    await settled();
+    expect(listOf(root, 'Items').querySelectorAll('input')[0]).toBe(first);
+  });
+
+  it('names each row button by its row number, for a screen reader', async () => {
+    const { root } = await formOf('shapes/a');
+    const entries = listOf(root, 'Entries');
+    const labelsOf = (name: string) =>
+      buttonsOf(entries, name).map((button) =>
+        button.getAttribute('aria-label'),
+      );
+    expect(labelsOf('Move up')).toStrictEqual([
+      'Move item 1 up',
+      'Move item 2 up',
+      'Move item 3 up',
+    ]);
+    expect(labelsOf('Move down')).toStrictEqual([
+      'Move item 1 down',
+      'Move item 2 down',
+      'Move item 3 down',
+    ]);
+    expect(labelsOf('Remove')).toStrictEqual([
+      'Remove item 1',
+      'Remove item 2',
+      'Remove item 3',
+    ]);
+  });
+
+  it('builds the next row on the stored value after the store ignored a write', async () => {
+    const store = createDraftStore();
+    let ignoring = true;
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: {
+        ...store,
+        set: (documentKey, path, value) => {
+          if (!ignoring) store.set(documentKey, path, value);
+        },
+      },
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={PREVIEW}
+        strings={en}
+      />,
+      root,
+    );
+    const add = buttonsOf(listOf(root, 'Items'), 'Add item')[0];
+    add?.click();
+    ignoring = false;
+    add?.click();
+    await settled();
+    expect(storedOf(session, 'items')).toStrictEqual(['first', 'second', '']);
+    expect(listOf(root, 'Items').querySelectorAll('input')).toHaveLength(3);
+  });
+
+  it('writes nothing for a date text the date parser refuses', async () => {
+    const { root, session } = await formOf('blog/a');
+    const day = controlOf(root, 'Day') as HTMLInputElement;
+    // happy-dom clears a date input's text that is not a date, so the test gives the input that text itself.
+    Object.defineProperty(day, 'value', {
+      value: '2026-01',
+      configurable: true,
+    });
+    const before = session.value.value;
+    day.dispatchEvent(new Event('change'));
+    expect(session.value.value).toBe(before);
+  });
+});
+
+describe('DocumentForm: the remaining 3.4b survivors (3.4b review 2)', () => {
+  it('shows a note on a group or a list only when the field has one', async () => {
+    const shapes = await formOf('shapes/a');
+    expect(groupOf(shapes.root, 'Box').querySelector('p.note')).toBeNull();
+    expect(listOf(shapes.root, 'Numbers').querySelector('p.note')).toBeNull();
+    const empty = await formOf('shapes/empty');
+    expect(groupOf(empty.root, 'Settings').querySelector('p.note')).toBeNull();
+    expect(listOf(empty.root, 'Entries').querySelector('p.note')).toBeNull();
+  });
+
+  it('disables a group child under a refused key, and keeps a child of an editable group enabled', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(
+      (groupOf(root, 'Constructor').querySelector('input') as HTMLInputElement)
+        .disabled,
+    ).toBe(true);
+    expect(
+      (root.querySelector('[id="field-settings-name"]') as HTMLInputElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it('disables a list under a refused key, and keeps a list of an editable document enabled', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(listOf(root, 'ToString').disabled).toBe(true);
+    expect(listOf(root, 'ToString').querySelector('p.note')?.textContent).toBe(
+      en.refusedKey,
+    );
+    expect(listOf(root, 'Entries').disabled).toBe(false);
+  });
+
+  it('keeps the other fields when a group child is written, also when two writes come in the same tick', async () => {
+    const { root, session } = await formOf('shapes/a');
+    typeInto(
+      root.querySelector('[id="field-box-label"]') as HTMLElement,
+      'New',
+    );
+    const tags = listOf(root, 'Tags');
+    buttonsOf(tags, 'Add item')[0]?.click();
+    buttonsOf(listOf(root, 'Tags'), 'Add item')[0]?.click();
+    expect(storedOf(session, 'box')).toStrictEqual({
+      label: 'New',
+      tags: ['t1', '', ''],
+      inner: { a: 'x', b: 'y' },
+    });
+  });
+
+  it('keeps the first of two writes to a nested group made in the same tick', async () => {
+    const { root, session } = await formOf('shapes/a');
+    typeInto(controlOf(root, 'A'), 'one');
+    typeInto(controlOf(root, 'B'), 'two');
+    expect(storedOf(session, 'box')).toStrictEqual({
+      label: 'L',
+      tags: ['t1'],
+      inner: { a: 'one', b: 'two' },
+    });
+  });
+
+  it('keeps the other rows, and the first of two writes to a row made in the same tick', async () => {
+    const { root, session } = await formOf('shapes/a');
+    const inputs = () => listOf(root, 'People').querySelectorAll('input');
+    typeInto(inputs()[0] as HTMLElement, 'A');
+    typeInto(inputs()[1] as HTMLElement, 'B');
+    buttonsOf(listOf(root, 'People'), 'Add item')[0]?.click();
+    await settled();
+    typeInto(inputs()[2] as HTMLElement, 'C');
+    expect(storedOf(session, 'people')).toStrictEqual([
+      { first: 'A', last: 'B' },
+      { first: 'C' },
+    ]);
+  });
+
+  it('keeps the title and the body when each of them is edited', async () => {
+    const { root, session } = await formOf('blog/md');
+    typeInto(controlOf(root, 'Title'), 'New');
+    typeInto(
+      root.querySelector('textarea[id="field-%23body"]') as HTMLElement,
+      'Changed',
+    );
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'New' },
+      body: 'Changed',
+    });
+  });
+
+  it('keeps the rows and their input nodes after two additions, and removes the row it was asked to', async () => {
+    const { root } = await formOf('blog/a');
+    buttonsOf(listOf(root, 'Items'), 'Add item')[0]?.click();
+    await settled();
+    const [first, second, third] = listOf(root, 'Items').querySelectorAll(
+      'input',
+    );
+    buttonsOf(listOf(root, 'Items'), 'Add item')[0]?.click();
+    await settled();
+    const nodes = listOf(root, 'Items').querySelectorAll('input');
+    expect(nodes).toHaveLength(4);
+    expect(nodes[0]).toBe(first);
+    expect(nodes[1]).toBe(second);
+    expect(nodes[2]).toBe(third);
+    buttonsOf(listOf(root, 'Items'), 'Remove')[2]?.click();
+    await settled();
+    const left = listOf(root, 'Items').querySelectorAll('input');
+    expect(left).toHaveLength(3);
+    expect(left[0]).toBe(first);
+    expect(left[1]).toBe(second);
+    expect(left[2]).toBe(nodes[3]);
+  });
+
+  it('keeps the input of each remaining row after a removal that follows a write the store ignored', async () => {
+    const store = createDraftStore();
+    let ignoring = true;
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: {
+        ...store,
+        set: (documentKey, path, value) => {
+          if (!ignoring) store.set(documentKey, path, value);
+        },
+      },
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={PREVIEW}
+        strings={en}
+      />,
+      root,
+    );
+    buttonsOf(listOf(root, 'Items'), 'Remove')[0]?.click();
+    ignoring = false;
+    buttonsOf(listOf(root, 'Items'), 'Add item')[0]?.click();
+    await settled();
+    const nodes = [...listOf(root, 'Items').querySelectorAll('input')];
+    expect(nodes).toHaveLength(3);
+    buttonsOf(listOf(root, 'Items'), 'Remove')[1]?.click();
+    await settled();
+    const after = listOf(root, 'Items').querySelectorAll('input');
+    expect(storedOf(session, 'items')).toStrictEqual(['first', '']);
+    expect(after).toHaveLength(2);
+    expect(after[0]).toBe(nodes[0]);
+    expect(after[1]).toBe(nodes[2]);
+  });
+
+  it('keeps the input of each row after two additions to a list of three, and after moving the third row down', async () => {
+    const { root, session } = await formOf('shapes/a');
+    const rows = () => [...listOf(root, 'Entries').querySelectorAll('input')];
+    const first = rows();
+    expect(first).toHaveLength(3);
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    await settled();
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    await settled();
+    const grown = rows();
+    expect(grown).toHaveLength(5);
+    expect(grown[0]).toBe(first[0]);
+    expect(grown[1]).toBe(first[1]);
+    expect(grown[2]).toBe(first[2]);
+    buttonsOf(listOf(root, 'Entries'), 'Move down')[2]?.click();
+    await settled();
+    const moved = rows();
+    expect(moved).toHaveLength(5);
+    expect(moved[0]).toBe(grown[0]);
+    expect(moved[1]).toBe(grown[1]);
+    expect(moved[2]).toBe(grown[3]);
+    expect(moved[3]).toBe(grown[2]);
+    expect(moved[4]).toBe(grown[4]);
+    expect(storedOf(session, 'entries')).toStrictEqual([
+      'e1',
+      'e2',
+      '',
+      'e3',
+      '',
+    ]);
+  });
+
+  it('keeps the input of each earlier row when a row without a key gets one, and after moving the third row down', async () => {
+    const { root, session } = await formOf('shapes/a');
+    // The list grows outside the form, so its fourth row has no key until the next add gives it one.
+    session.write(['entries'], ['e1', 'e2', 'e3', 'e4']);
+    await settled();
+    const rows = () => [...listOf(root, 'Entries').querySelectorAll('input')];
+    const before = rows();
+    expect(before).toHaveLength(4);
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    await settled();
+    const grown = rows();
+    expect(grown).toHaveLength(5);
+    expect(grown[0]).toBe(before[0]);
+    expect(grown[1]).toBe(before[1]);
+    expect(grown[2]).toBe(before[2]);
+    buttonsOf(listOf(root, 'Entries'), 'Move down')[2]?.click();
+    await settled();
+    const moved = rows();
+    expect(moved).toHaveLength(5);
+    expect(moved[0]).toBe(grown[0]);
+    expect(moved[1]).toBe(grown[1]);
+    expect(moved[2]).toBe(grown[3]);
+    expect(moved[3]).toBe(grown[2]);
+    expect(moved[4]).toBe(grown[4]);
+    expect(storedOf(session, 'entries')).toStrictEqual([
+      'e1',
+      'e2',
+      'e4',
+      'e3',
+      '',
+    ]);
+  });
+
+  it('moves a row up with its input, so the input node follows the row', async () => {
+    const { root } = await formOf('blog/a');
+    const [first, second] = listOf(root, 'Items').querySelectorAll('input');
+    buttonsOf(listOf(root, 'Items'), 'Move up')[1]?.click();
+    await settled();
+    const after = listOf(root, 'Items').querySelectorAll('input');
+    expect(after[0]).toBe(second);
+    expect(after[1]).toBe(first);
   });
 });
