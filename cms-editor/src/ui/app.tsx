@@ -55,6 +55,33 @@ export function App({ shell, session, strings, siteName, workflow }: AppProps) {
               {message.text}
             </p>
           ))}
+          <h2>Saved changes</h2>
+          <ul>
+            {workflow.changes.value.map((change) => (
+              <li key={change.key}>
+                {change.key}: {change.status}
+              </li>
+            ))}
+          </ul>
+          {workflow.conflicts.value.map((conflict) => (
+            <div key={conflict.key}>
+              <p>{conflict.key}: This document changed since you started.</p>
+              <button
+                type="button"
+                disabled={workflow.busy.value}
+                onClick={() => void workflow.resolve(conflict.key, 'keep')}
+              >
+                Keep mine
+              </button>
+              <button
+                type="button"
+                disabled={workflow.busy.value}
+                onClick={() => void workflow.resolve(conflict.key, 'discard')}
+              >
+                Discard mine
+              </button>
+            </div>
+          ))}
         </section>
       )}
       <SidePanel

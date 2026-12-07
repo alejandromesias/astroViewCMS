@@ -187,7 +187,10 @@ function parseDraft(text: string | null): StoredDraft | undefined {
   } catch {
     return undefined;
   }
-  if (!isRecord(parsed) || typeof parsed.baseRevision !== 'string')
+  if (
+    !isRecord(parsed) ||
+    (parsed.baseRevision !== null && typeof parsed.baseRevision !== 'string')
+  )
     return undefined;
   if (!Object.hasOwn(parsed, 'value')) return undefined;
   return { baseRevision: parsed.baseRevision, value: parsed.value };

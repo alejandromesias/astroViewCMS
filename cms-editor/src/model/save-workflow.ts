@@ -1,5 +1,12 @@
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
-import { type FetchLike, publishChanges, saveChanges } from '../api/api.ts';
+import type { ChangedDocument, ConflictingDocument } from 'cms-contract';
+import {
+  type FetchLike,
+  getChanges,
+  getDocument,
+  publishChanges,
+  saveChanges,
+} from '../api/api.ts';
 import {
   failureMessages,
   type Message,
@@ -13,7 +20,12 @@ export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
   readonly canSave: ReadonlySignal<boolean>;
   readonly messages: ReadonlySignal<readonly Message[]>;
+  readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
+  readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
   changed(): void;
+  refreshChanges(): Promise<void>;
+  addConflict(conflict: ConflictingDocument): void;
+  resolve(key: string, choice: 'keep' | 'discard'): Promise<void>;
   save(): Promise<void>;
   publish(): Promise<void>;
 }
@@ -24,22 +36,71 @@ export function createSaveWorkflow(deps: {
   readonly ready: ReadonlySignal<boolean>;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
+  readonly resolved?: (key: string) => void;
 }): SaveWorkflow {
   const busy = signal(false);
   const messages = signal<readonly Message[]>([]);
+  const changes = signal<readonly ChangedDocument[]>([]);
+  const conflicts = signal<readonly ConflictingDocument[]>([]);
+  const addConflict = (conflict: ConflictingDocument) => {
+    conflicts.value = [
+      ...conflicts.peek().filter((item) => item.key !== conflict.key),
+      conflict,
+    ];
+  };
+  async function refreshChanges() {
+    const answer = await getChanges(deps.fetchImpl);
+    if (answer.ok) changes.value = answer.body.documents;
+    else messages.value = failureMessages(answer.failure);
+  }
   const version = signal(0);
   const changed = () => {
     version.value += 1;
   };
   const canSave = computed(() => {
     version.value;
-    return deps.ready.value && !busy.value && deps.store.dirtyKeys().length > 0;
+    return (
+      deps.ready.value &&
+      !busy.value &&
+      conflicts.value.length === 0 &&
+      deps.store.dirtyKeys().length > 0
+    );
   });
   return {
     busy,
     canSave,
     messages,
+    changes,
+    conflicts,
     changed,
+    addConflict,
+    refreshChanges,
+    async resolve(key, choice) {
+      const conflict = conflicts.peek().find((item) => item.key === key);
+      if (conflict === undefined || busy.peek()) return;
+      busy.value = true;
+      try {
+        let { revision, value } = conflict;
+        if (revision !== null && value === undefined) {
+          const answer = await getDocument(deps.fetchImpl, key);
+          if (!answer.ok) {
+            messages.value = failureMessages(answer.failure);
+            return;
+          }
+          revision = answer.body.revision;
+          value = answer.body.value;
+        }
+        deps.store.saved(key, revision, value);
+        if (choice === 'discard') deps.store.discard(key);
+        deps.persist(key);
+        conflicts.value = conflicts.peek().filter((item) => item.key !== key);
+        deps.resolved?.(key);
+        changed();
+        await deps.refresh();
+      } finally {
+        busy.value = false;
+      }
+    },
     async save() {
       if (!canSave.peek()) return;
       const changes = [...deps.store.entries()]
@@ -53,6 +114,9 @@ export function createSaveWorkflow(deps: {
       try {
         const answer = await saveChanges(deps.fetchImpl, { changes });
         if (!answer.ok) {
+          if (answer.failure.code === 'conflict')
+            for (const conflict of answer.failure.body.documents)
+              addConflict(conflict);
           messages.value = failureMessages(answer.failure);
           return;
         }
@@ -66,6 +130,7 @@ export function createSaveWorkflow(deps: {
         }
         changed();
         await deps.refresh();
+        await refreshChanges();
       } finally {
         busy.value = false;
       }
@@ -78,7 +143,10 @@ export function createSaveWorkflow(deps: {
         messages.value = answer.ok
           ? publishMessages(answer.body)
           : publishFailureMessages(answer.failure);
-        if (answer.ok) await deps.refresh();
+        if (answer.ok) {
+          await deps.refresh();
+          await refreshChanges();
+        }
       } finally {
         busy.value = false;
       }

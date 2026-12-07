@@ -33,6 +33,7 @@ export interface DocumentSession {
   open(key: string): Promise<void>;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. */
   write(path: FieldPath, value: unknown): void;
+  resolved?(key: string): void;
 }
 
 export interface DocumentSessionDeps {
@@ -42,6 +43,11 @@ export interface DocumentSessionDeps {
   readonly changed: () => void;
   readonly storedDraft?: (key: string) => StoredDraft | undefined;
   readonly persistDraft?: (key: string) => void;
+  readonly restoredChanged?: (
+    key: string,
+    revision: string | null,
+    value: unknown,
+  ) => void;
 }
 
 export function createDocumentSession(
@@ -101,7 +107,10 @@ export function createDocumentSession(
           { revision: doc.revision ?? '', value: doc.value },
           deps.storedDraft?.(doc.key),
         );
-        if (outcome === 'restored-changed') changedDrafts.add(doc.key);
+        if (outcome === 'restored-changed') {
+          changedDrafts.add(doc.key);
+          deps.restoredChanged?.(doc.key, doc.revision, doc.value);
+        }
         if (store.entry(doc.key)?.peek().dirty) changed();
       }
       // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote (5.4).
@@ -129,6 +138,14 @@ export function createDocumentSession(
       store.set(open.key, path, next);
       deps.persistDraft?.(open.key);
       changed();
+    },
+    resolved(key) {
+      changedDrafts.delete(key);
+      const open = current.peek();
+      if (open?.key === key) {
+        const { restoredChanged: _flag, ...rest } = open;
+        current.value = rest;
+      }
     },
   };
 }

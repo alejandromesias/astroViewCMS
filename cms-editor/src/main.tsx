@@ -49,6 +49,7 @@ if (root) {
     ),
     persist: persistDraft,
     refresh: () => shell.refreshOverlay(),
+    resolved: (key) => session.resolved?.(key),
   });
   const session = createDocumentSession({
     fetchImpl: window.fetch.bind(window),
@@ -59,6 +60,8 @@ if (root) {
     },
     storedDraft: (key) => stored.get(key),
     persistDraft,
+    restoredChanged: (key, revision, value) =>
+      workflow.addConflict({ key, revision, value }),
   });
   render(
     <App
@@ -71,4 +74,5 @@ if (root) {
     root,
   );
   shell.start();
+  void workflow.refreshChanges();
 }

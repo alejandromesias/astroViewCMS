@@ -11,20 +11,20 @@ import {
 import { type FieldPath, getPath, setPath } from './paths.ts';
 
 export interface DraftEntry {
-  readonly baseRevision: string;
+  readonly baseRevision: string | null;
   readonly value: unknown;
   readonly dirty: boolean;
 }
 
 /** The server's copy of a document: its revision and its value. */
 interface ServerDocument {
-  readonly revision: string;
+  readonly revision: string | null;
   readonly value: unknown;
 }
 
 /** A draft as persist.ts keeps it: the revision it was started from, and its value. */
 export interface StoredDraft {
-  readonly baseRevision: string;
+  readonly baseRevision: string | null;
   readonly value: unknown;
 }
 
@@ -49,7 +49,7 @@ export interface DraftStore {
   /** Returns an open document to its server value (the "discard changes" of 5.4). Throws when it is not open. */
   discard(documentKey: string): void;
   /** Accept a saved snapshot as the new base, preserving edits made during the request. */
-  saved(documentKey: string, revision: string, value: unknown): void;
+  saved(documentKey: string, revision: string | null, value: unknown): void;
   /** Every open document's entry, dirty or not. */
   entries(): ReadonlyMap<string, DraftEntry>;
   /** The keys of the documents that differ from their base. */
