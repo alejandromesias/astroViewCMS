@@ -267,7 +267,7 @@ This is common in templates, not an AstroWind oddity. Tina avoids it by never re
 *(Review amendment.)* **The pool, precisely:**
 
 - **Newest render wins, per page.** For each page at most one render runs and one waits. A new request for the same page replaces the waiting one, which answers `superseded` (the bridge already ignores a render that is not the newest). Typing therefore costs one render per worker load, not one per keystroke.
-- **Typing under `fresh` has its own budget.** A fresh worker's first render takes 1.6 to 4.9 s (3.0a), so the 60 and 100 ms budgets of section 8 apply to `shared` only. The `fresh` budget is in section 6.3 and section 8.
+- **Typing under `fresh` has its own budget.** A fresh worker's first render takes 1.6 to 4.9 s (3.0a), so the `shared` budget of section 8 (p95 at most 250 ms, keystroke to patched preview) applies to `shared` only. The `fresh` budget is in section 6.3 and section 8.
 - **A worker that fails while loading** (the site's code throws on import) is not respawned in a loop: the pool backs off (1, 2, 4 s, up to 30 s), the status reports `render-worker-failed` with the first error line, and a render asked meanwhile answers that error instead of waiting.
 
 Bonuses of workers: a render that hangs can be stopped (`worker.terminate()` after a timeout, 10 s to start with) instead of blocking the node, and an unhandled error in site code kills one worker, not the node.
@@ -361,7 +361,7 @@ A git tag and a GitHub release with notes: what works, what is cut and why (the 
 | What | Against |
 |---|---|
 | Editor bundle size, raw and compressed | A budget set from the first build, then gated like the render budgets |
-| Keystroke to patched preview, in the browser, on `landing/long`: median and p95 | `shared`: 60 ms and 100 ms (phase 1). `fresh`: median at most 5 s and p95 at most 8 s, with the warm serialized pool; a 3 s median is a drift target, not a gate (6.3) *(review amendment: a fresh render waits for a worker load, so it cannot meet the phase 1 budget)* |
+| Keystroke to patched preview, in the browser, on `landing/long`: median and p95 | `shared`: p95 at most 250 ms; the median is recorded, not gated *(decided 2026-12-07, user, after 3.4b: the editor's own render pause, `DRAFT_PAUSE_MS` = 120 ms, is inside the keystroke-to-preview time; 3.4b measured median 205 to 245 ms and p95 231 to 293 ms; the 60 and 100 ms of phase 1 stay as the server-side render budgets of the e2e test, they do not include the editor)*. `fresh`: median at most 5 s and p95 at most 8 s, with the warm serialized pool; a 3 s median is a drift target, not a gate (6.3) *(review amendment: a fresh render waits for a worker load, so it cannot meet the phase 1 budget)* |
 | Render time with a fresh worker, cold and with the spare ready | The spike's numbers |
 | `cms-server` commit charge with the editor served (`measure:cms-memory`) | R8: growth 30 MB or less, 450 MB or less at save 50 |
 | Preview node commit charge, `shared` and `fresh` | `fresh`: base, plus the plateau, plus one live worker, plus one warm spare, each measured (warm spare first in 3.0d), with a 20% margin (6.3). *(Amended 2026-12-06: the sum over the node and its child processes, commit charge per process; the memory retained after the children exit is recorded.)* |

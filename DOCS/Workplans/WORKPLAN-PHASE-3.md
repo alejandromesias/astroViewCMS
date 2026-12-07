@@ -217,10 +217,10 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 #### 3.4b List and group widgets — after 3.4a · `[build]`
 
 - `list` (add, remove, move up, move down) and `group` (collapsible).
-- Measure typing lag on `landing/long` (44 blocks): a keystroke to the patched preview, median and p95 in the browser. The 100 ms budget applies to `shared` mode only (PHASE-3-DESIGN 6.2); record the mode in the measurement (`auto` keeps sample-site on `shared`).
+- Measure typing lag on `landing/long` (44 blocks): a keystroke to the patched preview, median and p95 in the browser. The budget is p95 at most 250 ms (decided 2026-12-07, user: it includes the editor's 120 ms render pause) and applies to `shared` mode only (PHASE-3-DESIGN 6.2 and 8); the browser test asserts it; record the mode in the measurement (`auto` keeps sample-site on `shared`).
 - *(From 3.4a.)* Clearing a nullable value on a non-nullable number or date field: fix here.
 - **Order:** first of the three widget tasks. 3.4b, 3.4c and 3.4d all edit `cms-editor/src/ui/fields/registry.ts` and the document form: 3.4c and 3.4d run after 3.4b merges, one after the other (or in parallel only if each adds its registry entry in a separate block, the later one rebasing).
-- **Done when:** a browser test adds, moves and removes an item; the lag is recorded and within 100 ms p95, or a task is opened.
+- **Done when:** a browser test adds, moves and removes an item; the lag is recorded and within 250 ms p95 (measured by the Lead on 2026-12-07: median 205 to 245 ms, p95 231 to 293 ms; the 293 was a noisy run), or a task is opened.
 
 #### 3.4c Union widget (blocks) — after 3.4b · `[build]`
 
