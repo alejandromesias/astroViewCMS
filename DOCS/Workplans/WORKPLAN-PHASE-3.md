@@ -236,7 +236,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 #### 3.4e Server errors on list items and group children — after 3.4b · `[build]`
 
 - *(From the Lead's review of 3.4b, 2026-12-07.)* The render route answers `422` with field paths; 3.4b shows them on top-level fields only (list items and group children get no server error). Map the path of an error to its nested field (`blocks.2.title`, `seo.description`) and show it there, and on the list or group when the path is the item itself.
-- **Done when:** a unit test maps an error path to a list item and a group child; a browser test shows an invalid value in a list item with its message.
+- *(Hardening from the PR #124 review, 2026-12-07, optional findings of the Reviewer's complementary read.)* (1) `rowKeys` is set once, on first render: a restore or a server revision that replaces a list without changing `open.key` leaves new rows with undefined keys and stale keys on survivors (identity and focus only). Re-derive the keys when the list's length or source changes. (2) The row handlers capture `index` at render and read the stored array: two writes before a re-render act on the wrong row, and the item write drops silently when `index` is past the stored length. Resolve the row by key, not by index. (3) Only the scalar branch turns `onChange` into a no-op for a refused key: a refused group or list would call `setPath`, which throws. Add the same guard to the containers.
+- **Done when:** a unit test maps an error path to a list item and a group child; a browser test shows an invalid value in a list item with its message; a test for each hardening item.
 
 #### 3.5a Save, publish, changeset, conflicts, restored drafts — after 3.4a · `[build]`
 
