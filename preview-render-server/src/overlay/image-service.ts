@@ -8,7 +8,8 @@ import type { Plugin } from 'vite';
 import { imagePlaceholderLimit } from 'preview-protocol';
 import { currentOverlay } from './context.ts';
 import { isMediaMetadata } from './media.ts';
-import { placeholderOf } from './placeholder.ts';
+import { bundlePlaceholder } from './bundle-placeholder.ts';
+import { claimPlaceholder } from './placeholder.ts';
 
 interface ImageServiceLike {
   getURL: (options: unknown, imageConfig: unknown) => string | Promise<string>;
@@ -18,12 +19,13 @@ interface ImageServiceLike {
 
 /** The site's image service, except that `getURL` returns the `src` of
  *  media-map metadata unchanged, and a render shows the placeholder for an
- *  empty `src` (3.4f). `images` is the bundle's, for the placeholder. */
+ *  empty `src` (3.4f). `placeholder` gives the bundle's, and is read only for
+ *  an empty `src` in a render: any other request runs the site's service as
+ *  it did before. */
 export function wrapService<T extends ImageServiceLike>(
   service: T,
-  images: Readonly<Record<string, ImageMetadata>>,
+  placeholder: () => ImageMetadata | undefined = bundlePlaceholder,
 ): T {
-  const placeholder = placeholderOf(images);
   return {
     ...service,
     getURL: (options, imageConfig) => {
@@ -33,7 +35,9 @@ export function wrapService<T extends ImageServiceLike>(
         : service.getURL(options, imageConfig);
     },
     validateOptions: (options, ...rest) => {
-      const shown = withPlaceholder(options, placeholder);
+      const shown = needsPlaceholder(options)
+        ? withPlaceholder(options, placeholder())
+        : options;
       return service.validateOptions
         ? service.validateOptions(shown, ...rest)
         : shown;
@@ -41,25 +45,31 @@ export function wrapService<T extends ImageServiceLike>(
   };
 }
 
-/** The options with the placeholder as `src` when a render gives an empty one. The limit names the draft document and the
- *  field of the last empty string the render read, or stays unnamed when it read none. Other options pass unchanged, so
- *  a save's check and a site without an image still fail as they did. */
+/** Whether options give an empty `src` in a render, the one case that takes a placeholder. */
+function needsPlaceholder(options: unknown): boolean {
+  return srcOf(options) === '' && currentOverlay()?.imagePlaceholders === true;
+}
+
+function srcOf(options: unknown): unknown {
+  return typeof options === 'object' && options !== null
+    ? (options as { src?: unknown }).src
+    : undefined;
+}
+
+/** The options with the placeholder as `src`, and the render's limit for it: named by the document and field that
+ *  `claimPlaceholder` takes, or unnamed when none is left. A site without an image keeps the options as they are, so
+ *  its empty `src` still fails as it did. */
 function withPlaceholder(
   options: unknown,
   placeholder: ImageMetadata | undefined,
 ): unknown {
-  const src =
-    typeof options === 'object' && options !== null
-      ? (options as { src?: unknown }).src
-      : undefined;
-  if (src !== '' || placeholder === undefined) return options;
   const context = currentOverlay();
-  if (context?.imagePlaceholders !== true) return options;
-  const { emptyRead } = context;
+  if (placeholder === undefined || context === undefined) return options;
+  const named = claimPlaceholder(context);
   context.limits.add(
-    emptyRead === undefined
+    named === undefined
       ? 'image-placeholder'
-      : imagePlaceholderLimit(emptyRead.document, emptyRead.path),
+      : imagePlaceholderLimit(named.document, named.path),
   );
   return { ...(options as object), src: { ...placeholder } };
 }
@@ -90,8 +100,7 @@ export function previewImageService({
       return [
         `import service from ${JSON.stringify(id.slice(PREFIX.length))};`,
         `import { wrapService } from ${JSON.stringify(wrapperFile.replaceAll('\\', '/'))};`,
-        'import { images } from "virtual:preview-site";',
-        'export default wrapService(service, images);',
+        'export default wrapService(service);',
       ].join('\n');
     },
   };

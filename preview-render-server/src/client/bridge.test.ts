@@ -68,6 +68,7 @@ const rendered = (body: string, extra: Partial<RenderResponse> = {}) =>
     head: { meta: [] },
     documents: ['blog/blog-1'],
     limits: [],
+    placeholders: [],
     renderMs: 4.2,
     ...extra,
   } satisfies RenderResponse);

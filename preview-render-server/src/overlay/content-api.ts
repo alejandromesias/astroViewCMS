@@ -13,6 +13,7 @@ import type { FieldIssue } from './errors.ts';
 import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
+import { setBundlePlaceholder } from './bundle-placeholder.ts';
 import { placeholderOf, traceEmptyReads } from './placeholder.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
@@ -59,6 +60,8 @@ const BODY_EXTENSIONS = new Set(['md', 'mdx', 'markdown']);
 export function createContentApi(deps: ContentApiDeps) {
   const { real, collections, images, hooks } = deps;
   const placeholder = placeholderOf(images);
+  // The image service reads the bundle's placeholder for an empty `src` (3.4f); this API has the bundle's images.
+  setBundlePlaceholder(placeholder);
 
   // Set around each synchronous schema parse, for the image hook (D5).
   let parsingFile = '';

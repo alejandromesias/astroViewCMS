@@ -12,6 +12,7 @@ import { createContentApi, DRAFT } from './content-api.ts';
 import { createOverlayContext, runWithOverlay } from './context.ts';
 import { DraftError } from './errors.ts';
 import { isMediaMetadata } from './media.ts';
+import { wrapService } from './image-service.ts';
 import { placeholderOf } from './placeholder.ts';
 
 // -- A fake `astro:content` over in-memory built data ------------------------
@@ -567,12 +568,11 @@ describe('image placeholders in a render (3.4f)', () => {
     const entry = await runWithOverlay(context, () =>
       api.getEntry('testimonials', 't1'),
     );
-    expect(context.emptyRead).toBeUndefined();
+    expect(context.emptyReads).toStrictEqual([]);
     void entry?.data.quote;
-    expect(context.emptyRead).toStrictEqual({
-      document: 'testimonials/t1',
-      path: 'quote',
-    });
+    expect(context.emptyReads).toStrictEqual([
+      { document: 'testimonials/t1', path: 'quote', claimed: false },
+    ]);
   });
 
   it("a save's check does not trace the draft: no empty read is named", async () => {
@@ -583,7 +583,45 @@ describe('image placeholders in a render (3.4f)', () => {
       api.getEntry('testimonials', 't1'),
     );
     void entry?.data.quote;
-    expect(context.emptyRead).toBeUndefined();
+    expect(context.emptyReads).toStrictEqual([]);
+  });
+
+  it('names each placeholder with its own document, with two drafts in one render (3.4f review)', async () => {
+    const context = createOverlayContext({
+      documents: {
+        'testimonials/t1': { quote: '' },
+        'testimonials/t2': { quote: '' },
+      },
+      imagePlaceholders: true,
+    });
+    const service = {
+      getURL: async () => 'site-url',
+      validateOptions: (options: unknown) => options,
+    };
+    const wrapped = wrapService(service, () => placeholderOf(images)) as {
+      validateOptions?: (options: unknown, config: unknown) => unknown;
+    };
+    await runWithOverlay(context, async () => {
+      const first = await api.getEntry('testimonials', 't1');
+      const second = await api.getEntry('testimonials', 't2');
+      // The site's components read each draft's empty field, then Astro asks for each image in turn.
+      void first?.data.quote;
+      void second?.data.quote;
+      await wrapped.validateOptions?.({ src: '' }, {});
+      await wrapped.validateOptions?.({ src: '' }, {});
+    });
+    expect([...context.limits].sort()).toStrictEqual([
+      'image-placeholder: testimonials/t1 → quote',
+      'image-placeholder: testimonials/t2 → quote',
+    ]);
+    expect(
+      [...context.placeholders].sort((a, b) =>
+        a.document.localeCompare(b.document),
+      ),
+    ).toStrictEqual([
+      { document: 'testimonials/t1', path: 'quote' },
+      { document: 'testimonials/t2', path: 'quote' },
+    ]);
   });
 
   it('a bundle with no image has no placeholder, so the image is refused as before', async () => {

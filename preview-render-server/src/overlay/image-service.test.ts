@@ -1,3 +1,4 @@
+import type { ImageMetadata } from 'astro';
 import { describe, expect, it, vi } from 'vitest';
 import { createOverlayContext, runWithOverlay } from './context.ts';
 import { previewImageService, wrapService } from './image-service.ts';
@@ -18,7 +19,7 @@ describe('wrapService (D12)', () => {
     transform: vi.fn(),
     other: 1,
   };
-  const wrapped = wrapService(service, { 'src/assets/a.png': built });
+  const wrapped = wrapService(service, () => built);
 
   it('returns the URL of media-map images unchanged, without asking the service of the site', async () => {
     const tagged = mediaMetadata({
@@ -77,8 +78,7 @@ describe('previewImageService plugin', () => {
     expect(source).toContain(
       'import { wrapService } from "C:/x/image-service.ts";',
     );
-    expect(source).toContain('import { images } from "virtual:preview-site";');
-    expect(source).toContain('export default wrapService(service, images);');
+    expect(source).toContain('export default wrapService(service);');
   });
 
   it('leaves the client build and other ids alone', async () => {
@@ -100,35 +100,38 @@ describe('previewImageService plugin', () => {
 
 describe('the placeholder of an empty src in a render (3.4f)', () => {
   type Validate = (options: unknown, config: unknown) => unknown;
-  const make = () => {
+  const make = (placeholder: () => ImageMetadata | undefined = () => built) => {
     const service = {
       getURL: vi.fn(async (_options: unknown, _config: unknown) => 'site-url'),
       validateOptions: vi.fn((options: unknown, _config: unknown) => options),
     };
-    const wrapped = wrapService(service, { 'src/assets/a.png': built }) as {
+    const wrapped = wrapService(service, placeholder) as {
       validateOptions?: Validate;
     };
     return { service, wrapped };
   };
-  /** Runs `validate` in a render with these overlay flags and the read of an empty field, if any. */
-  const inRender = (
+  /** Runs `validate` in a render with the flag, and the empty fields the render read, in order (all of `landing/product`). */
+  const inRender = async (
     validate: () => unknown,
-    {
-      flag = true,
-      emptyRead,
-    }: { flag?: boolean; emptyRead?: { document: string; path: string } } = {},
+    { flag = true, reads = [] as string[] } = {},
   ) => {
     const context = createOverlayContext({ imagePlaceholders: flag });
-    if (emptyRead !== undefined) context.emptyRead = emptyRead;
-    return { context, result: runWithOverlay(context, validate) };
+    for (const path of reads)
+      context.emptyReads.push({
+        document: 'landing/product',
+        path,
+        claimed: false,
+      });
+    const result = await runWithOverlay(context, async () => validate());
+    return { context, result };
   };
 
-  it('shows a copy of the bundle image for an empty src, and names the field the render read empty last', () => {
+  it('shows a copy of the bundle image for an empty src, and names the newest empty read as its field', async () => {
     const { service, wrapped } = make();
-    const { context, result } = inRender(
+    const { context, result } = await inRender(
       () =>
         wrapped.validateOptions?.({ src: '', width: 1920, height: 414 }, {}),
-      { emptyRead: { document: 'landing/product', path: 'blocks[2].image' } },
+      { reads: ['blocks[1].title', 'blocks[2].image'] },
     );
     expect(result).toStrictEqual({ src: built, width: 1920, height: 414 });
     expect((result as { src: unknown }).src).not.toBe(built);
@@ -139,62 +142,93 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     expect([...context.limits]).toStrictEqual([
       'image-placeholder: landing/product → blocks[2].image',
     ]);
+    expect(context.placeholders).toStrictEqual([
+      { document: 'landing/product', path: 'blocks[2].image' },
+    ]);
   });
 
-  it('is unnamed when the render read no empty field before it', () => {
+  it('is unnamed when the render read no empty field, and names nothing in the list', async () => {
     const { wrapped } = make();
-    const { context, result } = inRender(() =>
+    const { context, result } = await inRender(() =>
       wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
     );
     expect(result).toStrictEqual({ src: built, width: 1, height: 1 });
     expect([...context.limits]).toStrictEqual(['image-placeholder']);
+    expect(context.placeholders).toStrictEqual([]);
   });
 
-  it('leaves an empty src as it is outside a render, or when placeholders are off', () => {
-    const { service, wrapped } = make();
+  it('leaves an empty src as it is outside a render, or when placeholders are off, and reads no bundle image', async () => {
+    const placeholder = vi.fn(() => built);
+    const { service, wrapped } = make(placeholder);
     const options = { src: '', width: 1, height: 1 };
     expect(wrapped.validateOptions?.(options, {})).toBe(options);
-    const off = inRender(() => wrapped.validateOptions?.(options, {}), {
+    const off = await inRender(() => wrapped.validateOptions?.(options, {}), {
       flag: false,
+      reads: ['blocks[0].image'],
     });
     expect(off.result).toBe(options);
     expect(off.context.limits.size).toBe(0);
     expect(service.validateOptions).toHaveBeenCalledTimes(2);
+    expect(placeholder).not.toHaveBeenCalled();
   });
 
-  it('leaves every other src alone, and an empty one when the bundle has no image', () => {
+  it('reads the bundle placeholder only for an empty src in a render', async () => {
+    const placeholder = vi.fn(() => built);
+    const { wrapped } = make(placeholder);
+    await inRender(() =>
+      wrapped.validateOptions?.(
+        { src: 'https://remote/x.png', width: 1, height: 1 },
+        {},
+      ),
+    );
+    expect(placeholder).not.toHaveBeenCalled();
+    await inRender(
+      () => wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
+      {
+        reads: ['blocks[0].image'],
+      },
+    );
+    expect(placeholder).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves every other src alone, and an empty one when the bundle has no image', async () => {
     const { wrapped } = make();
     const remote = { src: 'https://remote/x.png', width: 1, height: 1 };
-    const { context, result } = inRender(() =>
+    const { context, result } = await inRender(() =>
       wrapped.validateOptions?.(remote, {}),
     );
     expect(result).toBe(remote);
     expect(context.limits.size).toBe(0);
 
-    const empty = wrapService({ getURL: vi.fn(async () => 'x') }, {}) as {
+    const empty = wrapService(
+      { getURL: vi.fn(async () => 'x') },
+      () => undefined,
+    ) as {
       validateOptions?: Validate;
     };
-    const none = inRender(() => empty.validateOptions?.({ src: '' }, {}));
+    const none = await inRender(() => empty.validateOptions?.({ src: '' }, {}));
     expect(none.result).toStrictEqual({ src: '' });
     expect(none.context.limits.size).toBe(0);
   });
 
-  it('shows the placeholder when the site has no validation of its own', () => {
+  it('shows the placeholder when the site has no validation of its own', async () => {
     const bare = wrapService(
       { getURL: vi.fn(async () => 'x') },
-      {
-        'src/assets/a.png': built,
-      },
-    ) as { validateOptions?: Validate };
-    const { result } = inRender(() =>
+      () => built,
+    ) as {
+      validateOptions?: Validate;
+    };
+    const { result } = await inRender(() =>
       bare.validateOptions?.({ src: '', width: 3, height: 4 }, {}),
     );
     expect(result).toStrictEqual({ src: built, width: 3, height: 4 });
   });
 
-  it('leaves options without an object alone', () => {
+  it('leaves options without an object alone', async () => {
     const { wrapped } = make();
-    const { result } = inRender(() => wrapped.validateOptions?.(undefined, {}));
+    const { result } = await inRender(() =>
+      wrapped.validateOptions?.(undefined, {}),
+    );
     expect(result).toBeUndefined();
   });
 });
@@ -204,7 +238,7 @@ describe('wrapService details', () => {
     const getURL = vi.fn(
       async (_options: unknown, _config: unknown) => 'site-url',
     );
-    return { getURL, wrapped: wrapService({ getURL }, {}) };
+    return { getURL, wrapped: wrapService({ getURL }, () => undefined) };
   };
 
   it('does not fail when there are no options or no src', async () => {
@@ -375,8 +409,7 @@ describe('previewImageService plugin details', () => {
       [
         'import service from "/site/o\\"s.js";',
         'import { wrapService } from "C:/a/b/image-service.ts";',
-        'import { images } from "virtual:preview-site";',
-        'export default wrapService(service, images);',
+        'export default wrapService(service);',
       ].join('\n'),
     );
   });

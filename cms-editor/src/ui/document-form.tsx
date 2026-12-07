@@ -199,11 +199,18 @@ function FieldView({
   // Row keys are set on the first render; after that only the add, move and remove handlers change them.
   const rowKeys = useRef<number[] | undefined>(undefined);
   const nextRowKey = useRef(0);
-  // The field a new block focuses (3.4f): once the list has the row, the first attempt takes the focus and the request ends.
+  // The field a new block focuses (3.4f). It is set only when the add was written (see the button). The request ends when
+  // the add is undone, or at the first render that shows the row, found or not: a later longer list takes no focus. An
+  // effect of an earlier render may run after the click, when the store has the row but the DOM does not: it waits.
   const focusNext = useRef<{ id: string; rows: number } | undefined>(undefined);
   useEffect(() => {
     const next = focusNext.current;
-    if (next === undefined || arrayOf(value).length < next.rows) return;
+    if (next === undefined) return;
+    if (arrayOf(readStored()).length < next.rows) {
+      focusNext.current = undefined;
+      return;
+    }
+    if (arrayOf(value).length < next.rows) return;
     focusNext.current = undefined;
     document.getElementById(next.id)?.focus();
   });
@@ -367,18 +374,20 @@ function FieldView({
               key={branch.type}
               type="button"
               onClick={() => {
-                // The new block is the last row; its first empty required field takes the focus (3.4f).
+                // The new block is the last row; its first empty required field takes the focus (3.4f). The request is
+                // kept only when the write made the row: a refused add asks for nothing.
                 const empty = firstEmptyRequiredOf(unionItem, branch);
+                const rows = items.length + 1;
+                addRow(newBlockOf(unionItem, branch));
                 focusNext.current =
-                  empty === undefined
-                    ? undefined
-                    : {
+                  empty !== undefined && arrayOf(readStored()).length >= rows
+                    ? {
                         id: [`${id}-${items.length}`, ...empty]
                           .map((part) => encodeURIComponent(part))
                           .join('-'),
-                        rows: items.length + 1,
-                      };
-                addRow(newBlockOf(unionItem, branch));
+                        rows,
+                      }
+                    : undefined;
               }}
             >
               {strings.addBlock(branch.type)}

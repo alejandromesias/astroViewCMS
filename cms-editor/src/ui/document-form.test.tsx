@@ -1581,6 +1581,66 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     }
   });
 
+  it('a refused add asks for no focus, so a longer list that comes later takes none (WORKPLAN 3.4f review)', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    // The same form, over a session that refuses every write: the add is not written, and the list stays as it was.
+    const refusing: typeof session = { ...session, write: () => undefined };
+    const refused = document.createElement('div');
+    render(
+      <DocumentForm
+        session={refusing}
+        errors={[]}
+        previewOrigin={undefined}
+        strings={en}
+      />,
+      refused,
+    );
+    document.body.append(refused, root);
+    try {
+      buttonsOf(listOf(refused, 'Variants'), 'Add text block')[0]?.click();
+      await settled();
+      expect(storedOf(session, 'variants')).toHaveLength(2);
+      // A longer list then arrives from the session: its new third row is not focused.
+      session.write(
+        ['variants'],
+        [
+          ...(storedOf(session, 'variants') as unknown[]),
+          { type: 'text', text: '' },
+        ],
+      );
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-2-text');
+    } finally {
+      refused.remove();
+      root.remove();
+    }
+  });
+
+  it('after the focus has moved, a later longer list does not move it again', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    document.body.append(root);
+    try {
+      buttonsOf(listOf(root, 'Variants'), 'Add text block')[0]?.click();
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-variants-2-text'),
+      );
+      (document.activeElement as HTMLElement).blur();
+      session.write(
+        ['variants'],
+        [
+          ...(storedOf(session, 'variants') as unknown[]),
+          { type: 'text', text: '' },
+        ],
+      );
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-3-text');
+    } finally {
+      root.remove();
+    }
+  });
+
   it('shows the fields of a block by its type, without the type, and writes an edit to that block', async () => {
     const { root, session } = await formOf('shapes/blocks');
     const blocks = [...root.querySelectorAll('legend')]

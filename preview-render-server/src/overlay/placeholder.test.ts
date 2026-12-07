@@ -1,9 +1,13 @@
 import type { ImageMetadata } from 'astro';
 import { describe, expect, it } from 'vitest';
 import { createOverlayContext } from './context.ts';
-import { placeholderOf, traceEmptyReads } from './placeholder.ts';
+import {
+  claimPlaceholder,
+  placeholderOf,
+  traceEmptyReads,
+} from './placeholder.ts';
 
-describe('traceEmptyReads (3.4f)', () => {
+describe('traceEmptyReads and claimPlaceholder (3.4f)', () => {
   const traced = (data: unknown) => {
     const context = createOverlayContext({ imagePlaceholders: true });
     return {
@@ -18,6 +22,11 @@ describe('traceEmptyReads (3.4f)', () => {
       { type: 'workflow', title: '', content: '', image: '' },
     ],
   });
+  const at = (path: string) => ({
+    document: 'landing/product',
+    path,
+    claimed: false,
+  });
 
   it('returns the same values, and an array or object it wraps is still an array or object', () => {
     const { value } = traced(landing());
@@ -28,41 +37,39 @@ describe('traceEmptyReads (3.4f)', () => {
     expect(doc.blocks[0]?.type).toBe('cta');
   });
 
-  it('records the path of the last empty string read, in a block of an array', () => {
+  it('records each empty read in order, with its document and path, in a block of an array', () => {
     const { context, value } = traced(landing());
     const block = (value as { blocks: Block[] }).blocks[1];
     void block?.title;
     void block?.content;
     void block?.image;
-    expect(context.emptyRead).toStrictEqual({
-      document: 'landing/product',
-      path: 'blocks[1].image',
-    });
-  });
-
-  it('keeps the last empty read when a later read is not empty', () => {
-    const { context, value } = traced(landing());
-    const block = (value as { blocks: Block[] }).blocks[0];
-    void block?.image;
-    void block?.title;
-    expect(context.emptyRead?.path).toBe('blocks[0].image');
+    expect(context.emptyReads).toStrictEqual([
+      at('blocks[1].title'),
+      at('blocks[1].content'),
+      at('blocks[1].image'),
+    ]);
   });
 
   it('names a field of a nested object by its dotted path, and a root field by its key', () => {
     const { context, value } = traced({ seo: { description: '' }, title: '' });
     const doc = value as { seo: { description: string }; title: string };
     void doc.seo.description;
-    expect(context.emptyRead?.path).toBe('seo.description');
     void doc.title;
-    expect(context.emptyRead?.path).toBe('title');
+    expect(context.emptyReads.map((read) => read.path)).toStrictEqual([
+      'seo.description',
+      'title',
+    ]);
   });
 
-  it('reads a spread of a block in key order, so the last empty key is the one named', () => {
+  it('records the empty keys of a spread of a block in key order', () => {
     const { context, value } = traced(landing());
     const block = (value as { blocks: Block[] }).blocks[0];
     const copy = { ...block };
     expect(copy.image).toBe('');
-    expect(context.emptyRead?.path).toBe('blocks[0].image');
+    expect(context.emptyReads.map((read) => read.path)).toStrictEqual([
+      'blocks[0].content',
+      'blocks[0].image',
+    ]);
   });
 
   it('returns the same proxy for the same object, and leaves a Date a Date', () => {
@@ -80,7 +87,35 @@ describe('traceEmptyReads (3.4f)', () => {
     void doc.count;
     void doc.flag;
     void doc.title;
-    expect(context.emptyRead).toBeUndefined();
+    expect(context.emptyReads).toStrictEqual([]);
+  });
+
+  it('a placeholder takes the newest empty read that no placeholder has taken, and lists it once', () => {
+    const { context } = traced({});
+    context.emptyReads.push(at('blocks[0].image'), at('blocks[1].image'));
+    expect(claimPlaceholder(context)).toStrictEqual({
+      document: 'landing/product',
+      path: 'blocks[1].image',
+    });
+    expect(claimPlaceholder(context)).toStrictEqual({
+      document: 'landing/product',
+      path: 'blocks[0].image',
+    });
+    expect(claimPlaceholder(context)).toBeUndefined();
+    expect(context.placeholders).toStrictEqual([
+      { document: 'landing/product', path: 'blocks[1].image' },
+      { document: 'landing/product', path: 'blocks[0].image' },
+    ]);
+  });
+
+  it('a read of the same document and path twice is one placeholder in the list', () => {
+    const { context } = traced({});
+    context.emptyReads.push(at('title'), at('title'));
+    claimPlaceholder(context);
+    claimPlaceholder(context);
+    expect(context.placeholders).toStrictEqual([
+      { document: 'landing/product', path: 'title' },
+    ]);
   });
 });
 

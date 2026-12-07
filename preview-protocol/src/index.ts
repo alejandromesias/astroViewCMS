@@ -38,6 +38,12 @@ export interface RenderedHead {
   meta: Array<Record<string, string>>;
 }
 
+/** An image placeholder of a render: the draft document and the path of the field whose empty image it shows (3.4f). */
+export interface ImagePlaceholder {
+  document: string;
+  path: string;
+}
+
 /** 200 answer of POST /__preview/render. */
 export interface RenderResponse {
   html: string;
@@ -45,6 +51,8 @@ export interface RenderResponse {
   /** Keys of the documents the page read. */
   documents: string[];
   limits: Limit[];
+  /** The image placeholders of the render, each once. A placeholder of an `image()` field is named only by its limit. */
+  placeholders: ImagePlaceholder[];
   renderMs: number;
 }
 
