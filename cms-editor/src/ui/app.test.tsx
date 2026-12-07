@@ -235,6 +235,51 @@ describe('App', () => {
       else Object.defineProperty(navigator, 'clipboard', descriptor);
     }
   });
+  it('copies nothing and raises no error when the page has no clipboard', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.error);
+    };
+    window.addEventListener('error', onError);
+    try {
+      const { shell } = shellWith(EMPTY);
+      const restoration = {
+        ready: signal(true),
+        pending: signal(false),
+        errors: signal([]),
+        missing: signal([
+          { documentKey: 'gone/a', baseRevision: 'r', value: { text: 'mine' } },
+        ]),
+        restore: vi.fn(async () => undefined),
+        discard: vi.fn(),
+      };
+      const root = document.createElement('div');
+      render(
+        <App
+          shell={shell}
+          session={sessionStub()}
+          restoration={restoration}
+          siteName={signal('site')}
+          strings={en}
+        />,
+        root,
+      );
+      [...root.querySelectorAll('button')]
+        .find((item) => item.textContent === en.copyDraft)
+        ?.click();
+      expect(errors).toEqual([]);
+    } finally {
+      window.removeEventListener('error', onError);
+      if (descriptor === undefined)
+        Reflect.deleteProperty(navigator, 'clipboard');
+      else Object.defineProperty(navigator, 'clipboard', descriptor);
+    }
+  });
   it('shows storage failure, names each document error, and uses translated change states', () => {
     const persister = createDraftPersister('site', { storage: null });
     persister.schedule('a', { baseRevision: 'r', value: 1 });
