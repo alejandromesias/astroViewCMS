@@ -48,8 +48,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 |---|---|---|---|
 | 15 Foundations | **3.0a** spike (free, first), 3.0b package, then 3.0c move, 3.1a field tree, 3.1b draft store; beside them 3.8a `doctor` (free) and 3.8c license fields (free) | 3.0a, 3.0b, 3.0c | the spike's result in PHASE-3-DESIGN 6.3 |
 | 16 Shell and isolation | 3.3b server additions, 3.3a shell, 3.0d render isolation, 3.4a scalar widgets and fallback, 3.2a reload spike | 3.0d, 3.3a, 3.4a, 3.2a | every sample document opens with scalars and the fallback |
-| 17 Alpha | 3.4b list and group, 3.4c union, 3.4d image and reference, 3.5a save and publish, 3.5b retire the test editor, 3.8b `demo`, `site:deps`, quick start, then 3.9a the alpha checkpoint | 3.4b, 3.4c, 3.4d, 3.5a, 3.5b, 3.8b | tag `v0.1.0-alpha.1` |
-| 18 MVP | 3.6a Content view, 3.6b Spanish and the switcher, 3.2b bridge fixes, 3.2c reload mode, 3.7a click-to-focus, alpha feedback tasks (3.10a onward) | 3.6a, 3.6b, 3.2b, 3.2c, 3.7a | every blocking feedback item fixed |
+| 17 Alpha | 3.4b list and group, 3.4c union, 3.4d image and reference, 3.2b bridge fixes, 3.5a save and publish, 3.5b retire the test editor, 3.8b `demo`, `site:deps`, quick start, then 3.9a the alpha checkpoint | 3.4b, 3.4c, 3.4d, 3.2b, 3.5a, 3.5b, 3.8b | tag `v0.1.0-alpha.1` |
+| 18 MVP | 3.6a Content view, 3.6b Spanish and the switcher, 3.2c reload mode, 3.7a click-to-focus, alpha feedback tasks (3.10a onward) | 3.6a, 3.6b, 3.2c, 3.7a | every blocking feedback item fixed |
 | 19 Close | 3.9c done-when tests, 3.9d measurements, 3.9e non-developer session, 3.9f fresh machines, 3.9g documents | 3.9c, 3.9d | tag `v0.1.0`, `phase-3-closed` |
 
 ```text
@@ -61,7 +61,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
           3.0d isolation ◀─────────────────┘   3.4a scalars ◀─ 3.1a, 3.3a     3.2a reload spike
  wave 17  3.4b list/group  3.4c union  3.4d image/ref   3.5a save/publish ─▶ 3.5b retire   3.8b demo
           ──────────────────────────────▶ 3.9a ALPHA [user]  (tag v0.1.0-alpha.1)
- wave 18  3.6a content   3.6b español   3.2b bridge ─▶ 3.2c reload ─▶ 3.7a click   3.10a.. feedback
+ wave 18  3.6a content   3.6b español   3.2c reload reload ─▶ 3.7a click   3.10a.. feedback
  wave 19  3.9c tests  3.9d measure  3.9e session [user]  3.9f machines [user]  3.9g docs ─▶ v0.1.0
 ```
 
@@ -254,11 +254,16 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - `QUICKSTART.md` at the repo root: prerequisites, Chromium-based browsers, the one command, a five-minute tour, your own site (experimental: `site:deps`, the compatibility list, render isolation), known issues, how to report, and the license (Apache 2.0; `sample-site` is MIT, D34). `RUN-CMS-SERVER.md` links to it.
 - **Done when:** on a clean clone in a new folder, `npm ci && npm run demo` reaches the editor, and a run of `site:deps` on the user's AstroWind repo installs the missing packages in one command.
 
+#### 3.2b Bridge fixes — after 3.2a (moved to wave 17 on 2026-12-07, user: the alpha must not show broken carousels on the first load after a publish) · `[build]`
+
+- No patch when the envelope is empty (PHASE-3-DESIGN 5.6 item 1); JSON-LD and `define:vars` scripts replaced, not appended (item 3); the bridge's debug log behind a flag.
+- **Done when:** a browser test loads `landing/home-v2` after a publish with no drafts and the carousels work; a long session leaves one JSON-LD script.
+
 #### 3.9a Alpha checkpoint and release — after wave 17's other tasks · `[user]`
 
 - The user follows the quick start on a clean clone, edits and publishes on the sample, and tries their own site (AstroWind).
 - Write the release notes (`DOCS/Releases/v0.1.0-alpha.1.md`): what works, what is cut and why, browsers and systems, known issues, how to report, and the license (Apache 2.0, D34).
-- The release notes list as known issues: the reload mode deferred, with the widget caveat of PHASE-3-DESIGN 5.6; `fresh` mode's budget in seconds; date-times shown in the local zone (3.4a); the Report-a-problem privacy note; the empty-envelope first load (3.2b) if it is not in wave 17.
+- The release notes list as known issues: the reload mode deferred, with the widget caveat of PHASE-3-DESIGN 5.6; `fresh` mode's budget in seconds; date-times shown in the local zone (3.4a); the Report-a-problem privacy note.
 - Before the release: Dependabot alert #3 (minimatch) is ignored (2026-12-07, user); re-check the alert list.
 - After the user's go-ahead: close wave 17 (`mutation-full`, tag `wave-17-closed`), tag `v0.1.0-alpha.1` on the same commit and make the GitHub release.
 - **Done when:** the user confirms, the release exists, and each problem the user saw is a task (3.10a onward) or a later entry.
@@ -278,11 +283,6 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - A test that `en` and `es` have the same keys (TypeScript already refuses a missing one; the test is the backstop) and that switching changes a visible text without a reload.
 - About 1 to 2 days; most of it is the translation.
 - **Done when:** the user has reviewed the Spanish texts, and a browser test switches to Spanish and back.
-
-#### 3.2b Bridge fixes — after 3.2a · `[build]`
-
-- No patch when the envelope is empty (PHASE-3-DESIGN 5.6 item 1); JSON-LD and `define:vars` scripts replaced, not appended (item 3); the bridge's debug log behind a flag.
-- **Done when:** a browser test loads `landing/home-v2` after a publish with no drafts and the carousels work; a long session leaves one JSON-LD script.
 
 #### 3.2c Reload mode — after 3.2b, D31 · `[build]`
 
