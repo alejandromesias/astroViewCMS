@@ -237,6 +237,14 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 - **Result (2026-12-07): done.** PR #125, merged (`b641ca5`, branch head `e7b065a`). The `union` widget: one "Add <type> block" button per branch, each block shows its branch's fields, the discriminator is hidden and cannot change; a new block starts with each required field at its kind's initial value (recursive for required groups), so the render route does not answer 422; `initialValue` moved to `fields/initial-value.ts`. Known limits, accepted by the user for the alpha (Architect's recommendation, option (a)): adding a `workflow` or `cta` block breaks the whole preview until its image is set (an empty image path crashes Astro's `Image`); the fix is 3.4f, before 3.9a. A required json field in a new block still starts at `null` (3.4e, item 4). Builders: GPT-6.1 Terra was not used; Claude Haiku 5.5 (xhigh). Review: Reviewer, no Codex (user decision). `mutation-diff` on `e7b065a`: green, overall 96.84, `document-form.tsx` 95.54.
 
+#### 3.5d Save refuses a document whose render failed or used a placeholder — after 3.4f, before 3.9a · `[build]`
+
+- *(Architect, 2026-12-07, on the 3.4f review; the Save rule is not "empty required", because Zod's `z.string()` accepts `""` and a subtitle may be legitimately empty.)* Save refuses a document whose latest render used a placeholder for an image path, or failed with a render error (not a 422), and the message names the field ("image missing"). This is what would break the publish build, and it holds for every site.
+- Files: `cms-editor/src/model/save-workflow.ts` and the render-result plumbing in the editor (the `limits` of the last render per document, from 3.4f). No server change.
+- **Backstop:** a publish build that still fails shows its first error line in the status bar (2.15c).
+- **Done when:** a browser test adds a cta block with no image and Save refuses it with the field named; a test that a document with a valid image saves; a test that a required subtitle left empty still saves.
+- **If 3.5d slips,** the alpha notes say: "an empty image path saves and then fails the publish build" (the case today, not new with 3.4c).
+
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
