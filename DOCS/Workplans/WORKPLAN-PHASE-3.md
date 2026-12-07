@@ -233,6 +233,11 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - *(From 3.4a.)* The thumbnail is blocked by the preview cookie: fix it here (the thumbnail must load in the editor).
 - **Done when:** unit tests for the logic, a browser test for an upload and a reference change.
 
+#### 3.4e Server errors on list items and group children — after 3.4b · `[build]`
+
+- *(From the Lead's review of 3.4b, 2026-12-07.)* The render route answers `422` with field paths; 3.4b shows them on top-level fields only (list items and group children get no server error). Map the path of an error to its nested field (`blocks.2.title`, `seo.description`) and show it there, and on the list or group when the path is the item itself.
+- **Done when:** a unit test maps an error path to a list item and a group child; a browser test shows an invalid value in a list item with its message.
+
 #### 3.5a Save, publish, changeset, conflicts, restored drafts — after 3.4a · `[build]`
 
 - Wire 3.1b and the moved API modules: Save (dirty documents only), Publish, the changeset panel, the `409` choice (keep mine, discard mine), restored drafts flagged when the revision changed, every answer of the API in plain words from `messages.ts`, Save disabled while the node is not `ready` (2.12d-1's rule, kept).
