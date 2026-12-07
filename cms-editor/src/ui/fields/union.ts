@@ -26,9 +26,9 @@ export function branchOf(
   return node.branches.find((branch) => branch.type === type);
 }
 
-/** A new block of a branch: its discriminator, and each required field with the value its kind starts from. A block with
- *  an empty required field would not pass the site's check, so the form does not add one. The discriminator is not
- *  repeated as a field. */
+/** A new block of a branch: its discriminator, and each required field at the value its kind starts from. The block is
+ *  added with those values, so the site's check does not answer 422 for a missing required field. An empty image (a path
+ *  the site does not have) still breaks the preview's render: tracked as 3.4f. The discriminator is not repeated as a field. */
 export function newBlockOf(
   node: UnionNode,
   branch: UnionBranch,
@@ -40,12 +40,21 @@ export function newBlockOf(
         (child) =>
           child.required === true && keyOf(node, child) !== node.discriminator,
       )
-      .map((child): [string, unknown] => [
-        keyOf(node, child),
-        initialValue(child),
-      ]),
+      .map((child): [string, unknown] => [keyOf(node, child), startOf(child)]),
   ];
   return Object.fromEntries(entries);
+}
+
+/** The value a required field starts with in a new block. A group holds its own required fields, each at its start, so a
+ *  required field inside it is not missing; any other kind starts at its initial value. A json field has no shape the form
+ *  knows, so it starts at null, and a site whose json field refuses null answers 422 until that field is filled. */
+function startOf(node: FieldNode): unknown {
+  if (node.kind !== 'group') return initialValue(node);
+  return Object.fromEntries(
+    node.fields
+      .filter((child) => child.required === true)
+      .map((child): [string, unknown] => [keyOf(node, child), startOf(child)]),
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

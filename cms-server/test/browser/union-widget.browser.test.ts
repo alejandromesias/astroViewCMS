@@ -32,22 +32,17 @@ const TYPES = [
   'testimonials',
 ] as const;
 
-/** The fields each new block is given, by key (the labels of the sample's fields differ, e.g. "Heading"). A required field must
- *  not stay empty (the site checks the draft), and the two blocks with an image need a file of the site (the image component
- *  fails on an empty path). Services has no field of its own: its first item is filled instead (see `fillServices`). */
+/** The fields each new block is given, by key (the labels of the sample's fields differ, e.g. "Heading"). Services has no field
+ *  of its own: its first item is filled instead (see `fillServices`). */
 const EDITS: Readonly<
   Record<string, readonly (readonly [key: string, value: string])[]>
 > = {
   banner: [['title', 'Edited banner']],
   features: [['title', 'Edited features']],
-  workflow: [
-    ['title', 'Edited workflow'],
-    ['image', '/images/banner.png'],
-  ],
+  workflow: [['title', 'Edited workflow']],
   cta: [
     ['title', 'Edited cta'],
     ['content', 'Edited cta content'],
-    ['image', '/images/cta.png'],
   ],
   pricing: [['title', 'Edited pricing']],
   faq: [['title', 'Edited faq']],
@@ -55,6 +50,13 @@ const EDITS: Readonly<
   partners: [['title', 'Edited partners']],
   stats: [['title', 'Edited stats']],
   testimonials: [['title', 'Edited testimonials']],
+};
+
+/** The image of workflow and cta. It is left empty at first, which the site's image component fails on (the preview shows a
+ *  render error: the known limit, 3.4f); it is set once the editor has been checked to go on without it. */
+const IMAGES: Readonly<Record<string, string>> = {
+  workflow: '/images/banner.png',
+  cta: '/images/cta.png',
 };
 
 const SERVICE = {
@@ -165,8 +167,9 @@ describe('the union widget at /editor/ on the CMS origin', () => {
           await browserExpect(legends).toHaveCount(existing + index + 1);
         }
 
-        // Each new block gets its fields. The preview shows the edits once every block of the draft is complete.
+        // Each new block gets its fields, and no image yet (see IMAGES).
         const shown: string[] = [];
+        const images: [position: number, path: string][] = [];
         for (const [index, type] of TYPES.entries()) {
           await browserExpect(legends.nth(existing + index)).toHaveText(
             `Block: ${type}`,
@@ -181,8 +184,25 @@ describe('the union widget at /editor/ on the CMS origin', () => {
             await fieldIn(block, key).fill(value);
             if (key === 'title') shown.push(value);
           }
+          const image = IMAGES[type];
+          if (image !== undefined) images.push([existing + index, image]);
         }
 
+        // With the images empty, the preview cannot render and the editor goes on: no error on the page, every block is still
+        // in the form, and a field still takes input.
+        await browserExpect(legends).toHaveCount(existing + TYPES.length);
+        const workflowTitle = fieldIn(
+          blockAt(existing + TYPES.indexOf('workflow')),
+          'title',
+        );
+        await browserExpect(workflowTitle).toHaveValue('Edited workflow');
+        await browserExpect(page.locator('footer')).toBeVisible();
+        expect(pageErrors).toEqual([]);
+
+        // The images are set now, and the preview shows every edit.
+        for (const [position, path] of images) {
+          await fieldIn(blockAt(position), 'image').fill(path);
+        }
         const frame = frameOf(page, previewOrigin);
         for (const text of shown) {
           await frame.getByText(text).first().waitFor({ timeout: 30_000 });

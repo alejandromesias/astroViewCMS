@@ -223,4 +223,110 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
       type: 'text',
     });
   });
+
+  it('fills a required group with its required fields, and leaves out its optional fields and its optional groups', () => {
+    const node: UnionNode = {
+      ...blocksUnion(),
+      branches: [
+        {
+          type: 'link',
+          fields: [
+            discriminatorOf(),
+            {
+              path: 'blocks[].button',
+              label: 'Button',
+              hidden: false,
+              required: true,
+              kind: 'group',
+              fields: [
+                {
+                  path: 'blocks[].button.label',
+                  label: 'Label',
+                  hidden: false,
+                  required: true,
+                  kind: 'string',
+                },
+                {
+                  path: 'blocks[].button.link',
+                  label: 'Link',
+                  hidden: false,
+                  kind: 'string',
+                },
+              ],
+            },
+            {
+              path: 'blocks[].extra',
+              label: 'Extra',
+              hidden: false,
+              kind: 'group',
+              fields: [
+                {
+                  path: 'blocks[].extra.note',
+                  label: 'Note',
+                  hidden: false,
+                  required: true,
+                  kind: 'string',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    expect(newBlockOf(node, branchNamed(node, 'link'))).toStrictEqual({
+      type: 'link',
+      button: { label: '' },
+    });
+  });
+
+  it('fills a required group inside a required group, and starts a required json field at null', () => {
+    const node: UnionNode = {
+      ...blocksUnion(),
+      branches: [
+        {
+          type: 'deep',
+          fields: [
+            discriminatorOf(),
+            {
+              path: 'blocks[].outer',
+              label: 'Outer',
+              hidden: false,
+              required: true,
+              kind: 'group',
+              fields: [
+                {
+                  path: 'blocks[].outer.inner',
+                  label: 'Inner',
+                  hidden: false,
+                  required: true,
+                  kind: 'group',
+                  fields: [
+                    {
+                      path: 'blocks[].outer.inner.deep',
+                      label: 'Deep',
+                      hidden: false,
+                      required: true,
+                      kind: 'string',
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              path: 'blocks[].meta',
+              label: 'Meta',
+              hidden: false,
+              required: true,
+              kind: 'json',
+            },
+          ],
+        },
+      ],
+    };
+    expect(newBlockOf(node, branchNamed(node, 'deep'))).toStrictEqual({
+      type: 'deep',
+      outer: { inner: { deep: '' } },
+      meta: null,
+    });
+  });
 });
