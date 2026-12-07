@@ -284,6 +284,11 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - About 1 to 2 days; most of it is the translation.
 - **Done when:** the user has reviewed the Spanish texts, and a browser test switches to Spanish and back.
 
+#### 3.2d Kill the old survivors of the bridge and the patcher — wave 18, before 3.2c · `[build]`
+
+- *(From the PR #122 review, 2026-12-07.)* Survivors that sit on lines 3.2b did not change, in the files it touched, and that no test kills yet: `patch.ts` 57, 58 (island guard of `beforeNodeMorphed`), 127 (`live.has(name)`), 214 (`region.innerHTML = ''`), 248 (`importNode(meta, true)`); `bridge.ts` 198, 223 to 228, 242, 243, 263, 271, 274 (`pathWithoutPreviewToken`, `fetchEditorOrigins`, `isConfig`, `isExactOrigin`, `queryName`). The Result of 3.2b classifies the equivalent ones (below); this task kills the rest with tests and classifies any other true equivalent mutant, with a reason.
+- **Done when:** `mutation-diff` on the PR of this task lists none of the lines above as surviving, except classified equivalents.
+
 #### 3.2c Reload mode — after 3.2b, D31 · `[build]`
 
 - The mechanism 3.2a chose (PHASE-3-DESIGN 5.6, "Spike result"; step 2 of the spike, moved here): the frame reloads at the page's real URL; the preview node keeps the render per (preview session, path), newest wins, short time-to-live; its GET serves the built head plus the kept body, plus the built page's own body scripts (for example `page.*.js`), with `Cache-Control: no-store`, behind the preview cookie; a new entry with no built page uses a built sibling of the same route; `scrollY` is saved and restored. This is server work in the preview node, not only the bridge.
