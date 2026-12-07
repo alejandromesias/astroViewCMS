@@ -115,7 +115,7 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
         const inputs = tags.locator('input');
         await browserExpect(inputs).toHaveCount(2);
         const add = tags.getByRole('button', { name: 'Add item' });
-        // The form is below the preview. Check the scroll before clicking so Chromium cannot send the click into the iframe.
+        // The form is below the preview. Without this scroll, the click sent right after Playwright's own scroll was lost (5 of 5 runs); scroll first, then wait until the button is in view.
         await add.scrollIntoViewIfNeeded();
         await browserExpect(add).toBeInViewport();
         await add.click();
