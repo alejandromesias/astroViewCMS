@@ -22,6 +22,7 @@ async function setup(
   html = PAGE,
   config: string[] | Response | Error | Promise<Response> = [],
   location = { pathname: '/blog/blog-1', search: '' },
+  debug = false,
 ) {
   document.head.innerHTML = '<title>Saved</title>';
   document.body.innerHTML = html;
@@ -39,7 +40,7 @@ async function setup(
     DOMParser: window.DOMParser,
     location: { origin: ORIGIN, ...location },
   }) as unknown as Window & typeof globalThis;
-  const stop = await startBridge(win, fetch);
+  const stop = await startBridge(win, fetch, debug);
 
   const sent = () =>
     parent.postMessage.mock.calls.map(([message]) => message as PageMessage);
@@ -401,12 +402,25 @@ describe('on a draft', () => {
     );
   });
 
-  it('an empty overlay renders too: it primes a page that is older than the saved content', async () => {
+  it('renders an empty overlay without changing the built page', async () => {
     bridge.fetch.mockResolvedValue(rendered(blocks('<p>newer saved</p>')));
     bridge.post(draft());
     await vi.waitFor(() =>
-      expect(region().innerHTML).toBe('<p>newer saved</p>'),
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
     );
+    expect(region().innerHTML).toBe('<p>saved</p>');
+  });
+
+  it('patches a media-only overlay without a debug log by default', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      bridge.fetch.mockResolvedValue(rendered(blocks('<p>media</p>')));
+      bridge.post(draft({}, { image: { src: '/image.png' } }));
+      await vi.waitFor(() => expect(region().innerHTML).toBe('<p>media</p>'));
+      expect(info).not.toHaveBeenCalled();
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it('answers to the origin of the editor that sent the draft', async () => {
@@ -689,7 +703,7 @@ describe('what the bridge does around a draft', () => {
   });
 
   it('logs what it patched and what failed', async () => {
-    bridge = await setup();
+    bridge = await setup(PAGE, [], undefined, true);
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>x</p>')));

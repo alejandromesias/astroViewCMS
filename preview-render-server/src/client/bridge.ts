@@ -22,9 +22,8 @@ import { createPatcher } from './patch.ts';
  * Starts the bridge. It first fetches the editor origins from
  * `GET /__preview/config` (the node's environment), then announces the page
  * with `preview:ready` (the editor answers with a draft, even an empty one,
- * which primes the page: it may be older than the saved content, and the
- * answer tells the editor which documents the page reads), then renders and
- * patches on every `preview:draft`. After a ClientRouter navigation it
+ * which tells the editor which documents the page reads), then renders each
+ * `preview:draft` and patches non-empty overlays. After a ClientRouter navigation it
  * announces the new path.
  *
  * `win` and `fetchImpl` are parameters so tests can pass fakes. Resolves to a
@@ -32,10 +31,13 @@ import { createPatcher } from './patch.ts';
  * bridge is then inactive, so previews opened directly behave like the site)
  * or when the origins cannot be read: then it stays off, sends nothing and
  * answers nobody.
+ * Set `window.__PREVIEW_BRIDGE_DEBUG__` to true before startup to log patches.
  */
 export async function startBridge(
   win: Window & typeof globalThis = window,
   fetchImpl: typeof fetch = win.fetch.bind(win),
+  debug = (win as Window & { __PREVIEW_BRIDGE_DEBUG__?: boolean })
+    .__PREVIEW_BRIDGE_DEBUG__ === true,
 ): Promise<(() => void) | null> {
   if (win.parent === win) return null;
 
@@ -100,14 +102,20 @@ export async function startBridge(
         return;
       }
       const rendered = JSON.parse(text) as RenderResponse;
-      const summary = patcher.patch(rendered.html);
-      console.info('[preview-bridge] patched', path, {
-        changed: summary.changed,
-        sent: Object.keys(message.documents),
-        read: rendered.documents.length,
-        limits: rendered.limits,
-        renderMs: rendered.renderMs,
-      });
+      if (
+        Object.keys(message.documents).length ||
+        Object.keys(message.media).length
+      ) {
+        const summary = patcher.patch(rendered.html);
+        if (debug)
+          console.info('[preview-bridge] patched', path, {
+            changed: summary.changed,
+            sent: Object.keys(message.documents),
+            read: rendered.documents.length,
+            limits: rendered.limits,
+            renderMs: rendered.renderMs,
+          });
+      }
       send({
         type: 'preview:rendered',
         path,
