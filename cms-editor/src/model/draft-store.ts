@@ -48,6 +48,8 @@ export interface DraftStore {
   set(documentKey: string, path: FieldPath, value: unknown): void;
   /** Returns an open document to its server value (the "discard changes" of 5.4). Throws when it is not open. */
   discard(documentKey: string): void;
+  /** Accept a saved snapshot as the new base, preserving edits made during the request. */
+  saved(documentKey: string, revision: string, value: unknown): void;
   /** Every open document's entry, dirty or not. */
   entries(): ReadonlyMap<string, DraftEntry>;
   /** The keys of the documents that differ from their base. */
@@ -130,6 +132,17 @@ export function createDraftStore(): DraftStore {
         baseRevision: doc.base.revision,
         value: doc.base.value,
         dirty: false,
+      };
+    },
+
+    saved(documentKey, revision, value) {
+      const doc = openedDocument(documentKey);
+      const current = doc.entry.peek().value;
+      doc.base = { revision, value };
+      doc.entry.value = {
+        baseRevision: revision,
+        value: current,
+        dirty: !sameValue(current, value),
       };
     },
 

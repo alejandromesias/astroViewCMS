@@ -3,6 +3,7 @@
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
 import type { DocumentSession } from '../model/document-session.ts';
+import type { SaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { DocumentForm } from './document-form.tsx';
@@ -15,9 +16,10 @@ export interface AppProps {
   readonly session: DocumentSession;
   readonly strings: Strings;
   readonly siteName: ReadonlySignal<string>;
+  readonly workflow?: SaveWorkflow;
 }
 
-export function App({ shell, session, strings, siteName }: AppProps) {
+export function App({ shell, session, strings, siteName, workflow }: AppProps) {
   const view = shell.view.value;
   if (view.originOnly)
     return (
@@ -29,6 +31,32 @@ export function App({ shell, session, strings, siteName }: AppProps) {
     <main>
       <h1>{strings.appTitle}</h1>
       <p data-testid="site-name">{siteName}</p>
+      {workflow !== undefined && (
+        <section aria-label="Save and publish">
+          <button
+            type="button"
+            disabled={!workflow.canSave.value}
+            onClick={() => void workflow.save()}
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            disabled={workflow.busy.value}
+            onClick={() => void workflow.publish()}
+          >
+            Publish
+          </button>
+          {workflow.messages.value.map((message, index) => (
+            <p
+              key={`${index}:${message.text}`}
+              role={message.level === 'error' ? 'alert' : 'status'}
+            >
+              {message.text}
+            </p>
+          ))}
+        </section>
+      )}
       <SidePanel
         documents={view.documents}
         strings={strings}

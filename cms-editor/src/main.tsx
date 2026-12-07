@@ -1,6 +1,6 @@
 // The browser entry: builds the shell on the page's own window and mounts the App into #app. The server writes the site name
 // into data-site (cms-server/src/editor/dist.ts). Excluded from mutation testing: the browser tests drive it.
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
@@ -9,6 +9,7 @@ import {
   createDraftPersister,
   readStoredDrafts,
 } from './model/persist.ts';
+import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
 import { en } from './strings/en.ts';
 import { App } from './ui/app.tsx';
@@ -32,21 +33,37 @@ if (root) {
     schedule: scheduleTimeout,
     drafts,
   });
+  const persistDraft = (key: string) => {
+    const entry = drafts.entry(key)?.peek();
+    if (entry?.dirty) persister.schedule(key, entry);
+    else persister.remove(key);
+    stored.delete(key);
+  };
+  const workflow = createSaveWorkflow({
+    fetchImpl: window.fetch.bind(window),
+    store: drafts,
+    ready: computed(
+      () =>
+        shell.view.value.frameText === undefined &&
+        !shell.view.value.originOnly,
+    ),
+    persist: persistDraft,
+    refresh: () => shell.refreshOverlay(),
+  });
   const session = createDocumentSession({
     fetchImpl: window.fetch.bind(window),
     store: drafts,
-    changed: () => shell.draftsChanged(),
-    storedDraft: (key) => stored.get(key),
-    persistDraft: (key) => {
-      const entry = drafts.entry(key)?.peek();
-      if (entry?.dirty) persister.schedule(key, entry);
-      else persister.remove(key);
-      stored.delete(key);
+    changed: () => {
+      shell.draftsChanged();
+      workflow.changed();
     },
+    storedDraft: (key) => stored.get(key),
+    persistDraft,
   });
   render(
     <App
       shell={shell}
+      workflow={workflow}
       session={session}
       strings={en}
       siteName={signal(site)}

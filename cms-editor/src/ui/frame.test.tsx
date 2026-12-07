@@ -26,6 +26,7 @@ function mount(view: ShellView) {
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     draftsChanged: vi.fn(),
+    refreshOverlay: vi.fn(async () => undefined),
   };
   const root = document.createElement('div');
   render(<Frame view={view} shell={shell} strings={en} />, root);

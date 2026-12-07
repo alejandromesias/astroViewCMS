@@ -31,6 +31,7 @@ function shellWith(view: ShellView) {
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     draftsChanged: vi.fn(),
+    refreshOverlay: vi.fn(async () => undefined),
   };
   return { shell, state };
 }
