@@ -209,6 +209,15 @@ describe('startBridge', () => {
   it.each([
     ['an unreachable route', new TypeError('Failed to fetch')],
     ['a status other than 200', new Response('nope', { status: 503 })],
+    // A valid origin list must not override a failed response status.
+    [
+      '403 with valid origins',
+      Response.json({ editorOrigins: [EDITOR] }, { status: 403 }),
+    ],
+    [
+      '500 with valid origins',
+      Response.json({ editorOrigins: [EDITOR] }, { status: 500 }),
+    ],
     ['JSON that is not valid', new Response('{not json')],
     [
       'JSON without an origin list',
@@ -224,6 +233,7 @@ describe('startBridge', () => {
         expect(bridge.stop).toBeNull();
         expect(bridge.sent()).toEqual([]);
         bridge.post(draft());
+        bridge.post(draft(), { origin: EDITOR });
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(bridge.fetch).toHaveBeenCalledOnce();
         expect(bridge.parent.postMessage).not.toHaveBeenCalled();
