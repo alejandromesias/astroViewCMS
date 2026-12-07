@@ -229,6 +229,11 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - `union` with `cmsDiscriminator`: "add block" by type, each item shows its type's fields, a change of type is not offered in the MVP (remove and add instead).
 - **Done when:** a browser test adds a block of each sample type to a landing page, edits a field in it, and the preview shows it.
 
+#### 3.4f A new block with an empty image does not break the preview — after 3.4c, 3.4d · `[build]`
+
+- *(From the PR #125 review, 2026-12-07.)* Adding a `workflow` or `cta` block gives it an empty required image path, and an empty path crashes Astro's `Image` in the render: the whole preview shows a render error until the image is set. 3.4c ships with this limit (release notes). Fix in the preview node: when an image path in the overlay is empty or unresolved, `resolveImage` (`content-api.ts`) answers a placeholder `ImageMetadata` (a known small image of the bundle) so the render succeeds, and the render's `limits` say that a placeholder was used; the form keeps showing "required" on the empty field. The Architect confirms the placeholder approach before the build (an alternative: a valid default image path chosen by the widget from the bundle's images).
+- **Done when:** a browser test adds a `cta` block and a `workflow` block and the preview renders without error before any image is set.
+
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
