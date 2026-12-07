@@ -6,6 +6,7 @@ import {
   saveChanges,
 } from './api.ts';
 import {
+  changeMessage,
   failureMessages,
   failureText,
   publishFailureMessages,
@@ -13,6 +14,18 @@ import {
   saveMessages,
   statusMessages,
 } from './messages.ts';
+
+describe('changeMessage', () => {
+  it.each([
+    ['created', 'Created'],
+    ['modified', 'Modified'],
+    ['deleted', 'Deleted'],
+  ] as const)('describes a %s document', (status, label) => {
+    expect(changeMessage({ key: 'blog/a', status, baseRevision: null })).toBe(
+      `blog/a: ${label}`,
+    );
+  });
+});
 
 const CHANGES = {
   changes: [{ document: 'blog/a', baseRevision: 'r1', data: {} }],

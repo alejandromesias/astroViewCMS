@@ -41,6 +41,15 @@ describe('en', () => {
   });
 
   it('has the text of every plain key, exactly', () => {
+    expect(en.savePublishLabel).toBe('Save and publish');
+    expect(en.save).toBe('Save');
+    expect(en.publish).toBe('Publish');
+    expect(en.changesetHeading).toBe('Saved changes');
+    expect(en.keepMine).toBe('Keep mine');
+    expect(en.discardMine).toBe('Discard mine');
+    expect(en.draftChanged).toBe(
+      'This document changed since you started this draft.',
+    );
     expect(en.appTitle).toBe('Editor');
     expect(en.previewTitle).toBe('Site preview');
     expect(en.documentsHeading).toBe('Documents on this page');

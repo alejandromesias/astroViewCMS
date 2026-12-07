@@ -2,6 +2,7 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
+import { changeMessage } from '../api/messages.ts';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { SaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell } from '../shell/shell.ts';
@@ -32,20 +33,20 @@ export function App({ shell, session, strings, siteName, workflow }: AppProps) {
       <h1>{strings.appTitle}</h1>
       <p data-testid="site-name">{siteName}</p>
       {workflow !== undefined && (
-        <section aria-label="Save and publish">
+        <section aria-label={strings.savePublishLabel}>
           <button
             type="button"
             disabled={!workflow.canSave.value}
             onClick={() => void workflow.save()}
           >
-            Save
+            {strings.save}
           </button>
           <button
             type="button"
             disabled={workflow.busy.value}
             onClick={() => void workflow.publish()}
           >
-            Publish
+            {strings.publish}
           </button>
           {workflow.messages.value.map((message, index) => (
             <p
@@ -55,30 +56,30 @@ export function App({ shell, session, strings, siteName, workflow }: AppProps) {
               {message.text}
             </p>
           ))}
-          <h2>Saved changes</h2>
+          <h2>{strings.changesetHeading}</h2>
           <ul>
             {workflow.changes.value.map((change) => (
-              <li key={change.key}>
-                {change.key}: {change.status}
-              </li>
+              <li key={change.key}>{changeMessage(change)}</li>
             ))}
           </ul>
           {workflow.conflicts.value.map((conflict) => (
             <div key={conflict.key}>
-              <p>{conflict.key}: This document changed since you started.</p>
+              <p>
+                {conflict.key}: {strings.draftChanged}
+              </p>
               <button
                 type="button"
                 disabled={workflow.busy.value}
                 onClick={() => void workflow.resolve(conflict.key, 'keep')}
               >
-                Keep mine
+                {strings.keepMine}
               </button>
               <button
                 type="button"
                 disabled={workflow.busy.value}
                 onClick={() => void workflow.resolve(conflict.key, 'discard')}
               >
-                Discard mine
+                {strings.discardMine}
               </button>
             </div>
           ))}

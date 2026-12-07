@@ -6,6 +6,8 @@ import type {
   DocumentSession,
   OpenDocument,
 } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { createSaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
@@ -68,6 +70,41 @@ async function mounted(
 }
 
 describe('App', () => {
+  it('takes save controls and the draft warning from the strings supplied to it', () => {
+    const { shell } = shellWith(EMPTY);
+    const workflow = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    workflow.addConflict({ key: 'blog/a', revision: 'r', value: {} });
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={{
+          ...en,
+          savePublishLabel: 'controls',
+          save: 'save-label',
+          publish: 'publish-label',
+          changesetHeading: 'changes-label',
+          keepMine: 'keep-label',
+          discardMine: 'discard-label',
+          draftChanged: 'warning-label',
+        }}
+      />,
+      root,
+    );
+    const controls = root.querySelector('section[aria-label="controls"]');
+    expect(controls?.textContent).toBe(
+      'save-labelpublish-labelchanges-labelblog/a: warning-labelkeep-labeldiscard-label',
+    );
+  });
   it('shows the title, the site name, the side panel, the frame and the status bar', async () => {
     const { root } = await mounted({
       ...EMPTY,

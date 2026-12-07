@@ -143,7 +143,9 @@ describe('editor save and publish', () => {
           'My restored draft',
         );
         await page
-          .getByText('This document changed since you started this draft.')
+          .getByText('This document changed since you started this draft.', {
+            exact: true,
+          })
           .waitFor();
         expect(
           await page.getByRole('button', { name: 'Keep mine' }).count(),

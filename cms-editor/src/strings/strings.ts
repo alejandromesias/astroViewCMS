@@ -14,6 +14,12 @@ export interface Strings {
   readonly previewTitle: string;
   readonly documentsHeading: string;
   readonly noDocuments: string;
+  readonly savePublishLabel: string;
+  readonly save: string;
+  readonly publish: string;
+  readonly changesetHeading: string;
+  readonly keepMine: string;
+  readonly discardMine: string;
   /** Shown in the frame's place before the node has answered at all. */
   readonly frameWaiting: string;
   readonly nodeStopped: string;
