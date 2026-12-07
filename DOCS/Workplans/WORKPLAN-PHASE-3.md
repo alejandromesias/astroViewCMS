@@ -245,6 +245,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - *(2026-12-07, Architect.)* 3.5a and the widget tasks both touch `app.tsx` and the shell. 3.4b merges first, then 3.5a; the later one rebases.
 - **Done when:** a browser test saves two documents, reloads, sees no drafts left, publishes, and sees the commit on the bare remote; a test restores a draft over a changed revision and shows the flag.
 
+- **Result (2026-12-07): done.** PR #123, merged (`4ea3baa`, branch head `ab42730`). Save (dirty documents only), Publish, the changeset panel, the `409` choice (keep mine, discard mine), every stored draft restored on load with revision checks before Save and Publish, drafts of missing documents with recovery actions, the persistence warning, messages with their document key, all texts from `strings`. Builders: GPT-6.1 Terra (medium) then Claude Haiku 5.5 (xhigh) after Codex hit its usage limit. Review: Reviewer, three Codex threads (all fixed and resolved), one required kill (`app.tsx` 80:24, the clipboard guard). `mutation-diff` on `ab42730`: green, overall 96.16, `cms-editor-app` group 95.48; survivors on added lines killed or classified equivalent (`save-workflow.ts` 60, 111, 140, 144; `document-session.ts` 115; `app.tsx` 53, 115); survivors on old lines go to 3.5c.
+
 #### 3.5c Kill the old survivors of the editor model and form — before 3.5b · `[build]`
 
 - *(From the PR #123 review, 2026-12-07.)* Survivors on lines 3.5a did not change, in files it touched, that no test kills yet: `messages.ts` 22, 107, 236; `document-session.ts` 68, 91, 118, 120 (no coverage); `draft-store.ts` 169, 171, 173; `persist.ts` 92, 117, 173, 174, 194, 198, 211; `shell.ts` 142, 221, 222, 259; `app.tsx` 176, 179; `document-form.tsx` 60, 129, 186, 187, 207, 219, 220. Kill them with tests, or classify a true equivalent mutant with a reason.
@@ -294,6 +296,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - A test that `en` and `es` have the same keys (TypeScript already refuses a missing one; the test is the backstop) and that switching changes a visible text without a reload.
 - About 1 to 2 days; most of it is the translation.
 - **Done when:** the user has reviewed the Spanish texts, and a browser test switches to Spanish and back.
+
+- **Result (2026-12-07): done.** PR #122, merged (`b88784e`, branch head `39a8bb9`). An empty envelope is rendered but not patched while the page is at its built baseline; after a patch it patches back to the saved render (PHASE-3-DESIGN 5.6 item 1 amended, `bf94c59`); JSON-LD and `define:vars` scripts are replaced in place and removed when the new render drops them; the bridge's patch log is behind `window.__PREVIEW_BRIDGE_DEBUG__`; a config answer that is not 200 keeps the bridge off even with a valid body (test added after the Reviewer found the survivor not equivalent). Builder: GPT-6.1 Terra (medium). Review: Reviewer, one Codex finding (the same as the Reviewer's first). `mutation-diff` on `39a8bb9`: green, overall 94.79; old-line survivors go to 3.2d.
 
 #### 3.2d Kill the old survivors of the bridge and the patcher — wave 18, before 3.2c · `[build]`
 
