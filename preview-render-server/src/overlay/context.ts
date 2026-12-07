@@ -38,7 +38,7 @@ export interface OverlayContext {
 }
 
 /** An empty string a render read from a draft. `claimed` once an image placeholder took it. */
-export interface EmptyRead extends ImagePlaceholder {
+interface EmptyRead extends ImagePlaceholder {
   claimed: boolean;
 }
 
