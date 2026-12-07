@@ -171,6 +171,12 @@ function FieldView({
 }: FieldViewProps) {
   const keys = useRef<number[]>([]);
   const nextKey = useRef(0);
+  const latest = useRef(value);
+  latest.current = value;
+  const update = (next: unknown) => {
+    latest.current = next;
+    onChange(next);
+  };
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = isRefusedKey(fieldKey ?? node.path);
   const note = refused ? strings.refusedKey : noteText(node.note, strings);
@@ -207,7 +213,9 @@ function FieldView({
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
                 strings={strings}
-                onChange={(next) => onChange(setPath(value, [key], next))}
+                onChange={(next) =>
+                  update(setPath(latest.current, [key], next))
+                }
               />
             );
           })}
@@ -243,7 +251,11 @@ function FieldView({
               previewOrigin={previewOrigin}
               strings={strings}
               onChange={(next) =>
-                onChange(items.map((entry, i) => (i === index ? next : entry)))
+                update(
+                  (Array.isArray(latest.current) ? latest.current : []).map(
+                    (entry, i) => (i === index ? next : entry),
+                  ),
+                )
               }
             />
             <button
@@ -251,7 +263,13 @@ function FieldView({
               disabled={index === 0}
               onClick={() => {
                 keys.current = moveItem(keys.current, index, index - 1);
-                onChange(moveItem(items, index, index - 1));
+                update(
+                  moveItem(
+                    Array.isArray(latest.current) ? latest.current : [],
+                    index,
+                    index - 1,
+                  ),
+                );
               }}
             >
               {strings.moveUp}
@@ -261,7 +279,13 @@ function FieldView({
               disabled={index === items.length - 1}
               onClick={() => {
                 keys.current = moveItem(keys.current, index, index + 1);
-                onChange(moveItem(items, index, index + 1));
+                update(
+                  moveItem(
+                    Array.isArray(latest.current) ? latest.current : [],
+                    index,
+                    index + 1,
+                  ),
+                );
               }}
             >
               {strings.moveDown}
@@ -270,7 +294,11 @@ function FieldView({
               type="button"
               onClick={() => {
                 keys.current = keys.current.filter((_, i) => i !== index);
-                onChange(items.filter((_, i) => i !== index));
+                update(
+                  (Array.isArray(latest.current) ? latest.current : []).filter(
+                    (_, i) => i !== index,
+                  ),
+                );
               }}
             >
               {strings.removeItem}
@@ -279,7 +307,13 @@ function FieldView({
         ))}
         <button
           type="button"
-          onClick={() => onChange([...items, initialValue(node.item)])}
+          onClick={() => {
+            keys.current.push(nextKey.current++);
+            update([
+              ...(Array.isArray(latest.current) ? latest.current : []),
+              initialValue(node.item),
+            ]);
+          }}
         >
           {strings.addItem}
         </button>

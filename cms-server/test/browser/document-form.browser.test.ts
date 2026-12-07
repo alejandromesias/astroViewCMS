@@ -9,6 +9,7 @@ import {
   type Frame,
   type Page,
 } from 'playwright';
+import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
@@ -112,16 +113,13 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
 
         const tags = page.getByRole('group', { name: 'Tags' });
         const inputs = tags.locator('input');
-        await inputs.nth(1).waitFor();
-        expect(await inputs.count()).toBe(2);
-        await tags.getByRole('button', { name: 'Add item' }).click();
-        try {
-          await inputs.nth(2).waitFor({ timeout: 10_000 });
-        } catch {
-          throw new Error(
-            `Tags after add: ${await tags.innerHTML()} errors: ${JSON.stringify(pageErrors)}`,
-          );
-        }
+        await browserExpect(inputs).toHaveCount(2);
+        const add = tags.getByRole('button', { name: 'Add item' });
+        // The form is below the preview. Check the scroll before clicking so Chromium cannot send the click into the iframe.
+        await add.scrollIntoViewIfNeeded();
+        await browserExpect(add).toBeInViewport();
+        await add.click();
+        await browserExpect(inputs).toHaveCount(3);
         await inputs.nth(2).fill(TAG);
         await frameOf(page, previewOrigin)
           .getByText(TAG)
@@ -143,6 +141,14 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
           .getByText(TAG)
           .first()
           .waitFor({ state: 'detached', timeout: 30_000 });
+        await tags
+          .getByRole('button', { name: 'Add item' })
+          .evaluate((button) => {
+            (button as HTMLButtonElement).click();
+            (button as HTMLButtonElement).click();
+          });
+        await browserExpect(inputs).toHaveCount(4);
+        expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
       }

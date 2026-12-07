@@ -245,6 +245,39 @@ function typeInto(control: HTMLElement, text: string, event = 'input') {
 }
 
 describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
+  it('keeps two list additions made before the form renders again', async () => {
+    const { root, session } = await formOf('blog/a');
+    const list = [...root.querySelectorAll('fieldset')].find(
+      (field) => field.querySelector('legend')?.textContent === 'Items',
+    );
+    const add = [...(list?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Add item',
+    );
+    if (add === undefined) throw new Error('add button missing');
+    add.click();
+    add.click();
+    expect(session.value.value).toMatchObject({
+      items: ['first', 'second', '', ''],
+    });
+  });
+
+  it('keeps an item edit followed by an add before the form renders again', async () => {
+    const { root, session } = await formOf('blog/a');
+    const list = [...root.querySelectorAll('fieldset')].find(
+      (field) => field.querySelector('legend')?.textContent === 'Items',
+    );
+    const input = list?.querySelector('input');
+    const add = [...(list?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Add item',
+    );
+    if (input === null || input === undefined || add === undefined)
+      throw new Error('list control missing');
+    typeInto(input, 'edited');
+    add.click();
+    expect(session.value.value).toMatchObject({
+      items: ['edited', 'second', ''],
+    });
+  });
   it('adds, edits, moves and removes list items without changing other fields', async () => {
     const { root, session } = await formOf('blog/a');
     const list = [...root.querySelectorAll('fieldset')].find(
