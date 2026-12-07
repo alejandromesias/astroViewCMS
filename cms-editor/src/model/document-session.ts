@@ -34,6 +34,7 @@ export interface DocumentSession {
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. */
   write(path: FieldPath, value: unknown): void;
   resolved?(key: string): void;
+  flagRestored?(key: string): void;
 }
 
 export interface DocumentSessionDeps {
@@ -146,6 +147,9 @@ export function createDocumentSession(
         const { restoredChanged: _flag, ...rest } = open;
         current.value = rest;
       }
+    },
+    flagRestored(key) {
+      changedDrafts.add(key);
     },
   };
 }

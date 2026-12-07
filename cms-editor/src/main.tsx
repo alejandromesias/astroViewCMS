@@ -9,6 +9,7 @@ import {
   createDraftPersister,
   readStoredDrafts,
 } from './model/persist.ts';
+import { createDraftRestoration } from './model/restore-drafts.ts';
 import { createSaveWorkflow } from './model/save-workflow.ts';
 import { createShell, scheduleTimeout } from './shell/shell.ts';
 import { en } from './strings/en.ts';
@@ -20,9 +21,7 @@ if (root) {
   const site = root.dataset.site ?? '';
   const storage = browserStorage();
   const persister = createDraftPersister(site, { storage });
-  const stored = new Map(
-    readStoredDrafts(site, storage).map((draft) => [draft.documentKey, draft]),
-  );
+  const stored = readStoredDrafts(site, storage);
   const shell = createShell({
     fetchImpl: window.fetch.bind(window),
     strings: en,
@@ -37,11 +36,25 @@ if (root) {
     const entry = drafts.entry(key)?.peek();
     if (entry?.dirty) persister.schedule(key, entry);
     else persister.remove(key);
-    stored.delete(key);
   };
+  const restoration = createDraftRestoration({
+    fetchImpl: window.fetch.bind(window),
+    store: drafts,
+    drafts: stored,
+    remove: (key) => persister.remove(key),
+    changed: () => {
+      shell.draftsChanged();
+      workflow.changed();
+    },
+    conflict: (key, revision, value) => {
+      session.flagRestored?.(key);
+      workflow.addConflict({ key, revision, value });
+    },
+  });
   const workflow = createSaveWorkflow({
     fetchImpl: window.fetch.bind(window),
     store: drafts,
+    restored: restoration.ready,
     ready: computed(
       () =>
         shell.view.value.frameText === undefined &&
@@ -58,7 +71,6 @@ if (root) {
       shell.draftsChanged();
       workflow.changed();
     },
-    storedDraft: (key) => stored.get(key),
     persistDraft,
     restoredChanged: (key, revision, value) =>
       workflow.addConflict({ key, revision, value }),
@@ -67,6 +79,8 @@ if (root) {
     <App
       shell={shell}
       workflow={workflow}
+      restoration={restoration}
+      persistence={persister.status}
       session={session}
       strings={en}
       siteName={signal(site)}
@@ -74,5 +88,6 @@ if (root) {
     root,
   );
   shell.start();
+  void restoration.restore();
   void workflow.refreshChanges();
 }

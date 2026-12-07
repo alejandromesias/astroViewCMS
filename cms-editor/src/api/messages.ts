@@ -28,15 +28,11 @@ function withPath(text: string, path: readonly (string | number)[]): string {
 }
 
 /** A document in the saved changes list, in plain words. */
-export function changeMessage(change: ChangedDocument): string {
-  switch (change.status) {
-    case 'created':
-      return `${change.key}: Created`;
-    case 'modified':
-      return `${change.key}: Modified`;
-    case 'deleted':
-      return `${change.key}: Deleted`;
-  }
+export function changeMessage(
+  change: ChangedDocument,
+  states: Readonly<Record<ChangedDocument['status'], string>>,
+): string {
+  return `${change.key}: ${states[change.status]}`;
 }
 
 // Keys from the server are looked up in a Map, so a code like `constructor` is not found in a plain object (IMPLEMENTATION-RECOMMENDATIONS 1).

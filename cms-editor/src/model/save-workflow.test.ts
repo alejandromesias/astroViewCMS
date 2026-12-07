@@ -5,6 +5,186 @@ import { createDraftStore } from './draft-store.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
 describe('save workflow', () => {
+  it('does not overlap save, publish or conflict resolution while a save is in flight', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    store.set('a', [], 2);
+    let respond: (response: Response) => void = () => undefined;
+    const fetchImpl = vi.fn<FetchLike>((_url, init) =>
+      init === undefined
+        ? Promise.resolve(
+            Response.json({
+              documents: [],
+              createdRecords: [],
+              fileErrors: [],
+            }),
+          )
+        : new Promise((resolve) => {
+            respond = resolve;
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      fetchImpl,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const saving = workflow.save();
+    expect(workflow.busy.value).toBe(true);
+    await workflow.save();
+    await workflow.publish();
+    workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
+    await workflow.resolve('a', 'discard');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(workflow.conflicts.value).toEqual([
+      { key: 'a', revision: 'r2', value: 3 },
+    ]);
+    respond(
+      Response.json({ revisions: { a: 'new' }, warnings: [], rebuild: false }),
+    );
+    await saving;
+    expect(workflow.busy.value).toBe(false);
+  });
+
+  it('reports a publish failure without refreshing saved changes', async () => {
+    const refresh = vi.fn(async () => undefined);
+    const fetchImpl = vi.fn<FetchLike>(
+      async () => new Response('offline', { status: 503 }),
+    );
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh,
+      fetchImpl,
+    });
+    await workflow.publish();
+    expect(workflow.messages.value[0]?.level).toBe('error');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(workflow.busy.value).toBe(false);
+  });
+
+  it('keeps a sent draft dirty if the save answer has no revision for it', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    store.set('a', [], 2);
+    const persist = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      persist,
+      refresh: vi.fn(async () => undefined),
+      fetchImpl: async (_url, init) =>
+        init === undefined
+          ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+          : Response.json({ revisions: {}, warnings: [], rebuild: false }),
+    });
+    await workflow.save();
+    expect(store.entry('a')?.value).toEqual({
+      baseRevision: 'r',
+      value: 2,
+      dirty: true,
+    });
+    expect(persist).not.toHaveBeenCalled();
+    expect(workflow.canSave.value).toBe(true);
+  });
+  it('replaces only the named conflict, reads a missing value, and keeps other conflicts', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 1 });
+    store.open('b', { revision: 'r1', value: 1 });
+    store.set('a', [], 2);
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      Response.json({
+        key: 'a',
+        revision: 'r3',
+        format: 'json',
+        editable: true,
+        buildTime: false,
+        value: 3,
+      }),
+    );
+    const resolved = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      fetchImpl,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      resolved,
+    });
+    expect(workflow.messages.value).toEqual([]);
+    expect(workflow.changes.value).toEqual([]);
+    workflow.addConflict({ key: 'a', revision: 'r2', value: 4 });
+    workflow.addConflict({ key: 'b', revision: 'r2', value: 5 });
+    workflow.addConflict({ key: 'a', revision: 'r3' });
+    expect(workflow.conflicts.value).toEqual([
+      { key: 'b', revision: 'r2', value: 5 },
+      { key: 'a', revision: 'r3' },
+    ]);
+    await workflow.resolve('absent', 'keep');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await workflow.resolve('a', 'keep');
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(store.entry('a')?.value).toEqual({
+      baseRevision: 'r3',
+      value: 2,
+      dirty: true,
+    });
+    expect(workflow.conflicts.value).toEqual([
+      { key: 'b', revision: 'r2', value: 5 },
+    ]);
+    expect(resolved).toHaveBeenCalledExactlyOnceWith('a');
+    expect(workflow.busy.value).toBe(false);
+  });
+
+  it('keeps a conflict when its latest value cannot be read', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      fetchImpl: async () => new Response('offline', { status: 503 }),
+    });
+    workflow.addConflict({ key: 'a', revision: 'new' });
+    await workflow.resolve('a', 'discard');
+    expect(workflow.conflicts.value).toEqual([{ key: 'a', revision: 'new' }]);
+    expect(workflow.messages.value[0]?.level).toBe('error');
+    expect(store.entry('a')?.value.value).toBe(1);
+    expect(workflow.busy.value).toBe(false);
+  });
+
+  it('blocks save and publish until restoration ends and the drafts are saved', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    const restored = signal(false);
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      Response.json({ commit: null, overwritten: [], renamed: [] }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      fetchImpl,
+      restored,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    expect(workflow.canSave.value).toBe(false);
+    expect(workflow.canPublish.value).toBe(false);
+    await workflow.publish();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    restored.value = true;
+    expect(workflow.canPublish.value).toBe(true);
+    store.set('a', [], 2);
+    workflow.changed();
+    expect(workflow.canSave.value).toBe(true);
+    expect(workflow.canPublish.value).toBe(false);
+    await workflow.publish();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
   it('turns a save conflict into a choice without losing the draft', async () => {
     const store = createDraftStore();
     store.open('a', { revision: 'r1', value: 'old' });
@@ -118,6 +298,8 @@ describe('save workflow', () => {
     await workflow.save();
     expect(store.dirtyKeys()).toEqual(['a']);
     expect(workflow.messages.value[0]?.level).toBe('error');
+    store.discard('a');
+    workflow.changed();
     await workflow.publish();
     expect(workflow.messages.value).toEqual([
       { level: 'ok', text: 'Published abcdef0.' },

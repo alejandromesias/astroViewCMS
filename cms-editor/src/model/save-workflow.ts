@@ -19,6 +19,7 @@ import type { DraftStore } from './draft-store.ts';
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
   readonly canSave: ReadonlySignal<boolean>;
+  readonly canPublish: ReadonlySignal<boolean>;
   readonly messages: ReadonlySignal<readonly Message[]>;
   readonly changes: ReadonlySignal<readonly ChangedDocument[]>;
   readonly conflicts: ReadonlySignal<readonly ConflictingDocument[]>;
@@ -34,6 +35,7 @@ export function createSaveWorkflow(deps: {
   readonly fetchImpl: FetchLike;
   readonly store: DraftStore;
   readonly ready: ReadonlySignal<boolean>;
+  readonly restored?: ReadonlySignal<boolean>;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
@@ -61,14 +63,25 @@ export function createSaveWorkflow(deps: {
     version.value;
     return (
       deps.ready.value &&
+      (deps.restored?.value ?? true) &&
       !busy.value &&
       conflicts.value.length === 0 &&
       deps.store.dirtyKeys().length > 0
     );
   });
+  const canPublish = computed(() => {
+    version.value;
+    return (
+      (deps.restored?.value ?? true) &&
+      !busy.value &&
+      conflicts.value.length === 0 &&
+      deps.store.dirtyKeys().length === 0
+    );
+  });
   return {
     busy,
     canSave,
+    canPublish,
     messages,
     changes,
     conflicts,
@@ -136,7 +149,7 @@ export function createSaveWorkflow(deps: {
       }
     },
     async publish() {
-      if (busy.peek()) return;
+      if (!canPublish.peek()) return;
       busy.value = true;
       try {
         const answer = await publishChanges(deps.fetchImpl);

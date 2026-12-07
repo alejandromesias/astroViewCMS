@@ -70,6 +70,20 @@ describe('draftStorageKey', () => {
 });
 
 describe('createDraftPersister: writes', () => {
+  it('keeps the warning when another document writes successfully', () => {
+    const fail: Failures = { set: new Error('blocked') };
+    const { persister } = fakePersister({ fail });
+    persister.schedule('a', draft('A'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    fail.set = undefined;
+    persister.schedule('b', draft('B'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    persister.schedule('a', draft('A'));
+    persister.flush();
+    expect(persister.status.value).toBe('kept');
+  });
   it('writes the latest draft once, after the pause, and restarts the pause on each change', () => {
     vi.useFakeTimers();
     const { persister, items } = fakePersister();

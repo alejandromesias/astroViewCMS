@@ -75,12 +75,22 @@ export function createDraftPersister(
   } = deps;
 
   const pending = new Map<string, StoredDraft>();
+  const failed = new Map<string, Exclude<PersistStatus, 'kept'>>();
   const status = signal<PersistStatus>('kept');
   let timer: TimerHandle | undefined;
 
+  function report(
+    documentKey: string,
+    failure?: Exclude<PersistStatus, 'kept'>,
+  ): void {
+    if (failure === undefined) failed.delete(documentKey);
+    else failed.set(documentKey, failure);
+    status.value = failed.values().next().value ?? 'kept';
+  }
+
   function writeOne(documentKey: string, draft: StoredDraft): void {
     if (storage === null) {
-      status.value = 'unavailable';
+      report(documentKey, 'unavailable');
       return;
     }
     try {
@@ -88,10 +98,10 @@ export function createDraftPersister(
         draftStorageKey(site, documentKey),
         JSON.stringify(draft),
       );
-      status.value = 'kept';
+      report(documentKey);
     } catch (error) {
       // The draft stays in the draft store; the next change queues it again.
-      status.value = isQuotaError(error) ? 'quota' : 'unavailable';
+      report(documentKey, isQuotaError(error) ? 'quota' : 'unavailable');
     }
   }
 
@@ -113,8 +123,9 @@ export function createDraftPersister(
     if (storage === null) return;
     try {
       storage.removeItem(draftStorageKey(site, documentKey));
+      report(documentKey);
     } catch {
-      status.value = 'unavailable';
+      report(documentKey, 'unavailable');
     }
   }
 

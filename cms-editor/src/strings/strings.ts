@@ -20,6 +20,14 @@ export interface Strings {
   readonly changesetHeading: string;
   readonly keepMine: string;
   readonly discardMine: string;
+  readonly changeStates: Readonly<
+    Record<'created' | 'modified' | 'deleted', string>
+  >;
+  readonly draftsNotKept: string;
+  readonly missingDrafts: string;
+  readonly copyDraft: string;
+  readonly discardDraft: string;
+  readonly retryDrafts: string;
   /** Shown in the frame's place before the node has answered at all. */
   readonly frameWaiting: string;
   readonly nodeStopped: string;
