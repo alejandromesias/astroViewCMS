@@ -96,7 +96,7 @@ New for this phase:
  │ │ forms     │  build state, messages      │                     ▼
  │ └───────────┘                             │      preview node: front server
  │   model: field tree, draft store          │        └─ render pool (section 6):
- │   api: cms-contract client                │           a fresh worker per render,
+ │   api: cms-contract client                │           a fresh child process per render,
  └──────────────┬────────────────────────────┘           or one shared, per site
                 │ /api/*  (small additions, 5.8)
                 ▼
