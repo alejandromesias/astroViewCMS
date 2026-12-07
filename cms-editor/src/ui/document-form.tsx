@@ -1,7 +1,8 @@
-// The form of the open document (PHASE-3-DESIGN 5.2, 5.3 and 5.5): one widget per visible field of the tree, the body, and
+﻿// The form of the open document (PHASE-3-DESIGN 5.2, 5.3 and 5.5): one widget per visible field of the tree, the body, and
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 import type { FieldError } from 'preview-protocol';
+import { useRef } from 'preact/hooks';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { FieldNode } from '../model/field-tree.ts';
 import {
@@ -12,7 +13,7 @@ import {
   messagesOf,
   otherKeysOf,
 } from '../model/field-values.ts';
-import { getPath, isRefusedKey } from '../model/paths.ts';
+import { getPath, isRefusedKey, setPath } from '../model/paths.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { FieldProps } from './fields/field-props.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
@@ -153,6 +154,7 @@ interface FieldViewProps {
   readonly previewOrigin: string | undefined;
   readonly strings: Strings;
   readonly onChange: (value: unknown) => void;
+  readonly fieldKey?: string;
 }
 
 /** One field: its widget, with the props its node and value give it. */
@@ -165,10 +167,128 @@ function FieldView({
   previewOrigin,
   strings,
   onChange,
+  fieldKey,
 }: FieldViewProps) {
-  const Widget = WIDGETS[widgetOf(node)];
+  const keys = useRef<number[]>([]);
+  const nextKey = useRef(0);
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
-  const refused = isRefusedKey(node.path);
+  const refused = isRefusedKey(fieldKey ?? node.path);
+  const note = refused ? strings.refusedKey : noteText(node.note, strings);
+  const error = refused
+    ? undefined
+    : node.required === true && isEmptyValue(value)
+      ? strings.requiredField
+      : serverError;
+  if (node.kind === 'group') {
+    return (
+      <details open>
+        <summary>
+          {node.label}
+          {node.required && ` ${strings.requiredMark}`}
+        </summary>
+        {note !== undefined && <p class="note">{note}</p>}
+        {error !== undefined && (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        )}
+        {node.fields
+          .filter((child) => !child.hidden)
+          .map((child) => {
+            const key = child.path.slice(node.path.length + 1);
+            return (
+              <FieldView
+                key={key}
+                id={`${id}-${encodeURIComponent(key)}`}
+                node={child}
+                fieldKey={key}
+                value={getPath(value, [key])}
+                serverError={undefined}
+                disabled={disabled || refused}
+                previewOrigin={previewOrigin}
+                strings={strings}
+                onChange={(next) => onChange(setPath(value, [key], next))}
+              />
+            );
+          })}
+      </details>
+    );
+  }
+  if (node.kind === 'list') {
+    const items: readonly unknown[] = Array.isArray(value) ? value : [];
+    while (keys.current.length < items.length)
+      keys.current.push(nextKey.current++);
+    if (keys.current.length > items.length) keys.current.length = items.length;
+    const blocked = disabled || refused;
+    return (
+      <fieldset disabled={blocked}>
+        <legend>
+          {node.label}
+          {node.required && ` ${strings.requiredMark}`}
+        </legend>
+        {note !== undefined && <p class="note">{note}</p>}
+        {error !== undefined && (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        )}
+        {items.map((item, index) => (
+          <div key={keys.current[index]}>
+            <FieldView
+              id={`${id}-${index}`}
+              node={node.item}
+              value={item}
+              serverError={undefined}
+              disabled={blocked}
+              previewOrigin={previewOrigin}
+              strings={strings}
+              onChange={(next) =>
+                onChange(items.map((entry, i) => (i === index ? next : entry)))
+              }
+            />
+            <button
+              type="button"
+              disabled={index === 0}
+              onClick={() => {
+                keys.current = moveItem(keys.current, index, index - 1);
+                onChange(moveItem(items, index, index - 1));
+              }}
+            >
+              {strings.moveUp}
+            </button>
+            <button
+              type="button"
+              disabled={index === items.length - 1}
+              onClick={() => {
+                keys.current = moveItem(keys.current, index, index + 1);
+                onChange(moveItem(items, index, index + 1));
+              }}
+            >
+              {strings.moveDown}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                keys.current = keys.current.filter((_, i) => i !== index);
+                onChange(items.filter((_, i) => i !== index));
+              }}
+            >
+              {strings.removeItem}
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => onChange([...items, initialValue(node.item)])}
+        >
+          {strings.addItem}
+        </button>
+      </fieldset>
+    );
+  }
+  const widget = widgetOf(node);
+  if (widget === 'list' || widget === 'group') return null;
+  const Widget = WIDGETS[widget];
   const props: FieldProps = {
     id,
     label: node.label,
@@ -176,12 +296,8 @@ function FieldView({
     required: node.required === true,
     nullable: node.nullable === true,
     disabled: disabled || refused,
-    note: refused ? strings.refusedKey : noteText(node.note, strings),
-    error: refused
-      ? undefined
-      : node.required === true && isEmptyValue(value)
-        ? strings.requiredField
-        : serverError,
+    note,
+    error,
     options: node.kind === 'enum' ? node.options : NO_OPTIONS,
     dateTime: node.kind === 'date' && node.dateTime === true,
     thumbnail: thumbnailOf(node, value, previewOrigin),
@@ -189,6 +305,32 @@ function FieldView({
     onChange: refused ? () => undefined : onChange,
   };
   return <Widget {...props} />;
+}
+
+function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
+  const result = [...items];
+  [result[from], result[to]] = [result[to] as T, result[from] as T];
+  return result;
+}
+
+function initialValue(node: FieldNode): unknown {
+  switch (node.kind) {
+    case 'group':
+      return {};
+    case 'list':
+      return [];
+    case 'boolean':
+      return false;
+    case 'number':
+      return 0;
+    case 'enum':
+      return node.options[0] ?? '';
+    case 'json':
+    case 'union':
+      return null;
+    default:
+      return '';
+  }
 }
 
 /** The text of a field's note, or undefined for no note. */

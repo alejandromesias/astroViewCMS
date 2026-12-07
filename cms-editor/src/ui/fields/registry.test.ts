@@ -26,11 +26,11 @@ describe('widgetOf: the widget of each field kind (PHASE-3-DESIGN 5.2, WORKPLAN 
       'json',
     ],
     [
-      'a list (for now json)',
+      'a list',
       { ...base, kind: 'list', item: { ...base, kind: 'string' } },
-      'json',
+      'list',
     ],
-    ['a group (for now json)', { ...base, kind: 'group', fields: [] }, 'json'],
+    ['a group', { ...base, kind: 'group', fields: [] }, 'group'],
     [
       'a union (for now json)',
       { ...base, kind: 'union', discriminator: 'type', branches: [] },

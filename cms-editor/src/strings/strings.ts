@@ -59,6 +59,10 @@ export interface Strings {
   readonly otherFields: string;
   /** The blank choice of a nullable enum: it writes null. */
   readonly clearChoice: string;
+  readonly addItem: string;
+  readonly removeItem: string;
+  readonly moveUp: string;
+  readonly moveDown: string;
   /** Shown on a field whose key the editor cannot write: the field is read-only. */
   readonly refusedKey: string;
   /** The two values of a nullable boolean's select. */

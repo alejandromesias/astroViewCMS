@@ -1,6 +1,6 @@
 // The field registry (PHASE-3-DESIGN 5.2): the widget of each field node, by its kind. The table is the one place that
 // names a widget; the form renders whatever this returns. A kind the editor does not build yet (an image, a reference, a
-// list, a group, a union) is a json field for now (WORKPLAN 3.4a; 3.4b to 3.4d build them).
+// union) is a json field for now. Container widgets are rendered recursively by the form.
 import type { ComponentType } from 'preact';
 import type { FieldNode } from '../../model/field-tree.ts';
 import type { FieldProps } from './field-props.ts';
@@ -26,6 +26,8 @@ export type WidgetName =
   | 'number'
   | 'checkbox'
   | 'date'
+  | 'list'
+  | 'group'
   | 'json';
 
 /** The widget of a field node, by its kind. */
@@ -45,10 +47,12 @@ export function widgetOf(node: FieldNode): WidgetName {
       return 'checkbox';
     case 'date':
       return 'date';
+    case 'list':
+      return 'list';
+    case 'group':
+      return 'group';
     case 'image':
     case 'reference':
-    case 'list':
-    case 'group':
     case 'union':
     case 'json':
       return 'json';
@@ -56,15 +60,16 @@ export function widgetOf(node: FieldNode): WidgetName {
 }
 
 /** The component of each widget. */
-export const WIDGETS: Readonly<Record<WidgetName, ComponentType<FieldProps>>> =
-  {
-    'text-line': TextLineField,
-    'public-image': PublicImageField,
-    'text-area': TextAreaField,
-    markdown: MarkdownField,
-    select: SelectField,
-    number: NumberField,
-    checkbox: CheckboxField,
-    date: DateField,
-    json: JsonField,
-  };
+export const WIDGETS: Readonly<
+  Record<Exclude<WidgetName, 'list' | 'group'>, ComponentType<FieldProps>>
+> = {
+  'text-line': TextLineField,
+  'public-image': PublicImageField,
+  'text-area': TextAreaField,
+  markdown: MarkdownField,
+  select: SelectField,
+  number: NumberField,
+  checkbox: CheckboxField,
+  date: DateField,
+  json: JsonField,
+};

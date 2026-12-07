@@ -23,7 +23,9 @@ const SCHEMA = {
     },
     flag: { type: 'boolean' },
     kind: { type: 'string', enum: ['a', 'b'] },
-    tags: { type: 'array', items: { type: 'string' } },
+    tags: { type: 'array' },
+    items: { type: 'array', items: { type: 'string' } },
+    details: { type: 'object', properties: { name: { type: 'string' } } },
     hidden: { type: 'string', ui: { hidden: true } },
     nickname: { anyOf: [{ type: 'string' }, { type: 'null' }] },
     mood: { anyOf: [{ type: 'string', enum: ['a', 'b'] }, { type: 'null' }] },
@@ -42,6 +44,8 @@ const VALUE = {
   flag: true,
   kind: 'a',
   tags: ['x'],
+  items: ['first', 'second'],
+  details: { name: 'Alice', extra: 'kept' },
   hidden: 'h',
   extra: 1,
 };
@@ -241,6 +245,57 @@ function typeInto(control: HTMLElement, text: string, event = 'input') {
 }
 
 describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
+  it('adds, edits, moves and removes list items without changing other fields', async () => {
+    const { root, session } = await formOf('blog/a');
+    const list = [...root.querySelectorAll('fieldset')].find(
+      (field) => field.querySelector('legend')?.textContent === 'Items',
+    );
+    if (list === undefined) throw new Error('list missing');
+    const buttons = (name: string) =>
+      [...list.querySelectorAll('button')].filter(
+        (button) => button.textContent === name,
+      );
+    expect(buttons('Move up')[0]?.disabled).toBe(true);
+    expect(buttons('Move down')[1]?.disabled).toBe(true);
+    buttons('Add item')[0]?.click();
+    await settled();
+    expect(session.value.value).toMatchObject({
+      items: ['first', 'second', ''],
+    });
+    const inputs = list.querySelectorAll('input');
+    const added = inputs[2];
+    if (added === undefined) throw new Error('item missing');
+    typeInto(added, 'third');
+    await settled();
+    buttons('Move up')[2]?.click();
+    await settled();
+    expect(session.value.value).toMatchObject({
+      items: ['first', 'third', 'second'],
+    });
+    buttons('Move down')[0]?.click();
+    await settled();
+    expect(session.value.value).toMatchObject({
+      items: ['third', 'first', 'second'],
+    });
+    buttons('Remove')[1]?.click();
+    expect(session.value.value).toMatchObject({
+      items: ['third', 'second'],
+      title: 'Hello',
+    });
+  });
+
+  it('shows a collapsible group and keeps unknown keys when editing', async () => {
+    const { root, session } = await formOf('blog/a');
+    const group = root.querySelector('details');
+    expect(group?.open).toBe(true);
+    expect(group?.querySelector('summary')?.textContent).toBe('Details');
+    typeInto(controlOf(root, 'Name'), 'Bob');
+    expect(session.value.value).toMatchObject({
+      details: { name: 'Bob', extra: 'kept' },
+    });
+    if (group !== null) group.open = false;
+    expect(group?.open).toBe(false);
+  });
   it('renders one widget per visible field, in the schema order, with the value of the draft', async () => {
     const { root } = await formOf('blog/a');
     const labels = [...root.querySelectorAll('.field > label > .label')].map(
@@ -257,6 +312,9 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
       'Flag',
       'Kind',
       'Tags',
+      'Items',
+      'Items',
+      'Name',
       'Nickname',
       'Mood',
       'Notes',
@@ -296,9 +354,11 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
 
   it('keeps the other fields, the hidden field and the body out of the list of fields', async () => {
     const { root } = await formOf('blog/a');
-    expect(root.querySelector('fieldset legend')?.textContent).toBe(
-      'Other fields',
-    );
+    expect(
+      [...root.querySelectorAll('fieldset legend')].map(
+        (legend) => legend.textContent,
+      ),
+    ).toContain('Other fields');
     expect(controlOf(root, 'extra').tagName).toBe('TEXTAREA');
     expect(root.textContent).not.toContain('Hidden');
     expect(root.querySelector('[id="field-%23body"]')).toBeNull();
