@@ -78,15 +78,40 @@ const SHAPES = {
         oneOf: [
           {
             type: 'object',
-            properties: { type: { const: 'text' }, text: { type: 'string' } },
+            properties: {
+              type: { const: 'text' },
+              text: { type: 'string' },
+              tags: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['type', 'text'],
           },
           {
             type: 'object',
             properties: { type: { const: 'count' }, count: { type: 'number' } },
+            required: ['type', 'count'],
           },
         ],
         cmsDiscriminator: 'type',
       },
+    },
+    slots: {
+      type: 'array',
+      items: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: {
+              type: { const: 'pair' },
+              toString: { type: 'string' },
+            },
+          },
+        ],
+        cmsDiscriminator: 'type',
+      },
+    },
+    hero: {
+      oneOf: [{ type: 'object', properties: { type: { const: 'plain' } } }],
+      cmsDiscriminator: 'type',
     },
     box: {
       type: 'object',
@@ -136,6 +161,53 @@ const SHAPE_DOCS: Record<string, unknown> = {
     revision: 's2',
     buildTime: false,
     value: {},
+  },
+  'shapes/blocks': {
+    key: 'shapes/blocks',
+    format: 'json',
+    editable: true,
+    revision: 's3',
+    buildTime: false,
+    value: {
+      variants: [
+        { type: 'text', text: 'hi', tags: ['a'] },
+        { type: 'count', count: 3 },
+      ],
+      slots: [{ type: 'pair', toString: 'x' }],
+    },
+  },
+  'shapes/odd': {
+    key: 'shapes/odd',
+    format: 'json',
+    editable: true,
+    revision: 's4',
+    buildTime: false,
+    value: { variants: [{ type: 'quote' }, null, 'plain'] },
+  },
+  'shapes/locked': {
+    key: 'shapes/locked',
+    format: 'json',
+    editable: false,
+    revision: 's5',
+    buildTime: false,
+    value: { variants: [{ type: 'text', text: 'x' }] },
+  },
+  'shapes/keys': {
+    key: 'shapes/keys',
+    format: 'json',
+    editable: true,
+    revision: 's6',
+    buildTime: false,
+    value: { settings: { name: 'Bob', undefined: 'u' } },
+  },
+  'shapes/built': {
+    key: 'shapes/built',
+    format: 'json',
+    editable: true,
+    revision: 's7',
+    buildTime: false,
+    buildTimeFields: ['variants'],
+    value: { variants: [{ type: 'text', text: 'hi' }] },
   },
 };
 
@@ -1104,7 +1176,6 @@ describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review
     ['objects', 'Objects', [{ name: 'x' }, {}]],
     ['unions', 'Unions', ['u', null]],
     ['grids', 'Grids', [[]]],
-    ['variants', 'Variants', [null]],
   ])(
     'adds a row to the list %s with the value its kind starts from',
     async (key, label, expected) => {
@@ -1447,5 +1518,157 @@ describe('DocumentForm: the remaining 3.4b survivors (3.4b review 2)', () => {
     const after = listOf(root, 'Items').querySelectorAll('input');
     expect(after[0]).toBe(second);
     expect(after[1]).toBe(first);
+  });
+});
+
+/** The buttons of a list's own rows: a list inside one of its blocks has buttons of its own, which are not counted here. */
+function ownButtonsOf(list: HTMLElement, name: string): HTMLButtonElement[] {
+  return buttonsOf(list, name).filter(
+    (button) => button.closest('fieldset') === list,
+  );
+}
+
+/** The block of a union row whose type is this: its fieldset, named by its legend. */
+function blockOf(root: HTMLElement, type: string): HTMLFieldSetElement {
+  const block = [...root.querySelectorAll('fieldset')].find(
+    (field) => field.querySelector('legend')?.textContent === `Block: ${type}`,
+  );
+  if (block === undefined) throw new Error(`no block ${type}`);
+  return block;
+}
+
+describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
+  it('adds a block of a branch by its type, with its type and required fields, and removes a block', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    const variants = listOf(root, 'Variants');
+    expect(ownButtonsOf(variants, 'Add item')).toHaveLength(0);
+    buttonsOf(variants, 'Add text block')[0]?.click();
+    await settled();
+    expect(storedOf(session, 'variants')).toStrictEqual([
+      { type: 'text', text: 'hi', tags: ['a'] },
+      { type: 'count', count: 3 },
+      { type: 'text', text: '' },
+    ]);
+    buttonsOf(variants, 'Add count block')[0]?.click();
+    await settled();
+    expect(storedOf(session, 'variants')).toStrictEqual([
+      { type: 'text', text: 'hi', tags: ['a'] },
+      { type: 'count', count: 3 },
+      { type: 'text', text: '' },
+      { type: 'count', count: 0 },
+    ]);
+    ownButtonsOf(variants, 'Remove')[0]?.click();
+    await settled();
+    expect(storedOf(session, 'variants')).toStrictEqual([
+      { type: 'count', count: 3 },
+      { type: 'text', text: '' },
+      { type: 'count', count: 0 },
+    ]);
+  });
+
+  it('shows the fields of a block by its type, without the type, and writes an edit to that block', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    const blocks = [...root.querySelectorAll('legend')]
+      .map((legend) => legend.textContent)
+      .filter((text) => text?.startsWith('Block: '));
+    expect(blocks).toStrictEqual([
+      'Block: text',
+      'Block: count',
+      'Block: pair',
+    ]);
+    expect(
+      [...root.querySelectorAll('.field .label')].map(
+        (label) => label.firstChild?.textContent,
+      ),
+    ).not.toContain('Type');
+    expect(blockOf(root, 'text').querySelector('p.note')).toBeNull();
+    expect(controlOf(blockOf(root, 'text'), 'Text').id).toBe(
+      'field-variants-0-text',
+    );
+    expect((controlOf(root, 'Count') as HTMLInputElement).value).toBe('3');
+    typeInto(controlOf(root, 'Text'), 'changed');
+    await settled();
+    expect(session.value.value).toMatchObject({
+      variants: [
+        { type: 'text', text: 'changed', tags: ['a'] },
+        { type: 'count', count: 3 },
+      ],
+    });
+  });
+
+  it('edits a block that names no branch as json, with the note of 5.3, and shows it as a block once its type fits', async () => {
+    const { root, session } = await formOf('shapes/odd');
+    const variants = listOf(root, 'Variants');
+    expect(
+      [...variants.querySelectorAll('p.note')].map((note) => note.textContent),
+    ).toStrictEqual([en.valueMismatch, en.valueMismatch]);
+    const texts = [
+      ...variants.querySelectorAll<HTMLTextAreaElement>('textarea.json'),
+    ];
+    expect(texts.map((text) => text.value)).toStrictEqual([
+      '{\n  "type": "quote"\n}',
+      'null',
+      '"plain"',
+    ]);
+    const quote = texts[0];
+    if (quote === undefined) throw new Error('json item missing');
+    typeInto(quote, '{"type":"count","count":5}');
+    await settled();
+    expect(storedOf(session, 'variants')).toStrictEqual([
+      { type: 'count', count: 5 },
+      null,
+      'plain',
+    ]);
+    expect(blockOf(root, 'count').querySelector('input')?.value).toBe('5');
+  });
+
+  it('disables the fields of a block under a refused key and says why, and every block of a read-only document', async () => {
+    const { root } = await formOf('shapes/blocks');
+    const pair = blockOf(root, 'pair');
+    expect((controlOf(pair, 'ToString') as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect(pair.querySelector('p.note')?.textContent).toBe(en.refusedKey);
+    expect(
+      (controlOf(blockOf(root, 'text'), 'Text') as HTMLInputElement).disabled,
+    ).toBe(false);
+    const locked = await formOf('shapes/locked');
+    expect(
+      (controlOf(blockOf(locked.root, 'text'), 'Text') as HTMLInputElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it('writes an edit of a list inside a block to that block, and keeps the items the block has', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    buttonsOf(listOf(blockOf(root, 'text'), 'Tags'), 'Add item')[0]?.click();
+    await settled();
+    expect(storedOf(session, 'variants')).toStrictEqual([
+      { type: 'text', text: 'hi', tags: ['a', ''] },
+      { type: 'count', count: 3 },
+    ]);
+  });
+
+  it('renders a group whose value has a key named undefined, with the value of its own fields', async () => {
+    const { root } = await formOf('shapes/keys');
+    expect((controlOf(root, 'Name') as HTMLInputElement).value).toBe('Bob');
+  });
+
+  it('shows the note of a block inside its block, when its list is read at build time', async () => {
+    const { root } = await formOf('shapes/built');
+    const block = blockOf(root, 'text');
+    expect(
+      [...block.children].find((child) => child.matches('p.note'))?.textContent,
+    ).toBe(en.appliesAfterRebuild);
+  });
+
+  it('shows a union field with no value as an empty json field, with no note', async () => {
+    const { root } = await formOf('shapes/empty');
+    const hero = [...root.querySelectorAll('.field')].find(
+      (field) =>
+        field.querySelector('.label')?.firstChild?.textContent === 'Hero',
+    );
+    expect(hero?.querySelector('textarea')?.value).toBe('');
+    expect(hero?.querySelector('p.note')).toBeNull();
   });
 });
