@@ -82,6 +82,23 @@ describe('createDraftPersister: writes', () => {
     persister.remove('a');
     expect(persister.status.value).toBe('kept');
   });
+  it('keeps the status failing while another document still fails', () => {
+    const fail: Failures = { set: new Error('blocked') };
+    const { persister } = fakePersister({ fail });
+    persister.schedule('a', draft('A'));
+    persister.schedule('b', draft('B'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    fail.set = undefined;
+    persister.schedule('a', draft('A2'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    persister.schedule('b', draft('B2'));
+    persister.flush();
+    expect(persister.status.value).toBe('kept');
+    persister.dispose();
+  });
+
   it('does not clear a timer when no timer exists', () => {
     const clearTimer = vi.fn();
     const { storage } = memoryStorage({});
@@ -333,6 +350,14 @@ describe('readStoredDrafts', () => {
 
   it('reads nothing without storage', () => {
     expect(readStoredDrafts('acme', null)).toStrictEqual([]);
+  });
+
+  it('reads a draft of a new document, whose base revision is null', () => {
+    const { items, storage } = memoryStorage({});
+    items.set(keyOf('fresh'), JSON.stringify({ baseRevision: null, value: 1 }));
+    expect(readStoredDrafts('acme', storage)).toStrictEqual([
+      { documentKey: 'fresh', baseRevision: null, value: 1 },
+    ]);
   });
 });
 

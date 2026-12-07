@@ -218,4 +218,28 @@ describe('stored drafts on load', () => {
     expect(store.entry('b')?.value.value).toBe(4);
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
+
+  it('stays blocked when a restore fails part way through', async () => {
+    const restoration = createDraftRestoration({
+      store: createDraftStore(),
+      drafts: [{ documentKey: 'a', baseRevision: 'r', value: 1 }],
+      fetchImpl: async () =>
+        Response.json({
+          key: 'a',
+          revision: 'r',
+          format: 'json',
+          editable: true,
+          buildTime: false,
+          value: 1,
+        }),
+      changed: () => {
+        throw new Error('boom');
+      },
+      conflict: vi.fn(),
+      remove: vi.fn(),
+    });
+    await expect(restoration.restore()).rejects.toThrow('boom');
+    expect(restoration.pending.value).toBe(false);
+    expect(restoration.ready.value).toBe(false);
+  });
 });

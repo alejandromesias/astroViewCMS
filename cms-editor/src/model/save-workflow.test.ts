@@ -111,6 +111,104 @@ describe('save workflow', () => {
     expect(workflow.busy.value).toBe(false);
   });
 
+  it('keeps the workflow busy while a resolve waits for the refresh', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    store.set('a', [], 2);
+    let finish: () => void = () => undefined;
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn(),
+      persist: vi.fn(),
+      refresh: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    });
+    workflow.addConflict({ key: 'a', revision: null });
+    const resolving = workflow.resolve('a', 'keep');
+    expect(workflow.busy.value).toBe(true);
+    finish();
+    await resolving;
+    expect(workflow.busy.value).toBe(false);
+  });
+
+  it('tells the session which conflict was resolved', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    store.set('a', [], 2);
+    const resolved = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn(),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      resolved,
+    });
+    workflow.addConflict({ key: 'a', revision: null });
+    await workflow.resolve('a', 'keep');
+    expect(resolved).toHaveBeenCalledOnce();
+    expect(resolved).toHaveBeenCalledWith('a');
+  });
+
+  it.each(['constructor', 'toString', '__proto__'])(
+    'keeps the draft of "%s" dirty when the save answer does not name it',
+    async (documentKey) => {
+      const store = createDraftStore();
+      store.open(documentKey, { revision: 'r', value: 1 });
+      store.set(documentKey, [], 2);
+      const persist = vi.fn();
+      const workflow = createSaveWorkflow({
+        store,
+        ready: signal(true),
+        persist,
+        refresh: vi.fn(async () => undefined),
+        fetchImpl: async (_url, init) =>
+          init === undefined
+            ? Response.json({
+                documents: [],
+                createdRecords: [],
+                fileErrors: [],
+              })
+            : Response.json({ revisions: {}, warnings: [], rebuild: false }),
+      });
+      await workflow.save();
+      expect(store.entry(documentKey)?.value).toEqual({
+        baseRevision: 'r',
+        value: 2,
+        dirty: true,
+      });
+      expect(persist).not.toHaveBeenCalled();
+    },
+  );
+
+  it('marks the workflow busy while a publish is in flight', async () => {
+    let respond: (response: Response) => void = () => undefined;
+    const fetchImpl = vi.fn<FetchLike>(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve;
+        }),
+    );
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const publishing = workflow.publish();
+    expect(workflow.busy.value).toBe(true);
+    respond(new Response('offline', { status: 503 }));
+    await publishing;
+    expect(workflow.busy.value).toBe(false);
+    expect(workflow.messages.value[0]?.level).toBe('error');
+  });
+
   it('reports a publish failure without refreshing saved changes', async () => {
     const refresh = vi.fn(async () => undefined);
     const fetchImpl = vi.fn<FetchLike>(
