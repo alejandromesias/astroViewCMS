@@ -82,6 +82,7 @@ export function DocumentForm({
         <p role="alert">{strings.documentFailed(failure)}</p>
       )}
       <h2>{strings.editingDocument(open.key)}</h2>
+      {open.restoredChanged && <p role="alert">{strings.draftChanged}</p>}
       {open.unreadable !== undefined && (
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
       )}

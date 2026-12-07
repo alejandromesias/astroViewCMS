@@ -14,6 +14,20 @@ export interface Strings {
   readonly previewTitle: string;
   readonly documentsHeading: string;
   readonly noDocuments: string;
+  readonly savePublishLabel: string;
+  readonly save: string;
+  readonly publish: string;
+  readonly changesetHeading: string;
+  readonly keepMine: string;
+  readonly discardMine: string;
+  readonly changeStates: Readonly<
+    Record<'created' | 'modified' | 'deleted', string>
+  >;
+  readonly draftsNotKept: string;
+  readonly missingDrafts: string;
+  readonly copyDraft: string;
+  readonly discardDraft: string;
+  readonly retryDrafts: string;
   /** Shown in the frame's place before the node has answered at all. */
   readonly frameWaiting: string;
   readonly nodeStopped: string;
@@ -44,6 +58,7 @@ export interface Strings {
   readonly editingDocument: (key: string) => string;
   readonly noDocumentOpen: string;
   readonly documentFailed: (text: string) => string;
+  readonly draftChanged: string;
   readonly readOnlyCollection: string;
   readonly readOnlyFormat: string;
   /** The note of a field that the build reads: it changes after the site is rebuilt. */

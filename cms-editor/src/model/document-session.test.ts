@@ -93,6 +93,48 @@ function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
 }
 
 describe('createDocumentSession.open', () => {
+  it('flags a restored document on open and clears only its own warning when resolved', async () => {
+    const { session } = sessionWith(fakeFetch());
+    session.flagRestored?.('blog/a');
+    session.flagRestored?.('data:src/config.json');
+    session.resolved?.('missing');
+    await session.open('blog/a');
+    expect(session.current.value?.restoredChanged).toBe(true);
+    session.resolved?.('data:src/config.json');
+    expect(session.current.value?.restoredChanged).toBe(true);
+    session.resolved?.('blog/a');
+    expect(session.current.value?.restoredChanged).toBeUndefined();
+    await session.open('blog/a');
+    expect(session.current.value?.restoredChanged).toBeUndefined();
+    await session.open('data:src/config.json');
+    expect(session.current.value?.restoredChanged).toBeUndefined();
+  });
+  it('restores and flags a draft from an older revision, including after reopening', async () => {
+    const store = createDraftStore();
+    const changed = vi.fn();
+    const persistDraft = vi.fn();
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store,
+      changed,
+      persistDraft,
+      storedDraft: () => ({
+        baseRevision: 'old',
+        value: { data: { title: 'Mine' }, body: 'Text' },
+      }),
+    });
+    await session.open('blog/a');
+    expect(session.current.value?.restoredChanged).toBe(true);
+    expect(session.value.value).toEqual({
+      data: { title: 'Mine' },
+      body: 'Text',
+    });
+    expect(changed).toHaveBeenCalledTimes(1);
+    await session.open('blog/a');
+    expect(session.current.value?.restoredChanged).toBe(true);
+    session.write(['data', 'title'], 'New');
+    expect(persistDraft).toHaveBeenCalledWith('blog/a');
+  });
   it('reads the document and builds its field tree from the schema of its collection', async () => {
     const fetchImpl = fakeFetch();
     const { session, store } = sessionWith(fetchImpl);

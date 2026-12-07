@@ -7,7 +7,7 @@ import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { DocumentBody } from 'cms-contract';
 import type { DocumentRecord } from 'preview-contract';
 import { type FetchLike, getDocument, getSchema } from '../api/api.ts';
-import type { DraftStore } from './draft-store.ts';
+import type { DraftStore, StoredDraft } from './draft-store.ts';
 import { type FieldTree, fieldTree } from './field-tree.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
@@ -19,6 +19,7 @@ export interface OpenDocument {
   readonly tree: FieldTree;
   /** The message of the file's parse error, when the file does not parse: the form shows it and edits nothing. */
   readonly unreadable?: string;
+  readonly restoredChanged?: boolean;
 }
 
 export interface DocumentSession {
@@ -32,6 +33,8 @@ export interface DocumentSession {
   open(key: string): Promise<void>;
   /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. */
   write(path: FieldPath, value: unknown): void;
+  resolved?(key: string): void;
+  flagRestored?(key: string): void;
 }
 
 export interface DocumentSessionDeps {
@@ -39,6 +42,13 @@ export interface DocumentSessionDeps {
   readonly store: DraftStore;
   /** Called after each write, so that the shell sends the drafts to the preview. */
   readonly changed: () => void;
+  readonly storedDraft?: (key: string) => StoredDraft | undefined;
+  readonly persistDraft?: (key: string) => void;
+  readonly restoredChanged?: (
+    key: string,
+    revision: string | null,
+    value: unknown,
+  ) => void;
 }
 
 export function createDocumentSession(
@@ -51,6 +61,7 @@ export function createDocumentSession(
   let collections: ReadonlyMap<string, unknown> | undefined;
   /** The number of the newest open. An answer to an older open is dropped, so the last open the user made wins. */
   let openSeq = 0;
+  const changedDrafts = new Set<string>();
 
   const value = computed(() => {
     const open = current.value;
@@ -91,8 +102,18 @@ export function createDocumentSession(
         return;
       }
       const doc = answer.body;
-      if (store.entry(doc.key) === undefined)
-        store.open(doc.key, { revision: doc.revision ?? '', value: doc.value });
+      if (store.entry(doc.key) === undefined) {
+        const outcome = store.open(
+          doc.key,
+          { revision: doc.revision ?? '', value: doc.value },
+          deps.storedDraft?.(doc.key),
+        );
+        if (outcome === 'restored-changed') {
+          changedDrafts.add(doc.key);
+          deps.restoredChanged?.(doc.key, doc.revision, doc.value);
+        }
+        if (store.entry(doc.key)?.peek().dirty) changed();
+      }
       // The tree is built from the draft, the value the form shows: a reopened document keeps what the user wrote (5.4).
       const shown = store.entry(doc.key)?.peek().value;
       // The collection is the key's first segment; a data document's key names no collection, so it has no schema.
@@ -107,6 +128,7 @@ export function createDocumentSession(
         key: doc.key,
         format: doc.format,
         tree,
+        ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
         ...(doc.error === undefined ? {} : { unreadable: doc.error.message }),
       };
     },
@@ -115,7 +137,19 @@ export function createDocumentSession(
       const open = current.peek();
       if (open === undefined) return;
       store.set(open.key, path, next);
+      deps.persistDraft?.(open.key);
       changed();
+    },
+    resolved(key) {
+      changedDrafts.delete(key);
+      const open = current.peek();
+      if (open?.key === key) {
+        const { restoredChanged: _flag, ...rest } = open;
+        current.value = rest;
+      }
+    },
+    flagRestored(key) {
+      changedDrafts.add(key);
     },
   };
 }

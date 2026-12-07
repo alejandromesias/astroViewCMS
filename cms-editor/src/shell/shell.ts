@@ -99,6 +99,7 @@ export interface Shell {
   frameLoaded(): void;
   /** A draft changed: the new drafts go to the frame, on top of the overlay the shell last read. */
   draftsChanged(): void;
+  refreshOverlay(): Promise<void>;
   /** The Reload preview button: asks for a new URL and loads the frame again, when the node is ready. */
   reload(): void;
 }
@@ -315,6 +316,7 @@ export function createShell(deps: ShellDeps): Shell {
     draftsChanged() {
       sendDrafts();
     },
+    refreshOverlay,
     reload() {
       if (!nodeReady || view.value.originOnly) return;
       void openPreview();

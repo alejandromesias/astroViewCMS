@@ -70,6 +70,57 @@ describe('draftStorageKey', () => {
 });
 
 describe('createDraftPersister: writes', () => {
+  it('clears only a removed draft failure and cancels the timer on flush', () => {
+    vi.useFakeTimers();
+    const fail: Failures = { set: new Error('blocked') };
+    const { persister } = fakePersister({ fail });
+    persister.schedule('a', draft('A'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    expect(vi.getTimerCount()).toBe(0);
+    fail.set = undefined;
+    persister.remove('a');
+    expect(persister.status.value).toBe('kept');
+  });
+  it('keeps the status failing while another document still fails', () => {
+    const fail: Failures = { set: new Error('blocked') };
+    const { persister } = fakePersister({ fail });
+    persister.schedule('a', draft('A'));
+    persister.schedule('b', draft('B'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    fail.set = undefined;
+    persister.schedule('a', draft('A2'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    persister.schedule('b', draft('B2'));
+    persister.flush();
+    expect(persister.status.value).toBe('kept');
+    persister.dispose();
+  });
+
+  it('does not clear a timer when no timer exists', () => {
+    const clearTimer = vi.fn();
+    const { storage } = memoryStorage({});
+    const persister = createDraftPersister('s', { storage, clearTimer });
+    persister.flush();
+    expect(clearTimer).not.toHaveBeenCalled();
+    persister.dispose();
+  });
+  it('keeps the warning when another document writes successfully', () => {
+    const fail: Failures = { set: new Error('blocked') };
+    const { persister } = fakePersister({ fail });
+    persister.schedule('a', draft('A'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    fail.set = undefined;
+    persister.schedule('b', draft('B'));
+    persister.flush();
+    expect(persister.status.value).toBe('unavailable');
+    persister.schedule('a', draft('A'));
+    persister.flush();
+    expect(persister.status.value).toBe('kept');
+  });
   it('writes the latest draft once, after the pause, and restarts the pause on each change', () => {
     vi.useFakeTimers();
     const { persister, items } = fakePersister();
@@ -299,6 +350,14 @@ describe('readStoredDrafts', () => {
 
   it('reads nothing without storage', () => {
     expect(readStoredDrafts('acme', null)).toStrictEqual([]);
+  });
+
+  it('reads a draft of a new document, whose base revision is null', () => {
+    const { items, storage } = memoryStorage({});
+    items.set(keyOf('fresh'), JSON.stringify({ baseRevision: null, value: 1 }));
+    expect(readStoredDrafts('acme', storage)).toStrictEqual([
+      { documentKey: 'fresh', baseRevision: null, value: 1 },
+    ]);
   });
 });
 

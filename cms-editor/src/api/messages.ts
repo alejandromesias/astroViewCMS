@@ -1,6 +1,11 @@
 // The text the editor shows for each answer of a save, and for each failed request (WORKPLAN 2.11c). A message has a level,
 // which the page colors, and a field when it belongs next to one document's form. The module names no DOM type.
-import type { ErrorFields, PublishBody, SaveBody } from 'cms-contract';
+import type {
+  ChangedDocument,
+  ErrorFields,
+  PublishBody,
+  SaveBody,
+} from 'cms-contract';
 import type { ApiFailure, CodedFailure } from './api.ts';
 import { type PublishStatus, previewNotReadyText } from './status.ts';
 
@@ -20,6 +25,14 @@ function at(level: MessageLevel, text: string, field?: string): Message {
 /** A path into a document, put in front of the text: `links.0.url: Invalid url`. */
 function withPath(text: string, path: readonly (string | number)[]): string {
   return path.length === 0 ? text : `${path.join('.')}: ${text}`;
+}
+
+/** A document in the saved changes list, in plain words. */
+export function changeMessage(
+  change: ChangedDocument,
+  states: Readonly<Record<ChangedDocument['status'], string>>,
+): string {
+  return `${change.key}: ${states[change.status]}`;
 }
 
 // Keys from the server are looked up in a Map, so a code like `constructor` is not found in a plain object (IMPLEMENTATION-RECOMMENDATIONS 1).

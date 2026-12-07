@@ -27,6 +27,7 @@ export interface Rig {
   readonly running: Running;
   readonly cmsOrigin: string;
   readonly previewOrigin: string;
+  readonly remote: string;
 }
 
 /**
@@ -41,9 +42,10 @@ export async function withRig(
   const configPath = path.join(root, 'cms.config.ts');
   const cmsOrigin = `http://cms.localhost:${await freePort()}`;
   const previewOrigin = `http://preview.localhost:${await freePort()}`;
+  const remote = await seedRemote(root);
   const config: CmsConfig = parseConfig({
     site: 'sample-site',
-    remote: await seedRemote(root),
+    remote,
     previewSiteConfig: 'preview-render-server/sites/sample-site.config.ts',
     origins: { cms: cmsOrigin, preview: previewOrigin },
   });
@@ -67,7 +69,7 @@ export async function withRig(
         logger,
       },
     );
-    await check({ running, cmsOrigin, previewOrigin });
+    await check({ running, cmsOrigin, previewOrigin, remote });
   } finally {
     await running?.stop();
     await removeTestRoot(root);

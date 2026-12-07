@@ -6,6 +6,9 @@ import type {
   DocumentSession,
   OpenDocument,
 } from '../model/document-session.ts';
+import { createDraftStore } from '../model/draft-store.ts';
+import { createDraftPersister } from '../model/persist.ts';
+import { createSaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
@@ -31,6 +34,7 @@ function shellWith(view: ShellView) {
     frameLoaded: vi.fn(),
     reload: vi.fn(),
     draftsChanged: vi.fn(),
+    refreshOverlay: vi.fn(async () => undefined),
   };
   return { shell, state };
 }
@@ -67,6 +71,389 @@ async function mounted(
 }
 
 describe('App', () => {
+  it('hides the persistence warning and missing section when storage is kept and no drafts are missing', () => {
+    const { shell } = shellWith(EMPTY);
+    const restoration = {
+      ready: signal(true),
+      pending: signal(false),
+      errors: signal([]),
+      missing: signal([]),
+      restore: vi.fn(async () => undefined),
+      discard: vi.fn(),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        restoration={restoration}
+        persistence={signal('kept')}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.textContent).not.toContain(en.draftsNotKept);
+    expect(root.textContent).not.toContain(en.missingDrafts);
+    expect(root.textContent).not.toContain(en.retryDrafts);
+  });
+  it('shows restore errors by document and retries, but blocks opening while restoration is pending', () => {
+    const { shell } = shellWith({ ...EMPTY, documents: ['blog/a'] });
+    const session = sessionStub();
+    const restore = vi.fn(async () => undefined);
+    const restoration = {
+      ready: signal(false),
+      pending: signal(false),
+      errors: signal([
+        { level: 'error' as const, text: 'offline', field: 'blog/b' },
+      ]),
+      missing: signal([]),
+      restore,
+      discard: vi.fn(),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={session}
+        restoration={restoration}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+      'blog/b: offline',
+    );
+    [...root.querySelectorAll('button')]
+      .find((button) => button.textContent === en.retryDrafts)
+      ?.click();
+    expect(restore).toHaveBeenCalledOnce();
+    root.querySelector<HTMLButtonElement>('aside li button')?.click();
+    expect(session.open).not.toHaveBeenCalled();
+  });
+  it('shows the restored-draft warning on the open form', () => {
+    const { shell } = shellWith(EMPTY);
+    const session: DocumentSession = {
+      ...sessionStub(),
+      current: signal<OpenDocument | undefined>({
+        key: 'a',
+        format: 'json',
+        tree: { fields: [] },
+        restoredChanged: true,
+      }),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={session}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('section.form [role="alert"]')?.textContent).toBe(
+      en.draftChanged,
+    );
+  });
+  it('offers recovery for a missing draft and removes it only on discard', () => {
+    const { shell } = shellWith(EMPTY);
+    const discard = vi.fn();
+    const restoration = {
+      ready: signal(true),
+      pending: signal(false),
+      errors: signal([]),
+      missing: signal([
+        { documentKey: 'gone/a', baseRevision: 'r', value: { title: 'kept' } },
+      ]),
+      restore: vi.fn(async () => undefined),
+      discard,
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        restoration={restoration}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('textarea')?.value).toBe(
+      '{\n  "title": "kept"\n}',
+    );
+    expect(
+      [...root.querySelectorAll('button')].map((button) => button.textContent),
+    ).toEqual([en.copyDraft, en.discardDraft, en.reloadPreview]);
+    const button = [...root.querySelectorAll('button')].find(
+      (item) => item.textContent === en.discardDraft,
+    );
+    button?.click();
+    expect(discard).toHaveBeenCalledExactlyOnceWith('gone/a');
+  });
+  it('copies a missing draft as JSON', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    try {
+      const { shell } = shellWith(EMPTY);
+      const restoration = {
+        ready: signal(true),
+        pending: signal(false),
+        errors: signal([]),
+        missing: signal([
+          { documentKey: 'gone/a', baseRevision: 'r', value: { text: 'mine' } },
+        ]),
+        restore: vi.fn(async () => undefined),
+        discard: vi.fn(),
+      };
+      const root = document.createElement('div');
+      render(
+        <App
+          shell={shell}
+          session={sessionStub()}
+          restoration={restoration}
+          siteName={signal('site')}
+          strings={en}
+        />,
+        root,
+      );
+      [...root.querySelectorAll('button')]
+        .find((item) => item.textContent === en.copyDraft)
+        ?.click();
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(
+        '{\n  "text": "mine"\n}',
+      );
+    } finally {
+      if (descriptor === undefined)
+        Reflect.deleteProperty(navigator, 'clipboard');
+      else Object.defineProperty(navigator, 'clipboard', descriptor);
+    }
+  });
+  it('copies nothing and raises no error when the page has no clipboard', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.error);
+    };
+    window.addEventListener('error', onError);
+    try {
+      const { shell } = shellWith(EMPTY);
+      const restoration = {
+        ready: signal(true),
+        pending: signal(false),
+        errors: signal([]),
+        missing: signal([
+          { documentKey: 'gone/a', baseRevision: 'r', value: { text: 'mine' } },
+        ]),
+        restore: vi.fn(async () => undefined),
+        discard: vi.fn(),
+      };
+      const root = document.createElement('div');
+      render(
+        <App
+          shell={shell}
+          session={sessionStub()}
+          restoration={restoration}
+          siteName={signal('site')}
+          strings={en}
+        />,
+        root,
+      );
+      [...root.querySelectorAll('button')]
+        .find((item) => item.textContent === en.copyDraft)
+        ?.click();
+      expect(errors).toEqual([]);
+    } finally {
+      window.removeEventListener('error', onError);
+      if (descriptor === undefined)
+        Reflect.deleteProperty(navigator, 'clipboard');
+      else Object.defineProperty(navigator, 'clipboard', descriptor);
+    }
+  });
+  it('shows storage failure, names each document error, and uses translated change states', () => {
+    const persister = createDraftPersister('site', { storage: null });
+    persister.schedule('a', { baseRevision: 'r', value: 1 });
+    persister.flush();
+    const { shell } = shellWith(EMPTY);
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const workflow = {
+      ...base,
+      messages: signal([
+        { level: 'error' as const, text: 'title: Required', field: 'blog/a' },
+        { level: 'error' as const, text: 'title: Required', field: 'blog/b' },
+        { level: 'ok' as const, text: 'Saved.' },
+      ]),
+      changes: signal([
+        { key: 'blog/a', status: 'modified' as const, baseRevision: 'r' },
+      ]),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        workflow={workflow}
+        persistence={persister.status}
+        siteName={signal('site')}
+        strings={{
+          ...en,
+          changeStates: { created: 'uno', modified: 'dos', deleted: 'tres' },
+        }}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('[role="alert"]')].map((p) => p.textContent),
+    ).toEqual([
+      en.draftsNotKept,
+      'blog/a: title: Required',
+      'blog/b: title: Required',
+    ]);
+    expect(root.querySelector('[role="status"]')?.textContent).toBe('Saved.');
+    expect(
+      root.querySelector('section[aria-label="Save and publish"] li')
+        ?.textContent,
+    ).toBe('blog/a: dos');
+    persister.dispose();
+  });
+
+  it('wires save, publish and both conflict buttons with the document key', () => {
+    const { shell } = shellWith(EMPTY);
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const save = vi.fn(async () => undefined);
+    const publish = vi.fn(async () => undefined);
+    const resolve = vi.fn(async () => undefined);
+    const workflow = {
+      ...base,
+      save,
+      publish,
+      resolve,
+      canSave: signal(true),
+      canPublish: signal(true),
+      conflicts: signal([{ key: 'blog/a', revision: 'r', value: {} }]),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const buttons = [
+      ...root.querySelectorAll<HTMLButtonElement>(
+        'section[aria-label="Save and publish"] button',
+      ),
+    ];
+    expect(buttons.map((button) => button.disabled)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    for (const button of buttons) button.click();
+    expect(save).toHaveBeenCalledOnce();
+    expect(publish).toHaveBeenCalledOnce();
+    expect(resolve.mock.calls).toEqual([
+      ['blog/a', 'keep'],
+      ['blog/a', 'discard'],
+    ]);
+  });
+  it('disables save, publish and conflict choices when the workflow cannot run', () => {
+    const { shell } = shellWith(EMPTY);
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(false),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const workflow = {
+      ...base,
+      busy: signal(true),
+      canSave: signal(false),
+      canPublish: signal(false),
+      conflicts: signal([{ key: 'a', revision: 'r', value: 1 }]),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(
+      [
+        ...root.querySelectorAll<HTMLButtonElement>(
+          'section[aria-label="Save and publish"] button',
+        ),
+      ].map((button) => button.disabled),
+    ).toEqual([true, true, true, true]);
+  });
+  it('takes save controls and the draft warning from the strings supplied to it', () => {
+    const { shell } = shellWith(EMPTY);
+    const workflow = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: createDraftStore(),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    workflow.addConflict({ key: 'blog/a', revision: 'r', value: {} });
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        workflow={workflow}
+        siteName={signal('site')}
+        strings={{
+          ...en,
+          savePublishLabel: 'controls',
+          save: 'save-label',
+          publish: 'publish-label',
+          changesetHeading: 'changes-label',
+          keepMine: 'keep-label',
+          discardMine: 'discard-label',
+          draftChanged: 'warning-label',
+        }}
+      />,
+      root,
+    );
+    const controls = root.querySelector('section[aria-label="controls"]');
+    expect(controls?.textContent).toBe(
+      'save-labelpublish-labelchanges-labelblog/a: warning-labelkeep-labeldiscard-label',
+    );
+  });
   it('shows the title, the site name, the side panel, the frame and the status bar', async () => {
     const { root } = await mounted({
       ...EMPTY,

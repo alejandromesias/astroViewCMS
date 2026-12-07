@@ -2,7 +2,11 @@
 // of the open document, and the status bar. On an origin other than origins.cms it shows its one message and nothing else.
 // It holds no text of its own: each text is a key of `strings`.
 import type { ReadonlySignal } from '@preact/signals';
+import { changeMessage } from '../api/messages.ts';
 import type { DocumentSession } from '../model/document-session.ts';
+import type { DraftPersister } from '../model/persist.ts';
+import type { DraftRestoration } from '../model/restore-drafts.ts';
+import type { SaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { DocumentForm } from './document-form.tsx';
@@ -15,9 +19,20 @@ export interface AppProps {
   readonly session: DocumentSession;
   readonly strings: Strings;
   readonly siteName: ReadonlySignal<string>;
+  readonly workflow?: SaveWorkflow;
+  readonly restoration?: DraftRestoration;
+  readonly persistence?: DraftPersister['status'];
 }
 
-export function App({ shell, session, strings, siteName }: AppProps) {
+export function App({
+  shell,
+  session,
+  strings,
+  siteName,
+  workflow,
+  restoration,
+  persistence,
+}: AppProps) {
   const view = shell.view.value;
   if (view.originOnly)
     return (
@@ -29,10 +44,120 @@ export function App({ shell, session, strings, siteName }: AppProps) {
     <main>
       <h1>{strings.appTitle}</h1>
       <p data-testid="site-name">{siteName}</p>
+      {persistence !== undefined && persistence.value !== 'kept' && (
+        <p role="alert">{strings.draftsNotKept}</p>
+      )}
+      {restoration !== undefined && restoration.errors.value.length > 0 && (
+        <section>
+          {restoration.errors.value.map((message, index) => (
+            <p role="alert" key={`${index}:${message.text}`}>
+              {message.field}: {message.text}
+            </p>
+          ))}
+          <button
+            type="button"
+            disabled={restoration.pending.value}
+            onClick={() => void restoration.restore()}
+          >
+            {strings.retryDrafts}
+          </button>
+        </section>
+      )}
+      {restoration !== undefined && restoration.missing.value.length > 0 && (
+        <section>
+          <h2>{strings.missingDrafts}</h2>
+          {restoration.missing.value.map((draft) => (
+            <div key={draft.documentKey}>
+              <p>{draft.documentKey}</p>
+              <textarea
+                readOnly
+                value={JSON.stringify(draft.value, null, 2)}
+                aria-label={draft.documentKey}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  void navigator.clipboard?.writeText(
+                    JSON.stringify(draft.value, null, 2),
+                  )
+                }
+              >
+                {strings.copyDraft}
+              </button>
+              <button
+                type="button"
+                onClick={() => restoration.discard(draft.documentKey)}
+              >
+                {strings.discardDraft}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      {workflow !== undefined && (
+        <section aria-label={strings.savePublishLabel}>
+          <button
+            type="button"
+            disabled={!workflow.canSave.value}
+            onClick={() => void workflow.save()}
+          >
+            {strings.save}
+          </button>
+          <button
+            type="button"
+            disabled={!workflow.canPublish.value}
+            onClick={() => void workflow.publish()}
+          >
+            {strings.publish}
+          </button>
+          {workflow.messages.value.map((message, index) => (
+            <p
+              key={`${index}:${message.text}`}
+              role={message.level === 'error' ? 'alert' : 'status'}
+            >
+              {message.field === undefined
+                ? message.text
+                : `${message.field}: ${message.text}`}
+            </p>
+          ))}
+          <h2>{strings.changesetHeading}</h2>
+          <ul>
+            {workflow.changes.value.map((change) => (
+              <li key={change.key}>
+                {changeMessage(change, strings.changeStates)}
+              </li>
+            ))}
+          </ul>
+          {workflow.conflicts.value.map((conflict) => (
+            <div key={conflict.key}>
+              <p>
+                {conflict.key}: {strings.draftChanged}
+              </p>
+              <button
+                type="button"
+                disabled={workflow.busy.value}
+                onClick={() => void workflow.resolve(conflict.key, 'keep')}
+              >
+                {strings.keepMine}
+              </button>
+              <button
+                type="button"
+                disabled={workflow.busy.value}
+                onClick={() => void workflow.resolve(conflict.key, 'discard')}
+              >
+                {strings.discardMine}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       <SidePanel
         documents={view.documents}
         strings={strings}
-        onOpen={(key) => void session.open(key)}
+        onOpen={(key) => {
+          if (restoration === undefined || restoration.ready.value)
+            void session.open(key);
+        }}
       />
       <Frame view={view} shell={shell} strings={strings} />
       <DocumentForm
