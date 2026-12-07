@@ -5,7 +5,7 @@ Read this first if you are a subagent (builder) started by the Lead. The brief g
 ## 1. Your checkout
 
 - You work in a worktree of your own. `node_modules` is shared with the main checkout through junctions, so it may be missing or wrong in a worktree the host made.
-- If `node_modules` is missing, run `npm run worktree -- link <your folder> --replace` (about a minute, no network). Never run `npm install` or `npm ci` in a worktree: it prunes the links. A task that changes a dependency is the Lead's call (`--own-install`, `DOCS/README.md` section 6).
+- If `node_modules` is missing, run `npm run worktree -- link <your folder> --replace` (about a minute, no network). On Windows PowerShell use `npm.cmd` instead of `npm`: `npm` starts `npm.ps1`, which the execution policy blocks. Never run `npm install` or `npm ci` in a worktree: it prunes the links. A task that changes a dependency is the Lead's call (`--own-install`, `DOCS/README.md` section 6).
 - The branch you are asked to push may be checked out in another worktree. Then work from a detached HEAD and push with `git push origin HEAD:<branch>`.
 
 ## 2. Building and running the sample site
