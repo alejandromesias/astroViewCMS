@@ -2,6 +2,8 @@
 
 Guidance for AI agents and human reviewers working in this repo. `claude.md` has the working rules (token saving, strict types, targeted tests, LF endings). This file says **what to review** and **what to skip**.
 
+Builders started by the Lead: read `DOCS/Guidelines/BUILDER-SETUP.md` first (worktree, build, Chrome, what to do when blocked).
+
 ## What this repo is
 
 A Tina-style in-memory preview renderer for Astro sites. Two first-party packages (`preview-render-server`, `preview-protocol`), plus two sample Astro sites used only as test inputs. See `DOCS/Designs/SYSTEM-DESIGN.md` and `DOCS/PREVIEW-RENDER-SERVER.md`.
