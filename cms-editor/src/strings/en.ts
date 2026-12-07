@@ -86,6 +86,8 @@ export const en: Strings = {
   moveUpItem: (position) => `Move item ${position} up`,
   moveDownItem: (position) => `Move item ${position} down`,
   removeItemAt: (position) => `Remove item ${position}`,
+  addBlock: (type) => `Add ${type} block`,
+  blockType: (type) => `Block: ${type}`,
   refusedKey: 'The editor cannot write this key, so this field is read-only.',
   yes: 'Yes',
   no: 'No',

@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest';
+import type { FieldNode } from '../../model/field-tree.ts';
+import {
+  branchOf,
+  keyOf,
+  newBlockOf,
+  type UnionBranch,
+  type UnionNode,
+} from './union.ts';
+
+/** The discriminator field of a branch: hidden and required, as the field tree builds it. */
+function discriminatorOf(): FieldNode {
+  return {
+    path: 'blocks[].type',
+    label: 'Type',
+    hidden: true,
+    required: true,
+    kind: 'string',
+  };
+}
+
+/** A union of a list's blocks: a text block with a required title and an optional body, and a count block. */
+function blocksUnion(): UnionNode {
+  return {
+    path: 'blocks[]',
+    label: 'Blocks',
+    hidden: false,
+    kind: 'union',
+    discriminator: 'type',
+    branches: [
+      {
+        type: 'text',
+        fields: [
+          discriminatorOf(),
+          {
+            path: 'blocks[].title',
+            label: 'Title',
+            hidden: false,
+            required: true,
+            kind: 'string',
+          },
+          {
+            path: 'blocks[].body',
+            label: 'Body',
+            hidden: false,
+            kind: 'text',
+          },
+        ],
+      },
+      {
+        type: 'count',
+        fields: [
+          discriminatorOf(),
+          {
+            path: 'blocks[].count',
+            label: 'Count',
+            hidden: false,
+            required: true,
+            kind: 'number',
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** The branch of a type in a union. Each test builds its own union, so this finds the branch of that one. */
+function branchNamed(node: UnionNode, type: string): UnionBranch {
+  const branch = node.branches.find((item) => item.type === type);
+  if (branch === undefined) throw new Error(`no branch ${type}`);
+  return branch;
+}
+
+describe('branchOf: the branch a block names by its discriminator (WORKPLAN 3.4c)', () => {
+  it.each(['text', 'count'])(
+    'finds the branch of a block of type %s',
+    (type) => {
+      const node = blocksUnion();
+      expect(branchOf(node, { type, title: 'Hi' })).toBe(
+        branchNamed(node, type),
+      );
+    },
+  );
+
+  it.each<[string, unknown]>([
+    ['no value', undefined],
+    ['null', null],
+    ['a string', 'text'],
+    ['a number', 3],
+    ['an array', [{ type: 'text' }]],
+    ['an object with no discriminator', { title: 'Hi' }],
+    ['an object with an unknown type', { type: 'quote' }],
+    ['an object with another case of a type', { type: 'Text' }],
+    ['an object with a type that is not a string', { type: ['text'] }],
+  ])('names no branch for %s', (_name, value) => {
+    expect(branchOf(blocksUnion(), value)).toBeUndefined();
+  });
+
+  it('reads the discriminator only as an own property of the block', () => {
+    const inherited: unknown = Object.create({ type: 'text' });
+    expect(branchOf(blocksUnion(), inherited)).toBeUndefined();
+  });
+
+  it('reads the discriminator the union names, not another key', () => {
+    const node: UnionNode = { ...blocksUnion(), discriminator: 'kind' };
+    expect(branchOf(node, { type: 'text' })).toBeUndefined();
+    expect(branchOf(node, { kind: 'text' })).toBe(branchNamed(node, 'text'));
+  });
+});
+
+describe('keyOf: the key of a branch field after the path of its union (WORKPLAN 3.4c)', () => {
+  it('reads the key after the union path and its dot', () => {
+    const node = blocksUnion();
+    const [, title] = branchNamed(node, 'text').fields;
+    if (title === undefined) throw new Error('no title field');
+    expect(keyOf(node, title)).toBe('title');
+  });
+});
+
+describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)', () => {
+  it('sets the discriminator to the branch type, and each required field to its initial value', () => {
+    const node = blocksUnion();
+    expect(newBlockOf(node, branchNamed(node, 'text'))).toStrictEqual({
+      type: 'text',
+      title: '',
+    });
+    expect(newBlockOf(node, branchNamed(node, 'count'))).toStrictEqual({
+      type: 'count',
+      count: 0,
+    });
+  });
+
+  it('leaves out an optional field, and a branch with no required field has only its type', () => {
+    const node = blocksUnion();
+    expect(
+      Object.hasOwn(newBlockOf(node, branchNamed(node, 'text')), 'body'),
+    ).toBe(false);
+    const bare: UnionNode = {
+      ...node,
+      branches: [{ type: 'divider', fields: [] }],
+    };
+    expect(newBlockOf(bare, branchNamed(bare, 'divider'))).toStrictEqual({
+      type: 'divider',
+    });
+  });
+
+  it('starts each required field from the value of its kind', () => {
+    const node: UnionNode = {
+      ...blocksUnion(),
+      branches: [
+        {
+          type: 'form',
+          fields: [
+            {
+              path: 'blocks[].flag',
+              label: 'Flag',
+              hidden: false,
+              required: true,
+              kind: 'boolean',
+            },
+            {
+              path: 'blocks[].pick',
+              label: 'Pick',
+              hidden: false,
+              required: true,
+              kind: 'enum',
+              options: ['first', 'second'],
+            },
+            {
+              path: 'blocks[].items',
+              label: 'Items',
+              hidden: false,
+              required: true,
+              kind: 'list',
+              item: {
+                path: 'blocks[].items[]',
+                label: 'Items',
+                hidden: false,
+                kind: 'string',
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(newBlockOf(node, branchNamed(node, 'form'))).toStrictEqual({
+      type: 'form',
+      flag: false,
+      pick: 'first',
+      items: [],
+    });
+  });
+
+  it('keeps a required field named like an object property as a field of its own', () => {
+    const node: UnionNode = {
+      ...blocksUnion(),
+      branches: [
+        {
+          type: 'odd',
+          fields: [
+            {
+              path: 'blocks[].constructor',
+              label: 'Constructor',
+              hidden: false,
+              required: true,
+              kind: 'string',
+            },
+          ],
+        },
+      ],
+    };
+    const block = newBlockOf(node, branchNamed(node, 'odd'));
+    expect(Object.hasOwn(block, 'constructor')).toBe(true);
+    expect(block).toStrictEqual({ type: 'odd', constructor: '' });
+  });
+
+  it('does not let a required discriminator field override the branch type', () => {
+    const node: UnionNode = {
+      ...blocksUnion(),
+      branches: [{ type: 'text', fields: [discriminatorOf()] }],
+    };
+    expect(newBlockOf(node, branchNamed(node, 'text'))).toStrictEqual({
+      type: 'text',
+    });
+  });
+});

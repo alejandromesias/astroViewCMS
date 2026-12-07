@@ -82,6 +82,10 @@ export interface Strings {
   readonly moveUpItem: (position: number) => string;
   readonly moveDownItem: (position: number) => string;
   readonly removeItemAt: (position: number) => string;
+  /** The button that adds a block of one union branch: the block's type is the argument. */
+  readonly addBlock: (type: string) => string;
+  /** The legend of a block, which names its type. */
+  readonly blockType: (type: string) => string;
   /** Shown on a field whose key the editor cannot write: the field is read-only. */
   readonly refusedKey: string;
   /** The two values of a nullable boolean's select. */

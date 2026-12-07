@@ -21,7 +21,9 @@ import {
 } from '../model/paths.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { FieldProps } from './fields/field-props.ts';
+import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
+import { branchOf, keyOf, newBlockOf } from './fields/union.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -194,7 +196,16 @@ function FieldView({
   const nextRowKey = useRef(0);
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = isRefusedKey(fieldKey ?? node.path);
-  const note = refused ? strings.refusedKey : noteText(node.note, strings);
+  // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
+  const block = node.kind === 'union' ? branchOf(node, value) : undefined;
+  const unfit =
+    node.kind === 'union' &&
+    block === undefined &&
+    value !== undefined &&
+    value !== null;
+  const note = refused
+    ? strings.refusedKey
+    : noteText(unfit ? 'value-mismatch' : node.note, strings);
   const error = refused
     ? undefined
     : node.required === true && isEmptyValue(value)
@@ -248,6 +259,13 @@ function FieldView({
         (_, i) => rowKeys.current?.[i] ?? nextRowKey.current++,
       );
     const blocked = disabled || refused;
+    const addRow = (row: unknown) => {
+      const rows = arrayOf(readStored());
+      rowKeys.current = [...keysOfStored(rows.length), nextRowKey.current++];
+      onChange([...rows, row]);
+    };
+    // The rows of a union are added by block type: one button for each branch (WORKPLAN 3.4c).
+    const unionItem = node.item.kind === 'union' ? node.item : undefined;
     return (
       <fieldset disabled={blocked}>
         <legend>
@@ -326,19 +344,52 @@ function FieldView({
             </button>
           </div>
         ))}
-        <button
-          type="button"
-          onClick={() => {
-            const rows = arrayOf(readStored());
-            rowKeys.current = [
-              ...keysOfStored(rows.length),
-              nextRowKey.current++,
-            ];
-            onChange([...rows, initialValue(node.item)]);
-          }}
-        >
-          {strings.addItem}
-        </button>
+        {unionItem === undefined ? (
+          <button type="button" onClick={() => addRow(initialValue(node.item))}>
+            {strings.addItem}
+          </button>
+        ) : (
+          unionItem.branches.map((branch) => (
+            <button
+              key={branch.type}
+              type="button"
+              onClick={() => addRow(newBlockOf(unionItem, branch))}
+            >
+              {strings.addBlock(branch.type)}
+            </button>
+          ))
+        )}
+      </fieldset>
+    );
+  }
+  // A block: the fields of its branch, without the discriminator, which is set when the block is added.
+  if (node.kind === 'union' && block !== undefined) {
+    return (
+      <fieldset>
+        <legend>{strings.blockType(block.type)}</legend>
+        {note !== undefined && <p class="note">{note}</p>}
+        {block.fields
+          .filter((child) => !child.hidden)
+          .map((child) => {
+            const key = keyOf(node, child);
+            return (
+              <FieldView
+                key={key}
+                id={`${id}-${encodeURIComponent(key)}`}
+                node={child}
+                fieldKey={key}
+                value={getPath(value, [key])}
+                serverError={undefined}
+                disabled={disabled || refused}
+                previewOrigin={previewOrigin}
+                strings={strings}
+                onChange={(next) =>
+                  onChange(setPath(readStored(), [key], next))
+                }
+                readStored={() => getPath(readStored(), [key])}
+              />
+            );
+          })}
       </fieldset>
     );
   }
@@ -366,26 +417,6 @@ function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
   const result = [...items];
   [result[from], result[to]] = [result[to] as T, result[from] as T];
   return result;
-}
-
-function initialValue(node: FieldNode): unknown {
-  switch (node.kind) {
-    case 'group':
-      return {};
-    case 'list':
-      return [];
-    case 'boolean':
-      return false;
-    case 'number':
-      return 0;
-    case 'enum':
-      return node.options[0] ?? '';
-    case 'json':
-    case 'union':
-      return null;
-    default:
-      return '';
-  }
 }
 
 /** The text of a field's note, or undefined for no note. */
