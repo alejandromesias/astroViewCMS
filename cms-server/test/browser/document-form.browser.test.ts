@@ -1,5 +1,5 @@
 // Browser (WORKPLAN 3.4a, PHASE-3-DESIGN 5.2 to 5.4). Chromium opens the shell at /editor/ on cms.localhost, opens a document of
-// the page in the form and edits it: a text field (a scalar widget) and a list, which is the json fallback. Each edit reaches
+// the page in the form and edits it: a text field (a scalar widget) and a list. Each edit reaches
 // the preview on preview.localhost, and the draft stays when the frame goes on to another page. The texts are the English
 // ones of cms-editor/src/strings/en.ts; this test does not import cms-editor (a cms-server test never does).
 import {
@@ -15,12 +15,17 @@ import { withRig } from './rig.ts';
 const BUNDLE = inject('bundleDir');
 const POST = 'blog/blog-1';
 const TITLE = 'Edited in the form';
-const TAG = 'a tag from the fallback';
+const TAG = 'a tag from the list';
 
 let browser: Browser | undefined;
 
 beforeAll(async () => {
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_PATH ??
+      'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  });
 }, 120_000);
 
 afterAll(async () => {
@@ -67,16 +72,19 @@ function fieldOf(page: Page, label: RegExp) {
 }
 
 describe('the form of the open document at /editor/ on the CMS origin', () => {
-  it('edits a text field and a list (the json fallback), and each edit reaches the preview', async () => {
+  it('edits a text field and adds, moves and removes a list item', async () => {
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
         const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
         await page.goto(`${cmsOrigin}/editor/`);
         await statusLine(page, /^Rendered \/ in /).waitFor();
 
         // The frame goes to the post, and the editor opens the post's form from the side panel.
         await goTo(page, previewOrigin, '/blog/blog-1');
+        await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
         await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
         await page
           .locator('aside li', { hasText: POST })
@@ -95,22 +103,46 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
         await goTo(page, previewOrigin, '/blog');
         await statusLine(page, /^Rendered \/blog in /).waitFor();
         await goTo(page, previewOrigin, '/blog/blog-1');
+        await frameOf(page, previewOrigin).waitForURL('**/blog/blog-1');
         await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
         await frameOf(page, previewOrigin)
           .getByText(TITLE)
           .first()
           .waitFor({ timeout: 30_000 });
 
-        // A fallback edit: the tags are a list, edited as json in its own text area. The post shows its tags.
-        await fieldOf(page, /^Tags/).fill(JSON.stringify([TAG]));
+        const tags = page.getByRole('group', { name: 'Tags' });
+        const inputs = tags.locator('input');
+        await inputs.nth(1).waitFor();
+        expect(await inputs.count()).toBe(2);
+        await tags.getByRole('button', { name: 'Add item' }).click();
+        try {
+          await inputs.nth(2).waitFor({ timeout: 10_000 });
+        } catch {
+          throw new Error(
+            `Tags after add: ${await tags.innerHTML()} errors: ${JSON.stringify(pageErrors)}`,
+          );
+        }
+        await inputs.nth(2).fill(TAG);
         await frameOf(page, previewOrigin)
           .getByText(TAG)
           .first()
           .waitFor({ timeout: 30_000 });
-        // The text area keeps the text that was typed: it is not rewritten while it is edited.
-        expect(await fieldOf(page, /^Tags/).inputValue()).toBe(
-          JSON.stringify([TAG]),
-        );
+        await tags.getByRole('button', { name: 'Move up' }).nth(2).click();
+        expect(
+          await inputs.evaluateAll((nodes) =>
+            nodes.map((node) => (node as HTMLInputElement).value),
+          ),
+        ).toEqual(['photography', TAG, 'design']);
+        await tags.getByRole('button', { name: 'Remove' }).nth(1).click();
+        expect(
+          await inputs.evaluateAll((nodes) =>
+            nodes.map((node) => (node as HTMLInputElement).value),
+          ),
+        ).toEqual(['photography', 'design']);
+        await frameOf(page, previewOrigin)
+          .getByText(TAG)
+          .first()
+          .waitFor({ state: 'detached', timeout: 30_000 });
       } finally {
         await context.close();
       }
