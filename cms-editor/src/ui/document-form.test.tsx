@@ -1374,6 +1374,71 @@ describe('DocumentForm: the remaining 3.4b survivors (3.4b review 2)', () => {
     expect(after[1]).toBe(nodes[2]);
   });
 
+  it('keeps the input of each row after two additions to a list of three, and after moving the third row down', async () => {
+    const { root, session } = await formOf('shapes/a');
+    const rows = () => [...listOf(root, 'Entries').querySelectorAll('input')];
+    const first = rows();
+    expect(first).toHaveLength(3);
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    await settled();
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    await settled();
+    const grown = rows();
+    expect(grown).toHaveLength(5);
+    expect(grown[0]).toBe(first[0]);
+    expect(grown[1]).toBe(first[1]);
+    expect(grown[2]).toBe(first[2]);
+    buttonsOf(listOf(root, 'Entries'), 'Move down')[2]?.click();
+    await settled();
+    const moved = rows();
+    expect(moved).toHaveLength(5);
+    expect(moved[0]).toBe(grown[0]);
+    expect(moved[1]).toBe(grown[1]);
+    expect(moved[2]).toBe(grown[3]);
+    expect(moved[3]).toBe(grown[2]);
+    expect(moved[4]).toBe(grown[4]);
+    expect(storedOf(session, 'entries')).toStrictEqual([
+      'e1',
+      'e2',
+      '',
+      'e3',
+      '',
+    ]);
+  });
+
+  it('keeps the input of each earlier row when a row without a key gets one, and after moving the third row down', async () => {
+    const { root, session } = await formOf('shapes/a');
+    // The list grows outside the form, so its fourth row has no key until the next add gives it one.
+    session.write(['entries'], ['e1', 'e2', 'e3', 'e4']);
+    await settled();
+    const rows = () => [...listOf(root, 'Entries').querySelectorAll('input')];
+    const before = rows();
+    expect(before).toHaveLength(4);
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    await settled();
+    const grown = rows();
+    expect(grown).toHaveLength(5);
+    expect(grown[0]).toBe(before[0]);
+    expect(grown[1]).toBe(before[1]);
+    expect(grown[2]).toBe(before[2]);
+    buttonsOf(listOf(root, 'Entries'), 'Move down')[2]?.click();
+    await settled();
+    const moved = rows();
+    expect(moved).toHaveLength(5);
+    expect(moved[0]).toBe(grown[0]);
+    expect(moved[1]).toBe(grown[1]);
+    expect(moved[2]).toBe(grown[3]);
+    expect(moved[3]).toBe(grown[2]);
+    expect(moved[4]).toBe(grown[4]);
+    expect(storedOf(session, 'entries')).toStrictEqual([
+      'e1',
+      'e2',
+      'e4',
+      'e3',
+      '',
+    ]);
+  });
+
   it('moves a row up with its input, so the input node follows the row', async () => {
     const { root } = await formOf('blog/a');
     const [first, second] = listOf(root, 'Items').querySelectorAll('input');
