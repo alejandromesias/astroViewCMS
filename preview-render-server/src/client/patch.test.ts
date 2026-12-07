@@ -290,6 +290,74 @@ describe('inline scripts (D6)', () => {
   });
 });
 
+describe('dynamic inline scripts', () => {
+  const json = (value: string) =>
+    `<script type="application/ld+json">{"name":"${value}"}</script>`;
+  const vars = (value: string) =>
+    `<script>(function(){const label = "${value}";\nwindow.label = label;})();</script>`;
+
+  it('replaces JSON-LD in its original location through repeated edits and a revert', () => {
+    load(json('old'), `<main>${json('body')}</main>`);
+    for (const value of ['new', 'other', 'old']) {
+      expect(
+        patcher.patch(page(json(value), `<main>${json('body')}</main>`))
+          .changed,
+      ).toEqual(['script']);
+      expect(
+        Array.from(
+          document.head.querySelectorAll('script'),
+          (s) => s.textContent,
+        ),
+      ).toEqual([`{"name":"${value}"}`]);
+      expect(
+        Array.from(
+          document.body.querySelectorAll('script'),
+          (s) => s.textContent,
+        ),
+      ).toEqual(['{"name":"body"}']);
+    }
+    expect(
+      patcher.patch(page(json('old'), `<main>${json('body')}</main>`)).changed,
+    ).toEqual([]);
+  });
+
+  it('replaces define:vars scripts, including a return to an earlier value', () => {
+    load('', vars('old'));
+    for (const value of ['new', 'other', 'old']) {
+      expect(patcher.patch(page('', vars(value))).changed).toEqual(['script']);
+      expect(
+        Array.from(document.querySelectorAll('script'), (s) => s.textContent),
+      ).toEqual([
+        `(function(){const label = "${value}";\nwindow.label = label;})();`,
+      ]);
+    }
+    expect(patcher.patch(page('', vars('old'))).changed).toEqual([]);
+  });
+
+  it('matches multiple JSON-LD blocks by order and keeps unrelated scripts', () => {
+    load('', `${json('one')}${json('two')}<script>window.other = 1</script>`);
+    patcher.patch(
+      page(
+        '',
+        `${json('first')}${json('second')}<script>window.other = 1</script>`,
+      ),
+    );
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.textContent),
+    ).toEqual(['{"name":"first"}', '{"name":"second"}', 'window.other = 1']);
+  });
+
+  it('adds a new JSON-LD block to the head, retaining attributes', () => {
+    load('', '<main>page</main>');
+    const html =
+      '<script type="application/ld+json" id="structured">{"name":"new"}</script>';
+    expect(patcher.patch(page(html, '<main>page</main>')).changed).toEqual([
+      'script',
+    ]);
+    expect(document.head.querySelector('script')?.outerHTML).toBe(html);
+  });
+});
+
 describe('animations', () => {
   const finished: Element[] = [];
   const calls: unknown[] = [];

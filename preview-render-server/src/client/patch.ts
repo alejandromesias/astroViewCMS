@@ -39,6 +39,16 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
       ),
     );
 
+  // Astro emits define:vars as an IIFE with one JSON-valued const per line.
+  // Its remaining source identifies the script while its values change.
+  const dynamicKey = (script: HTMLScriptElement): string | undefined => {
+    if (script.hasAttribute('src')) return undefined;
+    if (script.type.toLowerCase() === 'application/ld+json') return 'json-ld';
+    const text = script.textContent ?? '';
+    const match = /^\(function\(\)\{(?:const [\w$]+ = [^\n]*;\n)+/.exec(text);
+    return match ? `vars:${text.slice(match[0].length)}` : undefined;
+  };
+
   /** Morph options (D6): an existing island is opaque, only its attributes
    *  are synced; the build's scripts and styles are never removed. */
   const callbacks = {
@@ -78,9 +88,29 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
       // before the first hydrated block. Those the live page lacks run once.
       const known = new Set([...liveScripts(), ...ran]);
       const fresh: HTMLScriptElement[] = [];
+      const dynamic = new Map<string, HTMLScriptElement[]>();
+      for (const script of Array.from(doc.querySelectorAll('script'))) {
+        const key = dynamicKey(script);
+        if (key === undefined) continue;
+        const scopedKey = `${doc.head.contains(script) ? 'head' : 'body'}:${key}`;
+        const scripts = dynamic.get(scopedKey) ?? [];
+        scripts.push(script);
+        dynamic.set(scopedKey, scripts);
+      }
+      const replacements: Array<
+        [HTMLScriptElement | undefined, HTMLScriptElement, boolean]
+      > = [];
       for (const script of Array.from(next.querySelectorAll('script'))) {
         const text = script.textContent ?? '';
-        if (!script.hasAttribute('src') && !known.has(text)) {
+        const key = dynamicKey(script);
+        if (key !== undefined) {
+          const inHead = next.head.contains(script);
+          const target = dynamic
+            .get(`${inHead ? 'head' : 'body'}:${key}`)
+            ?.shift();
+          if (!target || target.outerHTML !== script.outerHTML)
+            replacements.push([target, script, inHead]);
+        } else if (!script.hasAttribute('src') && !known.has(text)) {
           known.add(text);
           fresh.push(script);
         }
@@ -115,6 +145,16 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
         void morph(doc.body, next.body.innerHTML);
         finishAnimations(doc.body);
         changed.push('body');
+      }
+
+      for (const [target, script, inHead] of replacements) {
+        const copy = doc.createElement('script');
+        for (const { name, value } of Array.from(script.attributes))
+          copy.setAttribute(name, value);
+        copy.textContent = script.textContent;
+        if (target?.isConnected) target.replaceWith(copy);
+        else (inHead ? doc.head : doc.body).append(copy);
+        changed.push('script');
       }
 
       for (const script of fresh) {
