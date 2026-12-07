@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+﻿// @vitest-environment happy-dom
 import { render } from 'preact';
 import type { FieldError } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,10 @@ const SCHEMA = {
     image: { type: 'string', ui: { widget: 'public-image' } },
     date: { type: 'string', cms: 'date', format: 'date-time' },
     count: { type: 'number' },
+    optionalCount: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+    optionalDate: {
+      anyOf: [{ type: 'string', cms: 'date' }, { type: 'null' }],
+    },
     flag: { type: 'boolean' },
     kind: { type: 'string', enum: ['a', 'b'] },
     tags: { type: 'array', items: { type: 'string' } },
@@ -248,6 +252,8 @@ describe('DocumentForm: the widgets of a document (PHASE-3-DESIGN 5.2)', () => {
       'Image',
       'Date',
       'Count',
+      'OptionalCount',
+      'OptionalDate',
       'Flag',
       'Kind',
       'Tags',
@@ -383,10 +389,22 @@ describe('DocumentForm: edits go to the draft (WORKPLAN 3.4a)', () => {
     expect(session.value.value).toMatchObject({ extra: 2, title: 'Hello' });
   });
 
-  it('writes null for a cleared count', async () => {
+  it('writes an empty value for a cleared non-nullable count', async () => {
     const { root, session } = await formOf('blog/a');
     typeInto(controlOf(root, 'Count'), '', 'change');
-    expect(session.value.value).toMatchObject({ count: null });
+    expect(session.value.value).toMatchObject({ count: '' });
+  });
+
+  it('writes null for cleared nullable number and date fields', async () => {
+    const { root, session } = await formOf('blog/a');
+    typeInto(controlOf(root, 'OptionalCount'), '3', 'change');
+    typeInto(controlOf(root, 'OptionalDate'), '2025-04-04', 'change');
+    typeInto(controlOf(root, 'OptionalCount'), '', 'change');
+    typeInto(controlOf(root, 'OptionalDate'), '', 'change');
+    expect(session.value.value).toMatchObject({
+      optionalCount: null,
+      optionalDate: null,
+    });
   });
 });
 
@@ -630,10 +648,10 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     expect((controlOf(root, 'Day') as HTMLInputElement).type).toBe('date');
   });
 
-  it('writes null for a cleared date', async () => {
+  it('writes an empty value for a cleared non-nullable date', async () => {
     const { root, session } = await formOf('blog/a');
     typeInto(controlOf(root, 'Date'), '', 'change');
-    expect(session.value.value).toMatchObject({ date: null });
+    expect(session.value.value).toMatchObject({ date: '' });
   });
 
   it('writes nothing for a number it cannot read', async () => {
