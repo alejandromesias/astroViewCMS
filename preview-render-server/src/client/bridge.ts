@@ -23,8 +23,8 @@ import { createPatcher } from './patch.ts';
  * `GET /__preview/config` (the node's environment), then announces the page
  * with `preview:ready` (the editor answers with a draft, even an empty one,
  * which tells the editor which documents the page reads), then renders each
- * `preview:draft` and patches non-empty overlays. After a ClientRouter navigation it
- * announces the new path.
+ * `preview:draft` and skips empty overlays only on the built page. After a
+ * ClientRouter navigation it announces the new path.
  *
  * `win` and `fetchImpl` are parameters so tests can pass fakes. Resolves to a
  * function that stops it, or to null when the page isn't in an iframe (the
@@ -46,6 +46,8 @@ export async function startBridge(
   const allowed = new Set([win.location.origin]);
   let configured = false;
   const patcher = createPatcher(win);
+  let hasPatched = false;
+  let pageBody = doc.body;
   // The origin of the editor that last spoke to us; answers go there.
   let editorOrigin = win.location.origin;
   let requestCount = 0;
@@ -103,9 +105,12 @@ export async function startBridge(
       }
       const rendered = JSON.parse(text) as RenderResponse;
       if (
+        hasPatched ||
         Object.keys(message.documents).length ||
         Object.keys(message.media).length
       ) {
+        // A patch may change the DOM even if it throws partway through.
+        hasPatched = true;
         const summary = patcher.patch(rendered.html);
         if (debug)
           console.info('[preview-bridge] patched', path, {
@@ -147,10 +152,14 @@ export async function startBridge(
   // A ClientRouter navigation replaced the document: tell the editor where we are.
   const onNavigated = () => {
     const path = currentPath();
-    // An answer still in flight belongs to the old page: drop it. A repeat
-    // `ready` for the same path (the second one of a first load, D14) keeps it,
-    // or a draft sent between the two readies would be lost.
-    if (path !== announcedPath) requestCount++;
+    // A changed path or replaced body starts a new built page. A repeat
+    // `ready` for the same body (the second one of a first load, D14) keeps
+    // the in-flight answer and the patch state.
+    if (path !== announcedPath || doc.body !== pageBody) {
+      requestCount++;
+      hasPatched = false;
+    }
+    pageBody = doc.body;
     announcedPath = path;
     patcher.reset();
     if (configured) announce();

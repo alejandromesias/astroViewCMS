@@ -147,6 +147,15 @@ export function createPatcher(win: Window & typeof globalThis): Patcher {
         changed.push('body');
       }
 
+      // Every script left in the queues is absent from the new render.
+      for (const scripts of dynamic.values()) {
+        for (const script of scripts) {
+          if (!script.isConnected) continue;
+          script.remove();
+          changed.push('script');
+        }
+      }
+
       for (const [target, script, inHead] of replacements) {
         const copy = doc.createElement('script');
         for (const { name, value } of Array.from(script.attributes))

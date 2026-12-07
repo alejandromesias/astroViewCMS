@@ -347,6 +347,30 @@ describe('dynamic inline scripts', () => {
     ).toEqual(['{"name":"first"}', '{"name":"second"}', 'window.other = 1']);
   });
 
+  it('removes a dynamic script absent from the render, but keeps build scripts', () => {
+    load(
+      json('head'),
+      `<main>${vars('old')}</main><script src="/build.js"></script><script>window.other = 1</script>`,
+    );
+    const result = patcher.patch(page('', '<main></main>'));
+    expect(result.changed).toEqual(['script', 'script']);
+    expect(document.head.querySelectorAll('script')).toHaveLength(0);
+    expect(
+      Array.from(document.body.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([
+      '<script src="/build.js"></script>',
+      '<script>window.other = 1</script>',
+    ]);
+  });
+
+  it('removes the unmatched JSON-LD block when two become one', () => {
+    load('', `${json('one')}${json('two')}<script src="/build.js"></script>`);
+    expect(patcher.patch(page('', json('one'))).changed).toEqual(['script']);
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([json('one'), '<script src="/build.js"></script>']);
+  });
+
   it('adds a new JSON-LD block to the head, retaining attributes', () => {
     load('', '<main>page</main>');
     const html =

@@ -411,6 +411,64 @@ describe('on a draft', () => {
     expect(region().innerHTML).toBe('<p>saved</p>');
   });
 
+  it('skips an empty overlay again after navigation to a built page', async () => {
+    bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ n: 1 }));
+    await vi.waitFor(() => expect(region().innerHTML).toBe('<p>draft</p>'));
+    (bridge.win.location as { pathname: string }).pathname = '/faq';
+    document.body.innerHTML = blocks('<p>built page</p>');
+    document.dispatchEvent(new Event('astro:page-load'));
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>rendered page</p>')),
+    );
+    bridge.post(draft());
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(region().innerHTML).toBe('<p>built page</p>');
+  });
+
+  it('recognises a replaced body on a same-path navigation as built content', async () => {
+    bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ n: 1 }));
+    await vi.waitFor(() => expect(region().innerHTML).toBe('<p>draft</p>'));
+    const body = document.createElement('body');
+    body.innerHTML = blocks('<p>built page</p>');
+    document.body.replaceWith(body);
+    document.dispatchEvent(new Event('astro:page-load'));
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>rendered page</p>')),
+    );
+    bridge.post(draft());
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(region().innerHTML).toBe('<p>built page</p>');
+  });
+
+  it.each([
+    ['document', draft({ 'blog/blog-1': { title: 'draft' } })],
+    ['media', draft({}, { image: { src: '/image.png' } })],
+  ])(
+    'restores saved content when the last %s draft is discarded',
+    async (_kind, overlay) => {
+      bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>draft</p>')));
+      bridge.post(overlay);
+      await vi.waitFor(() => expect(region().innerHTML).toBe('<p>draft</p>'));
+
+      // The first page-load event can arrive after the first draft.
+      document.dispatchEvent(new Event('astro:page-load'));
+      bridge.fetch.mockResolvedValueOnce(
+        rendered(blocks('<p>saved again</p>')),
+      );
+      bridge.post(draft());
+      await vi.waitFor(() =>
+        expect(region().innerHTML).toBe('<p>saved again</p>'),
+      );
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered');
+    },
+  );
+
   it('patches a media-only overlay without a debug log by default', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     try {
