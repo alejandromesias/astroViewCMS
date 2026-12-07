@@ -61,7 +61,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
           3.0d isolation ◀─────────────────┘   3.4a scalars ◀─ 3.1a, 3.3a     3.2a reload spike
  wave 17  3.4b list/group  3.4c union  3.4d image/ref   3.5a save/publish ─▶ 3.5b retire   3.8b demo
           ──────────────────────────────▶ 3.9a ALPHA [user]  (tag v0.1.0-alpha.1)
- wave 18  3.6a content   3.6b español   3.2c reload reload ─▶ 3.7a click   3.10a.. feedback
+ wave 18  3.6a content   3.6b español   3.2c reload ─▶ 3.7a click   3.10a.. feedback
  wave 19  3.9c tests  3.9d measure  3.9e session [user]  3.9f machines [user]  3.9g docs ─▶ v0.1.0
 ```
 
