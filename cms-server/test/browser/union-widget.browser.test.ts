@@ -52,8 +52,8 @@ const EDITS: Readonly<
   testimonials: [['title', 'Edited testimonials']],
 };
 
-/** The image of workflow and cta. It is left empty at first, which the site's image component fails on (the preview shows a
- *  render error: the known limit, 3.4f); it is set once the editor has been checked to go on without it. */
+/** The image of workflow and cta. It is left empty at first: the preview shows the placeholder for it (3.4f, the status bar says
+ *  so), and the image is set once the editor has been checked to go on without it. */
 const IMAGES: Readonly<Record<string, string>> = {
   workflow: '/images/banner.png',
   cta: '/images/cta.png',
@@ -188,8 +188,8 @@ describe('the union widget at /editor/ on the CMS origin', () => {
           if (image !== undefined) images.push([existing + index, image]);
         }
 
-        // With the images empty, the preview cannot render and the editor goes on: no error on the page, every block is still
-        // in the form, and a field still takes input.
+        // With the images empty, the editor goes on: no error on the page, every block is still in the form, and a field still
+        // takes input.
         await browserExpect(legends).toHaveCount(existing + TYPES.length);
         const workflowTitle = fieldIn(
           blockAt(existing + TYPES.indexOf('workflow')),

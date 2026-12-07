@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createOverlayContext, runWithOverlay } from './context.ts';
 import { previewImageService, wrapService } from './image-service.ts';
 import { mediaMetadata } from './media.ts';
 
@@ -17,7 +18,7 @@ describe('wrapService (D12)', () => {
     transform: vi.fn(),
     other: 1,
   };
-  const wrapped = wrapService(service);
+  const wrapped = wrapService(service, { 'src/assets/a.png': built });
 
   it('returns the URL of media-map images unchanged, without asking the service of the site', async () => {
     const tagged = mediaMetadata({
@@ -76,7 +77,8 @@ describe('previewImageService plugin', () => {
     expect(source).toContain(
       'import { wrapService } from "C:/x/image-service.ts";',
     );
-    expect(source).toContain('export default wrapService(service);');
+    expect(source).toContain('import { images } from "virtual:preview-site";');
+    expect(source).toContain('export default wrapService(service, images);');
   });
 
   it('leaves the client build and other ids alone', async () => {
@@ -96,12 +98,113 @@ describe('previewImageService plugin', () => {
   });
 });
 
+describe('the placeholder of an empty src in a render (3.4f)', () => {
+  type Validate = (options: unknown, config: unknown) => unknown;
+  const make = () => {
+    const service = {
+      getURL: vi.fn(async (_options: unknown, _config: unknown) => 'site-url'),
+      validateOptions: vi.fn((options: unknown, _config: unknown) => options),
+    };
+    const wrapped = wrapService(service, { 'src/assets/a.png': built }) as {
+      validateOptions?: Validate;
+    };
+    return { service, wrapped };
+  };
+  /** Runs `validate` in a render with these overlay flags and the read of an empty field, if any. */
+  const inRender = (
+    validate: () => unknown,
+    {
+      flag = true,
+      emptyRead,
+    }: { flag?: boolean; emptyRead?: { document: string; path: string } } = {},
+  ) => {
+    const context = createOverlayContext({ imagePlaceholders: flag });
+    if (emptyRead !== undefined) context.emptyRead = emptyRead;
+    return { context, result: runWithOverlay(context, validate) };
+  };
+
+  it('shows a copy of the bundle image for an empty src, and names the field the render read empty last', () => {
+    const { service, wrapped } = make();
+    const { context, result } = inRender(
+      () =>
+        wrapped.validateOptions?.({ src: '', width: 1920, height: 414 }, {}),
+      { emptyRead: { document: 'landing/product', path: 'blocks[2].image' } },
+    );
+    expect(result).toStrictEqual({ src: built, width: 1920, height: 414 });
+    expect((result as { src: unknown }).src).not.toBe(built);
+    expect(service.validateOptions).toHaveBeenCalledWith(
+      { src: built, width: 1920, height: 414 },
+      {},
+    );
+    expect([...context.limits]).toStrictEqual([
+      'image-placeholder: landing/product → blocks[2].image',
+    ]);
+  });
+
+  it('is unnamed when the render read no empty field before it', () => {
+    const { wrapped } = make();
+    const { context, result } = inRender(() =>
+      wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
+    );
+    expect(result).toStrictEqual({ src: built, width: 1, height: 1 });
+    expect([...context.limits]).toStrictEqual(['image-placeholder']);
+  });
+
+  it('leaves an empty src as it is outside a render, or when placeholders are off', () => {
+    const { service, wrapped } = make();
+    const options = { src: '', width: 1, height: 1 };
+    expect(wrapped.validateOptions?.(options, {})).toBe(options);
+    const off = inRender(() => wrapped.validateOptions?.(options, {}), {
+      flag: false,
+    });
+    expect(off.result).toBe(options);
+    expect(off.context.limits.size).toBe(0);
+    expect(service.validateOptions).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves every other src alone, and an empty one when the bundle has no image', () => {
+    const { wrapped } = make();
+    const remote = { src: 'https://remote/x.png', width: 1, height: 1 };
+    const { context, result } = inRender(() =>
+      wrapped.validateOptions?.(remote, {}),
+    );
+    expect(result).toBe(remote);
+    expect(context.limits.size).toBe(0);
+
+    const empty = wrapService({ getURL: vi.fn(async () => 'x') }, {}) as {
+      validateOptions?: Validate;
+    };
+    const none = inRender(() => empty.validateOptions?.({ src: '' }, {}));
+    expect(none.result).toStrictEqual({ src: '' });
+    expect(none.context.limits.size).toBe(0);
+  });
+
+  it('shows the placeholder when the site has no validation of its own', () => {
+    const bare = wrapService(
+      { getURL: vi.fn(async () => 'x') },
+      {
+        'src/assets/a.png': built,
+      },
+    ) as { validateOptions?: Validate };
+    const { result } = inRender(() =>
+      bare.validateOptions?.({ src: '', width: 3, height: 4 }, {}),
+    );
+    expect(result).toStrictEqual({ src: built, width: 3, height: 4 });
+  });
+
+  it('leaves options without an object alone', () => {
+    const { wrapped } = make();
+    const { result } = inRender(() => wrapped.validateOptions?.(undefined, {}));
+    expect(result).toBeUndefined();
+  });
+});
+
 describe('wrapService details', () => {
   const make = () => {
     const getURL = vi.fn(
       async (_options: unknown, _config: unknown) => 'site-url',
     );
-    return { getURL, wrapped: wrapService({ getURL }) };
+    return { getURL, wrapped: wrapService({ getURL }, {}) };
   };
 
   it('does not fail when there are no options or no src', async () => {
@@ -272,7 +375,8 @@ describe('previewImageService plugin details', () => {
       [
         'import service from "/site/o\\"s.js";',
         'import { wrapService } from "C:/a/b/image-service.ts";',
-        'export default wrapService(service);',
+        'import { images } from "virtual:preview-site";',
+        'export default wrapService(service, images);',
       ].join('\n'),
     );
   });

@@ -13,7 +13,7 @@ import type { FieldIssue } from './errors.ts';
 import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
-import { placeholderOf } from './placeholder.ts';
+import { placeholderOf, traceEmptyReads } from './placeholder.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
 export const DRAFT = Symbol.for('preview-render-server.draft');
@@ -204,10 +204,13 @@ export function createContentApi(deps: ContentApiDeps) {
       }
     }
 
+    // A render traces the empty strings it reads, so the image service can name the field (3.4f).
     const entry = {
       id,
       collection,
-      data,
+      data: context.imagePlaceholders
+        ? traceEmptyReads(data, key, context)
+        : data,
       ...(body === undefined ? {} : { body }),
       filePath: file,
       digest: 'preview-draft',

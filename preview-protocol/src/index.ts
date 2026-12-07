@@ -13,9 +13,24 @@ export const PROTOCOL_VERSION = 2;
 export type Limit =
   | 'mdx-body' // an MDX draft shows its saved body (D11)
   | 'schema-refinement' // a schema refinement threw instead of returning false (D3)
-  | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image (3.4f)
+  | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image (3.4f), document and path unknown
+  | `image-placeholder: ${string}` // the same, named: see imagePlaceholderLimit
   | 'markdown-plugins' // a Markdown plugin failed; the draft rendered without plugins (D2)
   | `code-language:${string}`; // a fence in a language not highlighted until publish (D2)
+
+const PLACEHOLDER_PREFIX = 'image-placeholder';
+
+/** The limit of a placeholder shown for an empty image: the draft document and the path of its field (3.4f). */
+export function imagePlaceholderLimit(document: string, path: string): Limit {
+  return `${PLACEHOLDER_PREFIX}: ${document} → ${path}`;
+}
+
+/** Whether a limit is an image placeholder, named or not. */
+export function isImagePlaceholderLimit(limit: string): boolean {
+  return (
+    limit === PLACEHOLDER_PREFIX || limit.startsWith(`${PLACEHOLDER_PREFIX}: `)
+  );
+}
 
 /** The head data of a rendered page that the bridge patches. */
 export interface RenderedHead {

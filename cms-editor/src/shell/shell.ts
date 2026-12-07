@@ -5,7 +5,7 @@
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { type ReadonlySignal, signal } from '@preact/signals';
 import type { OverlayBody, StatusAnswerBody } from 'cms-contract';
-import type { FieldError } from 'preview-protocol';
+import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
 import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
@@ -188,7 +188,7 @@ export function createShell(deps: ShellDeps): Shell {
           documents: event.documents,
           lastValid: false,
           draftErrors: [],
-          placeholder: event.limits.includes('image-placeholder')
+          placeholder: event.limits.some(isImagePlaceholderLimit)
             ? strings.imagePlaceholder
             : undefined,
           message: {

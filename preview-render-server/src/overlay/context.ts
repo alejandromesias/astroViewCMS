@@ -29,6 +29,9 @@ export interface OverlayContext {
    *  unresolved image; a save's check refuses it (3.4f). */
   parsed: Map<string, unknown>;
   imagePlaceholders: boolean;
+  /** The last empty string a render read from a draft: the document and the path of the field (3.4f). The image service
+   *  names it when Astro asks for an empty image, since the site's <Image> gets its `src` from the field it just read. */
+  emptyRead?: { document: string; path: string };
 }
 
 const storage = new AsyncLocalStorage<OverlayContext>();

@@ -520,13 +520,13 @@ describe('image placeholders in a render (3.4f)', () => {
 
   it("an empty image shows the bundle's smallest image, and the render's limits say so", async () => {
     const { context, result } = parseAvatar('', true);
-    expect((await result).data.avatar).toBe(placeholderOf(images));
+    expect((await result).data.avatar).toStrictEqual(placeholderOf(images));
     expect([...context.limits]).toEqual(['image-placeholder']);
   });
 
   it('an image in neither shows the placeholder too, in a render', async () => {
     const { context, result } = parseAvatar('../../assets/missing.png', true);
-    expect((await result).data.avatar).toBe(placeholderOf(images));
+    expect((await result).data.avatar).toStrictEqual(placeholderOf(images));
     expect(context.limits.has('image-placeholder')).toBe(true);
   });
 
@@ -557,6 +557,33 @@ describe('image placeholders in a render (3.4f)', () => {
       message: 'image not found: ',
     });
     expect(context.limits.size).toBe(0);
+  });
+
+  it('a render traces the empty strings of a draft, and the last one read is named (3.4f)', async () => {
+    const context = createOverlayContext({
+      documents: { 'testimonials/t1': { quote: '' } },
+      imagePlaceholders: true,
+    });
+    const entry = await runWithOverlay(context, () =>
+      api.getEntry('testimonials', 't1'),
+    );
+    expect(context.emptyRead).toBeUndefined();
+    void entry?.data.quote;
+    expect(context.emptyRead).toStrictEqual({
+      document: 'testimonials/t1',
+      path: 'quote',
+    });
+  });
+
+  it("a save's check does not trace the draft: no empty read is named", async () => {
+    const context = createOverlayContext({
+      documents: { 'testimonials/t1': { quote: '' } },
+    });
+    const entry = await runWithOverlay(context, () =>
+      api.getEntry('testimonials', 't1'),
+    );
+    void entry?.data.quote;
+    expect(context.emptyRead).toBeUndefined();
   });
 
   it('a bundle with no image has no placeholder, so the image is refused as before', async () => {

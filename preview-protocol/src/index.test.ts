@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
+  imagePlaceholderLimit,
   isDraftMessage,
+  isImagePlaceholderLimit,
   isPageMessage,
   PROTOCOL_VERSION,
   protocolMismatch,
 } from './index.ts';
+
+describe('image placeholder limits (3.4f)', () => {
+  it('names the document and the field path, with the arrow', () => {
+    expect(imagePlaceholderLimit('landing/product', 'blocks[2].image')).toBe(
+      'image-placeholder: landing/product → blocks[2].image',
+    );
+  });
+
+  it.each([
+    ['image-placeholder', true],
+    ['image-placeholder: landing/product → blocks[2].image', true],
+    ['image-placeholder:', false],
+    ['image-placeholders', false],
+    ['image-placeholder-x', false],
+    ['mdx-body', false],
+    ['', false],
+  ])('recognizes %j as a placeholder limit: %s', (limit, expected) => {
+    expect(isImagePlaceholderLimit(limit)).toBe(expected);
+  });
+});
 
 describe('isDraftMessage', () => {
   it('accepts a draft with documents and media', () => {
