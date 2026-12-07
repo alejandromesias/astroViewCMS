@@ -290,6 +290,142 @@ describe('inline scripts (D6)', () => {
   });
 });
 
+describe('dynamic inline scripts', () => {
+  const json = (value: string) =>
+    `<script type="application/ld+json">{"name":"${value}"}</script>`;
+  const vars = (value: string) =>
+    `<script>(function(){const label = "${value}";\nwindow.label = label;})();</script>`;
+
+  it('keeps an external JSON-LD script that the render does not contain', () => {
+    const external =
+      '<script type="application/ld+json" src="/data.json"></script>';
+    load('', external);
+    expect(patcher.patch(page('', '')).changed).toEqual([]);
+    expect(document.querySelector('script')?.outerHTML).toBe(external);
+  });
+
+  it('does not treat an IIFE inside another script as define:vars', () => {
+    const script =
+      '<script>window.start = 1;(function(){const x = 1;\nwindow.x = x;})();</script>';
+    load('', script);
+    expect(patcher.patch(page('', '')).changed).toEqual([]);
+    expect(document.querySelector('script')?.outerHTML).toBe(script);
+  });
+
+  it('matches define:vars scripts when the second variable changes', () => {
+    const script = (value: string) =>
+      `<script>(function(){const first = 1;\nconst second = "${value}";\nwindow.second = second;})();</script>`;
+    load('', script('old'));
+    expect(patcher.patch(page('', script('new'))).changed).toEqual(['script']);
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([script('new')]);
+  });
+
+  it('matches distinct define:vars scripts by their code rather than their order', () => {
+    const script = (name: string, value: string) =>
+      `<script>(function(){const value = "${value}";\nwindow.${name} = value;})();</script>`;
+    load('', script('a', 'old') + script('b', 'old'));
+    patcher.patch(page('', script('b', 'new') + script('a', 'new')));
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([script('a', 'new'), script('b', 'new')]);
+  });
+
+  it('does not count a dynamic script already removed with its parent', () => {
+    load('', `<aside>${json('old')}</aside>`);
+    expect(patcher.patch(page('', '<main>new</main>')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('script')).toBeNull();
+  });
+
+  it('replaces JSON-LD in its original location through repeated edits and a revert', () => {
+    load(json('old'), `<main>${json('body')}</main>`);
+    for (const value of ['new', 'other', 'old']) {
+      expect(
+        patcher.patch(page(json(value), `<main>${json('body')}</main>`))
+          .changed,
+      ).toEqual(['script']);
+      expect(
+        Array.from(
+          document.head.querySelectorAll('script'),
+          (s) => s.textContent,
+        ),
+      ).toEqual([`{"name":"${value}"}`]);
+      expect(
+        Array.from(
+          document.body.querySelectorAll('script'),
+          (s) => s.textContent,
+        ),
+      ).toEqual(['{"name":"body"}']);
+    }
+    expect(
+      patcher.patch(page(json('old'), `<main>${json('body')}</main>`)).changed,
+    ).toEqual([]);
+  });
+
+  it('replaces define:vars scripts, including a return to an earlier value', () => {
+    load('', vars('old'));
+    for (const value of ['new', 'other', 'old']) {
+      expect(patcher.patch(page('', vars(value))).changed).toEqual(['script']);
+      expect(
+        Array.from(document.querySelectorAll('script'), (s) => s.textContent),
+      ).toEqual([
+        `(function(){const label = "${value}";\nwindow.label = label;})();`,
+      ]);
+    }
+    expect(patcher.patch(page('', vars('old'))).changed).toEqual([]);
+  });
+
+  it('matches multiple JSON-LD blocks by order and keeps unrelated scripts', () => {
+    load('', `${json('one')}${json('two')}<script>window.other = 1</script>`);
+    patcher.patch(
+      page(
+        '',
+        `${json('first')}${json('second')}<script>window.other = 1</script>`,
+      ),
+    );
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.textContent),
+    ).toEqual(['{"name":"first"}', '{"name":"second"}', 'window.other = 1']);
+  });
+
+  it('removes a dynamic script absent from the render, but keeps build scripts', () => {
+    load(
+      json('head'),
+      `<main>${vars('old')}</main><script src="/build.js"></script><script>window.other = 1</script>`,
+    );
+    const result = patcher.patch(page('', '<main></main>'));
+    expect(result.changed).toEqual(['script', 'script']);
+    expect(document.head.querySelectorAll('script')).toHaveLength(0);
+    expect(
+      Array.from(document.body.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([
+      '<script src="/build.js"></script>',
+      '<script>window.other = 1</script>',
+    ]);
+  });
+
+  it('removes the unmatched JSON-LD block when two become one', () => {
+    load('', `${json('one')}${json('two')}<script src="/build.js"></script>`);
+    expect(patcher.patch(page('', json('one'))).changed).toEqual(['script']);
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([json('one'), '<script src="/build.js"></script>']);
+  });
+
+  it('adds a new JSON-LD block to the head, retaining attributes', () => {
+    load('', '<main>page</main>');
+    const html =
+      '<script type="application/ld+json" id="structured">{"name":"new"}</script>';
+    expect(patcher.patch(page(html, '<main>page</main>')).changed).toEqual([
+      'script',
+    ]);
+    expect(document.head.querySelector('script')?.outerHTML).toBe(html);
+  });
+});
+
 describe('animations', () => {
   const finished: Element[] = [];
   const calls: unknown[] = [];

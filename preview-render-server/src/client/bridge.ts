@@ -22,20 +22,22 @@ import { createPatcher } from './patch.ts';
  * Starts the bridge. It first fetches the editor origins from
  * `GET /__preview/config` (the node's environment), then announces the page
  * with `preview:ready` (the editor answers with a draft, even an empty one,
- * which primes the page: it may be older than the saved content, and the
- * answer tells the editor which documents the page reads), then renders and
- * patches on every `preview:draft`. After a ClientRouter navigation it
- * announces the new path.
+ * which tells the editor which documents the page reads), then renders each
+ * `preview:draft` and skips empty overlays only on the built page. After a
+ * ClientRouter navigation it announces the new path.
  *
  * `win` and `fetchImpl` are parameters so tests can pass fakes. Resolves to a
  * function that stops it, or to null when the page isn't in an iframe (the
  * bridge is then inactive, so previews opened directly behave like the site)
  * or when the origins cannot be read: then it stays off, sends nothing and
  * answers nobody.
+ * Set `window.__PREVIEW_BRIDGE_DEBUG__` to true before startup to log patches.
  */
 export async function startBridge(
   win: Window & typeof globalThis = window,
   fetchImpl: typeof fetch = win.fetch.bind(win),
+  debug = (win as Window & { __PREVIEW_BRIDGE_DEBUG__?: boolean })
+    .__PREVIEW_BRIDGE_DEBUG__ === true,
 ): Promise<(() => void) | null> {
   if (win.parent === win) return null;
 
@@ -44,6 +46,8 @@ export async function startBridge(
   const allowed = new Set([win.location.origin]);
   let configured = false;
   const patcher = createPatcher(win);
+  let hasPatched = false;
+  let pageBody = doc.body;
   // The origin of the editor that last spoke to us; answers go there.
   let editorOrigin = win.location.origin;
   let requestCount = 0;
@@ -100,14 +104,23 @@ export async function startBridge(
         return;
       }
       const rendered = JSON.parse(text) as RenderResponse;
-      const summary = patcher.patch(rendered.html);
-      console.info('[preview-bridge] patched', path, {
-        changed: summary.changed,
-        sent: Object.keys(message.documents),
-        read: rendered.documents.length,
-        limits: rendered.limits,
-        renderMs: rendered.renderMs,
-      });
+      if (
+        hasPatched ||
+        Object.keys(message.documents).length ||
+        Object.keys(message.media).length
+      ) {
+        // A patch may change the DOM even if it throws partway through.
+        hasPatched = true;
+        const summary = patcher.patch(rendered.html);
+        if (debug)
+          console.info('[preview-bridge] patched', path, {
+            changed: summary.changed,
+            sent: Object.keys(message.documents),
+            read: rendered.documents.length,
+            limits: rendered.limits,
+            renderMs: rendered.renderMs,
+          });
+      }
       send({
         type: 'preview:rendered',
         path,
@@ -139,10 +152,14 @@ export async function startBridge(
   // A ClientRouter navigation replaced the document: tell the editor where we are.
   const onNavigated = () => {
     const path = currentPath();
-    // An answer still in flight belongs to the old page: drop it. A repeat
-    // `ready` for the same path (the second one of a first load, D14) keeps it,
-    // or a draft sent between the two readies would be lost.
-    if (path !== announcedPath) requestCount++;
+    // A changed path or replaced body starts a new built page. A repeat
+    // `ready` for the same body (the second one of a first load, D14) keeps
+    // the in-flight answer and the patch state.
+    if (path !== announcedPath || doc.body !== pageBody) {
+      requestCount++;
+      hasPatched = false;
+    }
+    pageBody = doc.body;
     announcedPath = path;
     patcher.reset();
     if (configured) announce();

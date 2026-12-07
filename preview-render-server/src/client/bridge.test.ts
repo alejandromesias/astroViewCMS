@@ -22,6 +22,8 @@ async function setup(
   html = PAGE,
   config: string[] | Response | Error | Promise<Response> = [],
   location = { pathname: '/blog/blog-1', search: '' },
+  debug?: boolean,
+  debugFlag?: boolean,
 ) {
   document.head.innerHTML = '<title>Saved</title>';
   document.body.innerHTML = html;
@@ -38,8 +40,9 @@ async function setup(
     document,
     DOMParser: window.DOMParser,
     location: { origin: ORIGIN, ...location },
+    __PREVIEW_BRIDGE_DEBUG__: debugFlag,
   }) as unknown as Window & typeof globalThis;
-  const stop = await startBridge(win, fetch);
+  const stop = await startBridge(win, fetch, debug);
 
   const sent = () =>
     parent.postMessage.mock.calls.map(([message]) => message as PageMessage);
@@ -206,6 +209,15 @@ describe('startBridge', () => {
   it.each([
     ['an unreachable route', new TypeError('Failed to fetch')],
     ['a status other than 200', new Response('nope', { status: 503 })],
+    // A valid origin list must not override a failed response status.
+    [
+      '403 with valid origins',
+      Response.json({ editorOrigins: [EDITOR] }, { status: 403 }),
+    ],
+    [
+      '500 with valid origins',
+      Response.json({ editorOrigins: [EDITOR] }, { status: 500 }),
+    ],
     ['JSON that is not valid', new Response('{not json')],
     [
       'JSON without an origin list',
@@ -221,6 +233,7 @@ describe('startBridge', () => {
         expect(bridge.stop).toBeNull();
         expect(bridge.sent()).toEqual([]);
         bridge.post(draft());
+        bridge.post(draft(), { origin: EDITOR });
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(bridge.fetch).toHaveBeenCalledOnce();
         expect(bridge.parent.postMessage).not.toHaveBeenCalled();
@@ -335,6 +348,33 @@ describe('startBridge', () => {
     expect(bridge.sent()).toEqual([]);
   });
 
+  it('drops both older answers after navigation with two renders in flight', async () => {
+    bridge = await setup();
+    let answerFirst!: (response: Response) => void;
+    let answerSecond!: (response: Response) => void;
+    bridge.fetch
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerSecond = resolve;
+        }),
+      );
+    bridge.post(draft({ n: 1 }));
+    bridge.post(draft({ n: 2 }));
+    (bridge.win.location as { pathname: string }).pathname = '/faq';
+    document.dispatchEvent(new Event('astro:page-load'));
+    bridge.parent.postMessage.mockClear();
+    answerFirst(rendered(blocks('<p>old first</p>')));
+    answerSecond(rendered(blocks('<p>old second</p>')));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(region().innerHTML).toBe('<p>saved</p>');
+    expect(bridge.sent()).toEqual([]);
+  });
+
   it('keeps the answer to a draft sent before a repeat ready for the same path (D14)', async () => {
     bridge = await setup();
     let answer!: (response: Response) => void;
@@ -401,12 +441,83 @@ describe('on a draft', () => {
     );
   });
 
-  it('an empty overlay renders too: it primes a page that is older than the saved content', async () => {
+  it('renders an empty overlay without changing the built page', async () => {
     bridge.fetch.mockResolvedValue(rendered(blocks('<p>newer saved</p>')));
     bridge.post(draft());
     await vi.waitFor(() =>
-      expect(region().innerHTML).toBe('<p>newer saved</p>'),
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
     );
+    expect(region().innerHTML).toBe('<p>saved</p>');
+  });
+
+  it('skips an empty overlay again after navigation to a built page', async () => {
+    bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ n: 1 }));
+    await vi.waitFor(() => expect(region().innerHTML).toBe('<p>draft</p>'));
+    (bridge.win.location as { pathname: string }).pathname = '/faq';
+    document.body.innerHTML = blocks('<p>built page</p>');
+    document.dispatchEvent(new Event('astro:page-load'));
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>rendered page</p>')),
+    );
+    bridge.post(draft());
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(region().innerHTML).toBe('<p>built page</p>');
+  });
+
+  it('recognises a replaced body on a same-path navigation as built content', async () => {
+    bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>draft</p>')));
+    bridge.post(draft({ n: 1 }));
+    await vi.waitFor(() => expect(region().innerHTML).toBe('<p>draft</p>'));
+    const body = document.createElement('body');
+    body.innerHTML = blocks('<p>built page</p>');
+    document.body.replaceWith(body);
+    document.dispatchEvent(new Event('astro:page-load'));
+    bridge.fetch.mockResolvedValueOnce(
+      rendered(blocks('<p>rendered page</p>')),
+    );
+    bridge.post(draft());
+    await vi.waitFor(() =>
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered'),
+    );
+    expect(region().innerHTML).toBe('<p>built page</p>');
+  });
+
+  it.each([
+    ['document', draft({ 'blog/blog-1': { title: 'draft' } })],
+    ['media', draft({}, { image: { src: '/image.png' } })],
+  ])(
+    'restores saved content when the last %s draft is discarded',
+    async (_kind, overlay) => {
+      bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>draft</p>')));
+      bridge.post(overlay);
+      await vi.waitFor(() => expect(region().innerHTML).toBe('<p>draft</p>'));
+
+      // The first page-load event can arrive after the first draft.
+      document.dispatchEvent(new Event('astro:page-load'));
+      bridge.fetch.mockResolvedValueOnce(
+        rendered(blocks('<p>saved again</p>')),
+      );
+      bridge.post(draft());
+      await vi.waitFor(() =>
+        expect(region().innerHTML).toBe('<p>saved again</p>'),
+      );
+      expect(bridge.sent().at(-1)?.type).toBe('preview:rendered');
+    },
+  );
+
+  it('patches a media-only overlay without a debug log by default', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      bridge.fetch.mockResolvedValue(rendered(blocks('<p>media</p>')));
+      bridge.post(draft({}, { image: { src: '/image.png' } }));
+      await vi.waitFor(() => expect(region().innerHTML).toBe('<p>media</p>'));
+      expect(info).not.toHaveBeenCalled();
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it('answers to the origin of the editor that sent the draft', async () => {
@@ -689,7 +800,7 @@ describe('what the bridge does around a draft', () => {
   });
 
   it('logs what it patched and what failed', async () => {
-    bridge = await setup();
+    bridge = await setup(PAGE, [], undefined, true);
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>x</p>')));
@@ -718,6 +829,24 @@ describe('what the bridge does around a draft', () => {
     info.mockRestore();
     error.mockRestore();
   });
+
+  it.each([true, false])(
+    'uses the window debug flag when it is %s',
+    async (flag) => {
+      bridge = await setup(PAGE, [], undefined, undefined, flag);
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+      try {
+        bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>flagged</p>')));
+        bridge.post(draft({ n: 1 }));
+        await vi.waitFor(() =>
+          expect(region().innerHTML).toBe('<p>flagged</p>'),
+        );
+        expect(info).toHaveBeenCalledTimes(flag ? 1 : 0);
+      } finally {
+        info.mockRestore();
+      }
+    },
+  );
 
   it('stops listening for navigations too', async () => {
     bridge = await setup();

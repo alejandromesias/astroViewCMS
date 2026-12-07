@@ -73,9 +73,8 @@ describe('define:vars and JSON-LD of an edited test-only page', () => {
       ),
     );
 
-    // The new define:vars text runs as a new script; the old one stays (LIMIT below).
     expect(JSON.parse(await census(page))).toMatchObject({
-      defineVarsScripts: 2,
+      defineVarsScripts: 1,
       jsonLd: 1,
       windowLabel: 'Yearly',
       label: 'Yearly',
@@ -100,10 +99,7 @@ describe('define:vars and JSON-LD of an edited test-only page', () => {
     expect(JSON.parse(await census(page)).defineVarsScripts).toBe(1);
   });
 
-  // LIMIT (task 1.8a item 3): the bridge runs an inline script once per text (the
-  // `ran` set), so each new define:vars text is a new script element. The morph
-  // keeps the old ones (beforeNodeRemoved keeps SCRIPT), so they pile up.
-  it('LIMIT: each edit of a define:vars value adds one more script element, the old ones stay', async () => {
+  it('replaces the define:vars script after each edit', async () => {
     preview = await openPreview(PATH);
     const page = preview;
 
@@ -115,16 +111,14 @@ describe('define:vars and JSON-LD of an edited test-only page', () => {
     );
 
     expect(JSON.parse(await census(page))).toMatchObject({
-      defineVarsScripts: 1 + EDITS,
+      defineVarsScripts: 1,
       jsonLd: 1,
       windowLabel: `Edit ${EDITS}`,
       label: `Edit ${EDITS}`,
     });
   });
 
-  // LIMIT (task 1.8a item 3): the JSON-LD text changes, so the bridge appends a new
-  // block and the morph keeps the old one. Two blocks hold two names.
-  it('LIMIT: a JSON-LD edit appends a second block and keeps the stale one', async () => {
+  it('replaces a JSON-LD block after an edit', async () => {
     preview = await openPreview(PATH);
     const page = preview;
     await page.draft({ [KEY]: await fixture({ name: 'Renamed product' }) });
@@ -134,13 +128,10 @@ describe('define:vars and JSON-LD of an edited test-only page', () => {
       ),
     );
 
-    expect(await jsonLdNames(page)).toEqual([
-      'Fixture product',
-      'Renamed product',
-    ]);
+    expect(await jsonLdNames(page)).toEqual(['Renamed product']);
   });
 
-  it('LIMIT: ten JSON-LD edits leave one block per distinct name, the stale ones included', async () => {
+  it('keeps one JSON-LD block after ten edits', async () => {
     preview = await openPreview(PATH);
     const page = preview;
 
@@ -154,7 +145,6 @@ describe('define:vars and JSON-LD of an edited test-only page', () => {
     );
 
     const names = await jsonLdNames(page);
-    expect(names).toHaveLength(1 + EDITS);
-    expect(names.at(-1)).toBe(`Product ${EDITS}`);
+    expect(names).toEqual([`Product ${EDITS}`]);
   });
 });
