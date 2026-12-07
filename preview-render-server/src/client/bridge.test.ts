@@ -22,7 +22,8 @@ async function setup(
   html = PAGE,
   config: string[] | Response | Error | Promise<Response> = [],
   location = { pathname: '/blog/blog-1', search: '' },
-  debug = false,
+  debug?: boolean,
+  debugFlag?: boolean,
 ) {
   document.head.innerHTML = '<title>Saved</title>';
   document.body.innerHTML = html;
@@ -39,6 +40,7 @@ async function setup(
     document,
     DOMParser: window.DOMParser,
     location: { origin: ORIGIN, ...location },
+    __PREVIEW_BRIDGE_DEBUG__: debugFlag,
   }) as unknown as Window & typeof globalThis;
   const stop = await startBridge(win, fetch, debug);
 
@@ -332,6 +334,33 @@ describe('startBridge', () => {
     answer(rendered(blocks('<p>old page</p>')));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    expect(region().innerHTML).toBe('<p>saved</p>');
+    expect(bridge.sent()).toEqual([]);
+  });
+
+  it('drops both older answers after navigation with two renders in flight', async () => {
+    bridge = await setup();
+    let answerFirst!: (response: Response) => void;
+    let answerSecond!: (response: Response) => void;
+    bridge.fetch
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerSecond = resolve;
+        }),
+      );
+    bridge.post(draft({ n: 1 }));
+    bridge.post(draft({ n: 2 }));
+    (bridge.win.location as { pathname: string }).pathname = '/faq';
+    document.dispatchEvent(new Event('astro:page-load'));
+    bridge.parent.postMessage.mockClear();
+    answerFirst(rendered(blocks('<p>old first</p>')));
+    answerSecond(rendered(blocks('<p>old second</p>')));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(region().innerHTML).toBe('<p>saved</p>');
     expect(bridge.sent()).toEqual([]);
   });
@@ -790,6 +819,24 @@ describe('what the bridge does around a draft', () => {
     info.mockRestore();
     error.mockRestore();
   });
+
+  it.each([true, false])(
+    'uses the window debug flag when it is %s',
+    async (flag) => {
+      bridge = await setup(PAGE, [], undefined, undefined, flag);
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+      try {
+        bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>flagged</p>')));
+        bridge.post(draft({ n: 1 }));
+        await vi.waitFor(() =>
+          expect(region().innerHTML).toBe('<p>flagged</p>'),
+        );
+        expect(info).toHaveBeenCalledTimes(flag ? 1 : 0);
+      } finally {
+        info.mockRestore();
+      }
+    },
+  );
 
   it('stops listening for navigations too', async () => {
     bridge = await setup();

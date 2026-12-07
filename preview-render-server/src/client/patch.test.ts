@@ -296,6 +296,50 @@ describe('dynamic inline scripts', () => {
   const vars = (value: string) =>
     `<script>(function(){const label = "${value}";\nwindow.label = label;})();</script>`;
 
+  it('keeps an external JSON-LD script that the render does not contain', () => {
+    const external =
+      '<script type="application/ld+json" src="/data.json"></script>';
+    load('', external);
+    expect(patcher.patch(page('', '')).changed).toEqual([]);
+    expect(document.querySelector('script')?.outerHTML).toBe(external);
+  });
+
+  it('does not treat an IIFE inside another script as define:vars', () => {
+    const script =
+      '<script>window.start = 1;(function(){const x = 1;\nwindow.x = x;})();</script>';
+    load('', script);
+    expect(patcher.patch(page('', '')).changed).toEqual([]);
+    expect(document.querySelector('script')?.outerHTML).toBe(script);
+  });
+
+  it('matches define:vars scripts when the second variable changes', () => {
+    const script = (value: string) =>
+      `<script>(function(){const first = 1;\nconst second = "${value}";\nwindow.second = second;})();</script>`;
+    load('', script('old'));
+    expect(patcher.patch(page('', script('new'))).changed).toEqual(['script']);
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([script('new')]);
+  });
+
+  it('matches distinct define:vars scripts by their code rather than their order', () => {
+    const script = (name: string, value: string) =>
+      `<script>(function(){const value = "${value}";\nwindow.${name} = value;})();</script>`;
+    load('', script('a', 'old') + script('b', 'old'));
+    patcher.patch(page('', script('b', 'new') + script('a', 'new')));
+    expect(
+      Array.from(document.querySelectorAll('script'), (s) => s.outerHTML),
+    ).toEqual([script('a', 'new'), script('b', 'new')]);
+  });
+
+  it('does not count a dynamic script already removed with its parent', () => {
+    load('', `<aside>${json('old')}</aside>`);
+    expect(patcher.patch(page('', '<main>new</main>')).changed).toEqual([
+      'body',
+    ]);
+    expect(document.querySelector('script')).toBeNull();
+  });
+
   it('replaces JSON-LD in its original location through repeated edits and a revert', () => {
     load(json('old'), `<main>${json('body')}</main>`);
     for (const value of ['new', 'other', 'old']) {
