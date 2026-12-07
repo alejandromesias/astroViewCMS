@@ -107,6 +107,18 @@ describe('createDraftPersister: writes', () => {
     expect(clearTimer).not.toHaveBeenCalled();
     persister.dispose();
   });
+
+  it('clears no timer on the first write, and clears the pending one on the next', () => {
+    const clearTimer = vi.fn();
+    const { storage } = memoryStorage({});
+    const persister = createDraftPersister('s', { storage, clearTimer });
+    persister.schedule('a', draft('x'));
+    expect(clearTimer).not.toHaveBeenCalled();
+    persister.schedule('b', draft('y'));
+    expect(clearTimer).toHaveBeenCalledTimes(1);
+    persister.dispose();
+  });
+
   it('keeps the warning when another document writes successfully', () => {
     const fail: Failures = { set: new Error('blocked') };
     const { persister } = fakePersister({ fail });
@@ -346,6 +358,22 @@ describe('readStoredDrafts', () => {
     };
     expect(readStoredDrafts('acme', noKey)).toStrictEqual([]);
     expect(readStoredDrafts('acme', noText)).toStrictEqual([]);
+  });
+
+  it("asks storage for each index once, and reads the text of this site's keys only", () => {
+    const { items, storage } = memoryStorage({});
+    items.set(keyOf('a'), JSON.stringify({ baseRevision: 'r1', value: 1 }));
+    items.set(
+      'avc:v1:other:a',
+      JSON.stringify({ baseRevision: 'r1', value: 2 }),
+    );
+    const key = vi.fn(storage.key);
+    const getItem = vi.fn(storage.getItem);
+    expect(
+      readStoredDrafts('acme', { ...storage, key, getItem }),
+    ).toStrictEqual([{ documentKey: 'a', baseRevision: 'r1', value: 1 }]);
+    expect(key.mock.calls).toStrictEqual([[0], [1]]);
+    expect(getItem.mock.calls).toStrictEqual([[keyOf('a')]]);
   });
 
   it('reads nothing without storage', () => {

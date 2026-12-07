@@ -182,6 +182,16 @@ function fakeFetch(): FetchLike {
               properties: { name: { type: 'string' } },
             },
           },
+          {
+            name: 'keyed',
+            schema: {
+              type: 'object',
+              properties: {
+                '': { type: 'string' },
+                title: { type: 'string' },
+              },
+            },
+          },
         ],
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
@@ -291,6 +301,14 @@ function fakeFetch(): FetchLike {
         revision: 'r11',
         buildTime: false,
         value: { name: 'n', extra: 1 },
+      },
+      'keyed/a': {
+        key: 'keyed/a',
+        format: 'json',
+        editable: true,
+        revision: 'r13',
+        buildTime: false,
+        value: { '': 'empty key', title: 'T', extra: 1 },
       },
     };
     const doc = docs[key];
@@ -761,6 +779,14 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
 
   it('keeps the other fields of a one-field schema, which is not a whole file', async () => {
     const { root } = await formOf('solo/x');
+    expect(root.querySelector('fieldset legend')?.textContent).toBe(
+      'Other fields',
+    );
+    expect(controlOf(root, 'extra').tagName).toBe('TEXTAREA');
+  });
+
+  it('does not take a field named "" beside another field for the whole file', async () => {
+    const { root } = await formOf('keyed/a');
     expect(root.querySelector('fieldset legend')?.textContent).toBe(
       'Other fields',
     );
