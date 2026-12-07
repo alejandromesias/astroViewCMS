@@ -192,6 +192,23 @@ const SHAPE_DOCS: Record<string, unknown> = {
     buildTime: false,
     value: { variants: [{ type: 'text', text: 'x' }] },
   },
+  'shapes/keys': {
+    key: 'shapes/keys',
+    format: 'json',
+    editable: true,
+    revision: 's6',
+    buildTime: false,
+    value: { settings: { name: 'Bob', undefined: 'u' } },
+  },
+  'shapes/built': {
+    key: 'shapes/built',
+    format: 'json',
+    editable: true,
+    revision: 's7',
+    buildTime: false,
+    buildTimeFields: ['variants'],
+    value: { variants: [{ type: 'text', text: 'hi' }] },
+  },
 };
 
 const VALUE = {
@@ -1630,6 +1647,19 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
       { type: 'text', text: 'hi', tags: ['a', ''] },
       { type: 'count', count: 3 },
     ]);
+  });
+
+  it('renders a group whose value has a key named undefined, with the value of its own fields', async () => {
+    const { root } = await formOf('shapes/keys');
+    expect((controlOf(root, 'Name') as HTMLInputElement).value).toBe('Bob');
+  });
+
+  it('shows the note of a block inside its block, when its list is read at build time', async () => {
+    const { root } = await formOf('shapes/built');
+    const block = blockOf(root, 'text');
+    expect(
+      [...block.children].find((child) => child.matches('p.note'))?.textContent,
+    ).toBe(en.appliesAfterRebuild);
   });
 
   it('shows a union field with no value as an empty json field, with no note', async () => {
