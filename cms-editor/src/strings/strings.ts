@@ -44,6 +44,7 @@ export interface Strings {
   readonly editingDocument: (key: string) => string;
   readonly noDocumentOpen: string;
   readonly documentFailed: (text: string) => string;
+  readonly draftChanged: string;
   readonly readOnlyCollection: string;
   readonly readOnlyFormat: string;
   /** The note of a field that the build reads: it changes after the site is rebuilt. */
