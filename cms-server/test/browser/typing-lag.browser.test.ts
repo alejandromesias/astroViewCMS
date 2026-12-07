@@ -119,6 +119,9 @@ it('measures typing lag on landing/long in shared mode', async () => {
       process.stdout.write(
         `TYPING_LAG mode=${mode} median_ms=${median.toFixed(2)} p95_ms=${p95?.toFixed(2)} samples=${samples.length}\n`,
       );
+      // The budget for shared mode (PHASE-3-DESIGN 8): p95 at most 250 ms, including the editor's 120 ms render pause.
+      expect(mode).toBe('shared');
+      expect(p95).toBeLessThanOrEqual(250);
     } finally {
       await browser.close();
     }
