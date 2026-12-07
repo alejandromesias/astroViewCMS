@@ -571,7 +571,7 @@ describe('image placeholders in a render (3.4f)', () => {
     expect(context.emptyReads).toStrictEqual([]);
     void entry?.data.quote;
     expect(context.emptyReads).toStrictEqual([
-      { document: 'testimonials/t1', path: 'quote', claimed: false },
+      { document: 'testimonials/t1', claimed: false },
     ]);
   });
 
@@ -611,16 +611,16 @@ describe('image placeholders in a render (3.4f)', () => {
       await wrapped.validateOptions?.({ src: '' }, {});
     });
     expect([...context.limits].sort()).toStrictEqual([
-      'image-placeholder: testimonials/t1 → quote',
-      'image-placeholder: testimonials/t2 → quote',
+      'image-placeholder: testimonials/t1',
+      'image-placeholder: testimonials/t2',
     ]);
     expect(
-      [...context.placeholders].sort((a, b) =>
-        a.document.localeCompare(b.document),
+      [...context.placeholders].sort((x, y) =>
+        x.document.localeCompare(y.document),
       ),
     ).toStrictEqual([
-      { document: 'testimonials/t1', path: 'quote' },
-      { document: 'testimonials/t2', path: 'quote' },
+      { document: 'testimonials/t1', src: '' },
+      { document: 'testimonials/t2', src: '' },
     ]);
   });
 

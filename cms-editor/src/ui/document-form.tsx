@@ -48,6 +48,17 @@ function idOf(path: string): string {
   return `field-${encodeURIComponent(path)}`;
 }
 
+/** The id of a list row: its list's id and the row's position. Every row id, and every lookup of one, uses this. */
+function idOfRow(list: string, index: number): string {
+  return `${list}-${index}`;
+}
+
+/** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already). Every child
+ *  id, and every lookup of one (the focus of a new block), uses this, so a key that needs encoding is found (3.4f). */
+function idOfChild(parent: string, key: string): string {
+  return `${parent}-${encodeURIComponent(key)}`;
+}
+
 export function DocumentForm({
   session,
   errors,
@@ -251,7 +262,7 @@ function FieldView({
             return (
               <FieldView
                 key={key}
-                id={`${id}-${encodeURIComponent(key)}`}
+                id={idOfChild(id, key)}
                 node={child}
                 fieldKey={key}
                 value={getPath(value, [key])}
@@ -301,7 +312,7 @@ function FieldView({
         {items.map((item, index) => (
           <div key={rowKeys.current?.[index]}>
             <FieldView
-              id={`${id}-${index}`}
+              id={idOfRow(id, index)}
               node={node.item}
               value={item}
               serverError={undefined}
@@ -382,9 +393,7 @@ function FieldView({
                 focusNext.current =
                   empty !== undefined && arrayOf(readStored()).length >= rows
                     ? {
-                        id: [`${id}-${items.length}`, ...empty]
-                          .map((part) => encodeURIComponent(part))
-                          .join('-'),
+                        id: empty.reduce(idOfChild, idOfRow(id, items.length)),
                         rows,
                       }
                     : undefined;
@@ -410,7 +419,7 @@ function FieldView({
             return (
               <FieldView
                 key={key}
-                id={`${id}-${encodeURIComponent(key)}`}
+                id={idOfChild(id, key)}
                 node={child}
                 fieldKey={key}
                 value={getPath(value, [key])}

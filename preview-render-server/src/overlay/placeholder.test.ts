@@ -1,5 +1,6 @@
 import type { ImageMetadata } from 'astro';
 import { describe, expect, it } from 'vitest';
+import { imagePlaceholderLimit } from 'preview-protocol';
 import { createOverlayContext } from './context.ts';
 import {
   claimPlaceholder,
@@ -8,12 +9,9 @@ import {
 } from './placeholder.ts';
 
 describe('traceEmptyReads and claimPlaceholder (3.4f)', () => {
-  const traced = (data: unknown) => {
+  const traced = (data: unknown, document = 'landing/product') => {
     const context = createOverlayContext({ imagePlaceholders: true });
-    return {
-      context,
-      value: traceEmptyReads(data, 'landing/product', context),
-    };
+    return { context, value: traceEmptyReads(data, document, context) };
   };
   type Block = { type: string; title: string; content: string; image: string };
   const landing = (): { blocks: Block[] } => ({
@@ -22,11 +20,7 @@ describe('traceEmptyReads and claimPlaceholder (3.4f)', () => {
       { type: 'workflow', title: '', content: '', image: '' },
     ],
   });
-  const at = (path: string) => ({
-    document: 'landing/product',
-    path,
-    claimed: false,
-  });
+  const read = (document: string) => ({ document, claimed: false });
 
   it('returns the same values, and an array or object it wraps is still an array or object', () => {
     const { value } = traced(landing());
@@ -37,38 +31,38 @@ describe('traceEmptyReads and claimPlaceholder (3.4f)', () => {
     expect(doc.blocks[0]?.type).toBe('cta');
   });
 
-  it('records each empty read in order, with its document and path, in a block of an array', () => {
-    const { context, value } = traced(landing());
+  it('records one read per empty string read, with the draft document', () => {
+    const { context, value } = traced(landing(), 'landing/a');
     const block = (value as { blocks: Block[] }).blocks[1];
     void block?.title;
     void block?.content;
     void block?.image;
     expect(context.emptyReads).toStrictEqual([
-      at('blocks[1].title'),
-      at('blocks[1].content'),
-      at('blocks[1].image'),
+      read('landing/a'),
+      read('landing/a'),
+      read('landing/a'),
     ]);
   });
 
-  it('names a field of a nested object by its dotted path, and a root field by its key', () => {
+  it('records the empty reads of a nested object too', () => {
     const { context, value } = traced({ seo: { description: '' }, title: '' });
     const doc = value as { seo: { description: string }; title: string };
     void doc.seo.description;
     void doc.title;
-    expect(context.emptyReads.map((read) => read.path)).toStrictEqual([
-      'seo.description',
-      'title',
+    expect(context.emptyReads).toStrictEqual([
+      read('landing/product'),
+      read('landing/product'),
     ]);
   });
 
-  it('records the empty keys of a spread of a block in key order', () => {
+  it('records the empty keys of a spread of a block', () => {
     const { context, value } = traced(landing());
     const block = (value as { blocks: Block[] }).blocks[0];
     const copy = { ...block };
     expect(copy.image).toBe('');
-    expect(context.emptyReads.map((read) => read.path)).toStrictEqual([
-      'blocks[0].content',
-      'blocks[0].image',
+    expect(context.emptyReads).toStrictEqual([
+      read('landing/product'),
+      read('landing/product'),
     ]);
   });
 
@@ -90,32 +84,61 @@ describe('traceEmptyReads and claimPlaceholder (3.4f)', () => {
     expect(context.emptyReads).toStrictEqual([]);
   });
 
-  it('a placeholder takes the newest empty read that no placeholder has taken, and lists it once', () => {
-    const { context } = traced({});
-    context.emptyReads.push(at('blocks[0].image'), at('blocks[1].image'));
-    expect(claimPlaceholder(context)).toStrictEqual({
-      document: 'landing/product',
-      path: 'blocks[1].image',
-    });
-    expect(claimPlaceholder(context)).toStrictEqual({
-      document: 'landing/product',
-      path: 'blocks[0].image',
-    });
-    expect(claimPlaceholder(context)).toBeUndefined();
+  it('a placeholder takes the newest empty read that no placeholder has taken, and names its document', () => {
+    const context = createOverlayContext({ imagePlaceholders: true });
+    context.emptyReads.push(read('landing/a'), read('landing/b'));
+    expect(claimPlaceholder(context, '')).toBe('landing/b');
+    expect(claimPlaceholder(context, '')).toBe('landing/a');
+    expect(claimPlaceholder(context, '')).toBeUndefined();
     expect(context.placeholders).toStrictEqual([
-      { document: 'landing/product', path: 'blocks[1].image' },
-      { document: 'landing/product', path: 'blocks[0].image' },
+      { document: 'landing/b', src: '' },
+      { document: 'landing/a', src: '' },
     ]);
   });
 
-  it('a read of the same document and path twice is one placeholder in the list', () => {
-    const { context } = traced({});
-    context.emptyReads.push(at('title'), at('title'));
-    claimPlaceholder(context);
-    claimPlaceholder(context);
+  it('lists one placeholder per document and src', () => {
+    const context = createOverlayContext({ imagePlaceholders: true });
+    context.emptyReads.push(read('landing/a'), read('landing/a'));
+    claimPlaceholder(context, '');
+    claimPlaceholder(context, '');
     expect(context.placeholders).toStrictEqual([
-      { document: 'landing/product', path: 'title' },
+      { document: 'landing/a', src: '' },
     ]);
+  });
+
+  it('a second src of the same document is a second placeholder', () => {
+    const context = createOverlayContext({ imagePlaceholders: true });
+    context.emptyReads.push(read('landing/a'), read('landing/a'));
+    claimPlaceholder(context, '');
+    claimPlaceholder(context, 'other.png');
+    expect(context.placeholders).toStrictEqual([
+      { document: 'landing/a', src: '' },
+      { document: 'landing/a', src: 'other.png' },
+    ]);
+  });
+
+  it('a cta then a faq with an empty title in one document names the document and no field', () => {
+    const { context, value } = traced(
+      {
+        blocks: [
+          { type: 'cta', title: 'Hi', image: '' },
+          { type: 'faq', title: '' },
+        ],
+      },
+      'landing/product',
+    );
+    const doc = value as { blocks: Array<{ image?: string; title: string }> };
+    void doc.blocks[0]?.image;
+    void doc.blocks[1]?.title;
+    const document = claimPlaceholder(context, '');
+    expect(document).toBe('landing/product');
+    expect(imagePlaceholderLimit(document ?? '')).toBe(
+      'image-placeholder: landing/product',
+    );
+    expect(context.placeholders).toStrictEqual([
+      { document: 'landing/product', src: '' },
+    ]);
+    expect(JSON.stringify(context.placeholders)).not.toContain('blocks');
   });
 });
 

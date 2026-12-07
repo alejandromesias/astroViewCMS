@@ -9,15 +9,15 @@ import {
 } from './index.ts';
 
 describe('image placeholder limits (3.4f)', () => {
-  it('names the document and the field path, with the arrow', () => {
-    expect(imagePlaceholderLimit('landing/product', 'blocks[2].image')).toBe(
-      'image-placeholder: landing/product → blocks[2].image',
+  it('names the document, and no field', () => {
+    expect(imagePlaceholderLimit('landing/product')).toBe(
+      'image-placeholder: landing/product',
     );
   });
 
   it.each([
     ['image-placeholder', true],
-    ['image-placeholder: landing/product → blocks[2].image', true],
+    ['image-placeholder: landing/product', true],
     ['image-placeholder:', false],
     ['image-placeholders', false],
     ['image-placeholder-x', false],
@@ -93,6 +93,26 @@ describe('isPageMessage', () => {
     [
       'rendered without documents',
       { type: 'preview:rendered', path: '/', limits: [], renderMs: 1 },
+    ],
+    [
+      'rendered with a null limit',
+      {
+        type: 'preview:rendered',
+        path: '/',
+        documents: [],
+        limits: [null],
+        renderMs: 1,
+      },
+    ],
+    [
+      'rendered with a limit that is not a string',
+      {
+        type: 'preview:rendered',
+        path: '/',
+        documents: [],
+        limits: ['image-placeholder: landing/a', 7],
+        renderMs: 1,
+      },
     ],
     [
       'rendered without limits',

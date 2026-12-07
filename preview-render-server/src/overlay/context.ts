@@ -30,15 +30,16 @@ export interface OverlayContext {
    *  unresolved image; a save's check refuses it (3.4f). */
   parsed: Map<string, unknown>;
   imagePlaceholders: boolean;
-  /** Each empty string a render read from a draft, in read order. An image placeholder takes the newest read that no
-   *  placeholder has taken yet (3.4f): <Image> is async, so the read that belongs to an image is not always the last one. */
+  /** Each empty string a render read from a draft, in read order, with its document. An image placeholder takes the newest
+   *  read that no placeholder has taken yet (3.4f, `claimPlaceholder`). */
   emptyReads: EmptyRead[];
-  /** The image placeholders of the render, each once: the draft document and the path of its field (3.4f). */
+  /** The image placeholders of the render: the draft document and the `src` the image service received, once per pair. */
   placeholders: ImagePlaceholder[];
 }
 
 /** An empty string a render read from a draft. `claimed` once an image placeholder took it. */
-interface EmptyRead extends ImagePlaceholder {
+interface EmptyRead {
+  document: string;
   claimed: boolean;
 }
 

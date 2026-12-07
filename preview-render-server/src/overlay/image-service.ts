@@ -56,20 +56,26 @@ function srcOf(options: unknown): unknown {
     : undefined;
 }
 
-/** The options with the placeholder as `src`, and the render's limit for it: named by the document and field that
- *  `claimPlaceholder` takes, or unnamed when none is left. A site without an image keeps the options as they are, so
- *  its empty `src` still fails as it did. */
+/** The options with the placeholder as `src`, and the render's limit for it: named by the document that `claimPlaceholder`
+ *  takes, or unnamed when none is left. A site without an image keeps the options as they are, so its empty `src` still
+ *  fails as it did. */
 function withPlaceholder(
   options: unknown,
   placeholder: ImageMetadata | undefined,
 ): unknown {
   const context = currentOverlay();
-  if (placeholder === undefined || context === undefined) return options;
-  const named = claimPlaceholder(context);
+  const src = srcOf(options);
+  if (
+    typeof src !== 'string' ||
+    placeholder === undefined ||
+    context === undefined
+  )
+    return options;
+  const document = claimPlaceholder(context, src);
   context.limits.add(
-    named === undefined
+    document === undefined
       ? 'image-placeholder'
-      : imagePlaceholderLimit(named.document, named.path),
+      : imagePlaceholderLimit(document),
   );
   return { ...(options as object), src: { ...placeholder } };
 }

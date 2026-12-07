@@ -176,6 +176,14 @@ const SHAPE_DOCS: Record<string, unknown> = {
       slots: [{ type: 'pair', toString: 'x' }],
     },
   },
+  'shapes/encoded': {
+    key: 'shapes/encoded',
+    format: 'json',
+    editable: true,
+    revision: 's9',
+    buildTime: false,
+    value: { 'blocks@home': [{ type: 'text', text: 'hi' }] },
+  },
   'shapes/odd': {
     key: 'shapes/odd',
     format: 'json',
@@ -210,6 +218,9 @@ const SHAPE_DOCS: Record<string, unknown> = {
     value: { variants: [{ type: 'text', text: 'hi' }] },
   },
 };
+
+// A list whose key needs encoding in a DOM id (WORKPLAN 3.4f review): `blocks@home` is the variants list under another key.
+Object.assign(SHAPES.properties, { 'blocks@home': SHAPES.properties.variants });
 
 const VALUE = {
   title: 'Hello',
@@ -1636,6 +1647,20 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
       await settled();
       await settled();
       expect(document.activeElement?.id).not.toBe('field-variants-3-text');
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('focuses the first empty required field of a new block in a list whose key needs encoding (WORKPLAN 3.4f review)', async () => {
+    const { root } = await formOf('shapes/encoded');
+    document.body.append(root);
+    try {
+      buttonsOf(listOf(root, 'Blocks@home'), 'Add text block')[0]?.click();
+      // The list's id is encoded once (`blocks%40home`), and its new row (1) and the field (text) are encoded in turn.
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-blocks%40home-1-text'),
+      );
     } finally {
       root.remove();
     }

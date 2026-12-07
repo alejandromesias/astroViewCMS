@@ -491,7 +491,7 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value.placeholder).toBe(
       'image missing, placeholder shown',
     );
-    rendered(['image-placeholder: landing/cta-1 → blocks[0].image']);
+    rendered(['image-placeholder: landing/cta-1']);
     expect(h.shell.view.value.placeholder).toBe(
       'image missing, placeholder shown',
     );

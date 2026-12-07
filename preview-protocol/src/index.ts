@@ -13,16 +13,16 @@ export const PROTOCOL_VERSION = 2;
 export type Limit =
   | 'mdx-body' // an MDX draft shows its saved body (D11)
   | 'schema-refinement' // a schema refinement threw instead of returning false (D3)
-  | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image (3.4f), document and path unknown
-  | `image-placeholder: ${string}` // the same, named: see imagePlaceholderLimit
+  | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image (3.4f), document unknown
+  | `image-placeholder: ${string}` // the same, with the draft document: see imagePlaceholderLimit
   | 'markdown-plugins' // a Markdown plugin failed; the draft rendered without plugins (D2)
   | `code-language:${string}`; // a fence in a language not highlighted until publish (D2)
 
 const PLACEHOLDER_PREFIX = 'image-placeholder';
 
-/** The limit of a placeholder shown for an empty image: the draft document and the path of its field (3.4f). */
-export function imagePlaceholderLimit(document: string, path: string): Limit {
-  return `${PLACEHOLDER_PREFIX}: ${document} → ${path}`;
+/** The limit of a placeholder shown for an empty image of a draft document (3.4f). It names no field. */
+export function imagePlaceholderLimit(document: string): Limit {
+  return `${PLACEHOLDER_PREFIX}: ${document}`;
 }
 
 /** Whether a limit is an image placeholder, named or not. */
@@ -38,10 +38,11 @@ export interface RenderedHead {
   meta: Array<Record<string, string>>;
 }
 
-/** An image placeholder of a render: the draft document and the path of the field whose empty image it shows (3.4f). */
+/** An image placeholder of a render: the draft document, and the `src` the image service received (`""` for an empty
+ *  image). Once per document and `src` (3.4f). It names no field. */
 export interface ImagePlaceholder {
   document: string;
-  path: string;
+  src: string;
 }
 
 /** 200 answer of POST /__preview/render. */
@@ -51,7 +52,8 @@ export interface RenderResponse {
   /** Keys of the documents the page read. */
   documents: string[];
   limits: Limit[];
-  /** The image placeholders of the render, each once. A placeholder of an `image()` field is named only by its limit. */
+  /** The image placeholders of the render, once per document and `src`. A placeholder of an `image()` field is not listed:
+   *  its limit is the bare `image-placeholder`. */
   placeholders: ImagePlaceholder[];
   renderMs: number;
 }
@@ -134,7 +136,9 @@ export function isPageMessage(data: unknown): data is PageMessage {
     case 'preview:rendered':
       return (
         Array.isArray(data.documents) &&
+        // Each limit is a string: the editor reads them as strings, and a null one would throw in the shell.
         Array.isArray(data.limits) &&
+        data.limits.every((limit) => typeof limit === 'string') &&
         typeof data.renderMs === 'number'
       );
     case 'preview:error':

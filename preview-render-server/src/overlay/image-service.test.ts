@@ -110,28 +110,24 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     };
     return { service, wrapped };
   };
-  /** Runs `validate` in a render with the flag, and the empty fields the render read, in order (all of `landing/product`). */
+  /** Runs `validate` in a render with the flag, after `reads` empty strings of `landing/product` were read. */
   const inRender = async (
     validate: () => unknown,
-    { flag = true, reads = [] as string[] } = {},
+    { flag = true, reads = 0 } = {},
   ) => {
     const context = createOverlayContext({ imagePlaceholders: flag });
-    for (const path of reads)
-      context.emptyReads.push({
-        document: 'landing/product',
-        path,
-        claimed: false,
-      });
+    for (let i = 0; i < reads; i++)
+      context.emptyReads.push({ document: 'landing/product', claimed: false });
     const result = await runWithOverlay(context, async () => validate());
     return { context, result };
   };
 
-  it('shows a copy of the bundle image for an empty src, and names the newest empty read as its field', async () => {
+  it('shows a copy of the bundle image for an empty src, and names the document of the newest empty read', async () => {
     const { service, wrapped } = make();
     const { context, result } = await inRender(
       () =>
         wrapped.validateOptions?.({ src: '', width: 1920, height: 414 }, {}),
-      { reads: ['blocks[1].title', 'blocks[2].image'] },
+      { reads: 2 },
     );
     expect(result).toStrictEqual({ src: built, width: 1920, height: 414 });
     expect((result as { src: unknown }).src).not.toBe(built);
@@ -140,14 +136,14 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
       {},
     );
     expect([...context.limits]).toStrictEqual([
-      'image-placeholder: landing/product → blocks[2].image',
+      'image-placeholder: landing/product',
     ]);
     expect(context.placeholders).toStrictEqual([
-      { document: 'landing/product', path: 'blocks[2].image' },
+      { document: 'landing/product', src: '' },
     ]);
   });
 
-  it('is unnamed when the render read no empty field, and names nothing in the list', async () => {
+  it('is unnamed when the render read no empty field, and lists nothing', async () => {
     const { wrapped } = make();
     const { context, result } = await inRender(() =>
       wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
@@ -164,7 +160,7 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     expect(wrapped.validateOptions?.(options, {})).toBe(options);
     const off = await inRender(() => wrapped.validateOptions?.(options, {}), {
       flag: false,
-      reads: ['blocks[0].image'],
+      reads: 1,
     });
     expect(off.result).toBe(options);
     expect(off.context.limits.size).toBe(0);
@@ -185,7 +181,7 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     await inRender(
       () => wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
       {
-        reads: ['blocks[0].image'],
+        reads: 1,
       },
     );
     expect(placeholder).toHaveBeenCalledTimes(1);
@@ -206,7 +202,10 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     ) as {
       validateOptions?: Validate;
     };
-    const none = await inRender(() => empty.validateOptions?.({ src: '' }, {}));
+    const none = await inRender(
+      () => empty.validateOptions?.({ src: '' }, {}),
+      { reads: 1 },
+    );
     expect(none.result).toStrictEqual({ src: '' });
     expect(none.context.limits.size).toBe(0);
   });
