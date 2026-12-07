@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { currentOverlay } from '../overlay/context.ts';
+import { currentOverlay, type OverlayContext } from '../overlay/context.ts';
 import { DraftError } from '../overlay/errors.ts';
 import type { HandlerDeps } from './handlers.ts';
 import { handleRender, handleValidate, MAX_BODY_BYTES } from './handlers.ts';
@@ -36,6 +36,25 @@ const post = (
     headers: { 'content-type': type, ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
+
+describe('image placeholders (3.4f)', () => {
+  it('a render runs with the placeholder flag, and a validate without it', async () => {
+    const seen: boolean[] = [];
+    const deps = makeDeps({
+      renderPage: vi.fn(async () => {
+        seen.push(currentOverlay()?.imagePlaceholders === true);
+        return page;
+      }),
+      validate: vi.fn(async (context: OverlayContext) => {
+        seen.push(context.imagePlaceholders);
+        return [];
+      }),
+    });
+    await handleRender(post({ documents: {} }), deps);
+    await handleValidate(post({ documents: {} }), deps);
+    expect(seen).toEqual([true, false]);
+  });
+});
 
 describe('handleRender', () => {
   it('answers html, head, documents, limits and timings', async () => {

@@ -132,7 +132,11 @@ export async function handleRender(
   }
   const pageUrl = new URL(requested, request.url);
 
-  const context = createOverlayContext(envelope);
+  // A render shows a placeholder for an empty or unresolved image (3.4f); the validate route does not.
+  const context = createOverlayContext({
+    ...envelope,
+    imagePlaceholders: true,
+  });
   const started = performance.now();
   let page: RenderedPage;
   try {

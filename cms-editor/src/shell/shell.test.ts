@@ -169,6 +169,7 @@ describe('the shell and the node', () => {
       documents: [],
       lastValid: false,
       draftErrors: [],
+      placeholder: undefined,
       status: undefined,
       message: undefined,
     });
@@ -468,6 +469,30 @@ describe('the shell and the frame', () => {
       level: 'ok',
       text: 'Rendered /blog in 9 ms',
     });
+  });
+
+  it('shows the placeholder text while the last render shows a placeholder, and drops it on a render without one (3.4f)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const rendered = (limits: string[]) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:rendered',
+          path: '/blog',
+          documents: ['blog/a'],
+          limits,
+          renderMs: 4,
+        },
+      });
+    rendered(['image-placeholder']);
+    expect(h.shell.view.value.placeholder).toBe(
+      'image missing, placeholder shown',
+    );
+    rendered([]);
+    expect(h.shell.view.value.placeholder).toBeUndefined();
   });
 
   it('ignores a message from another window, another origin, or before any URL', async () => {

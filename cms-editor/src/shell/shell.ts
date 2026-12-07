@@ -43,6 +43,8 @@ export interface ShellView {
   readonly lastValid: boolean;
   /** The fields the last refused draft names. Empty once a render succeeds. */
   readonly draftErrors: readonly FieldError[];
+  /** The status bar's text while the last render showed a placeholder for an empty or unresolved image (3.4f), else undefined. */
+  readonly placeholder: string | undefined;
   readonly status: StatusView | undefined;
   readonly message: ShellMessage | undefined;
 }
@@ -122,6 +124,7 @@ export function createShell(deps: ShellDeps): Shell {
     documents: [],
     lastValid: false,
     draftErrors: [],
+    placeholder: undefined,
     status: undefined,
     message: undefined,
   };
@@ -185,6 +188,9 @@ export function createShell(deps: ShellDeps): Shell {
           documents: event.documents,
           lastValid: false,
           draftErrors: [],
+          placeholder: event.limits.includes('image-placeholder')
+            ? strings.imagePlaceholder
+            : undefined,
           message: {
             level: 'ok',
             text: strings.rendered(event.path, event.renderMs),

@@ -6,6 +6,7 @@ import {
   type DraftMessage,
   type FieldError,
   isPageMessage,
+  type Limit,
   type MediaInfo,
   PROTOCOL_VERSION,
   protocolMismatch,
@@ -27,6 +28,7 @@ export type PreviewEvent =
       readonly kind: 'rendered';
       readonly path: string;
       readonly documents: readonly string[];
+      readonly limits: readonly Limit[];
       readonly renderMs: number;
     }
   | {
@@ -102,6 +104,7 @@ export function createPreviewController(
           documents: data.documents.filter(
             (key): key is string => typeof key === 'string',
           ),
+          limits: data.limits,
           renderMs: data.renderMs,
         };
       }

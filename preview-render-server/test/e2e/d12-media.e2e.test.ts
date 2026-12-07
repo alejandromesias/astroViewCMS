@@ -96,22 +96,15 @@ describe('D12: a media-map entry is rendered as its own URL', () => {
     expect(imageSources(json.html)).toContain(METADATA_URL);
   });
 
-  it('near miss: a map entry for another project path does not supply the avatar', async () => {
+  it('near miss: a map entry for another project path does not supply the avatar, and the render shows a placeholder for it (3.4f)', async () => {
     const avatar = '../../assets/authors/new-avatar.png';
     const { status, json } = await render(
       '/blog/blog-1',
       { 'authors/ana-torres': anaWithAvatar(avatar) },
       { 'src/assets/authors/other-avatar.png': entry(METADATA_URL) },
     );
-    expect(status).toBe(422);
-    expect(json.errors).toEqual([
-      {
-        key: 'authors/ana-torres',
-        path: ['avatar'],
-        message: `image not found: ${avatar}`,
-        kind: 'invalid',
-      },
-    ]);
+    expect(status).toBe(200);
+    expect(json.limits).toEqual(['image-placeholder']);
   });
 
   it('makes no outbound request while rendering it', async () => {
@@ -171,12 +164,19 @@ describe('D12: a media-map entry is rendered as its own URL', () => {
 });
 
 describe('D12: resolution order in flavor 2', () => {
-  it('an upload with no map entry answers image not found (422)', async () => {
-    const { status, json } = await render('/blog/blog-1', {
-      'authors/ana-torres': anaWithAvatar('uploads/new-avatar.png'),
+  it('an upload with no map entry shows a placeholder in a render, and a save still refuses it (3.4f)', async () => {
+    const author = anaWithAvatar('uploads/new-avatar.png');
+    const rendered = await render('/blog/blog-1', {
+      'authors/ana-torres': author,
     });
-    expect(status).toBe(422);
-    expect(json.errors).toEqual([
+    expect(rendered.status).toBe(200);
+    expect(rendered.json.limits).toEqual(['image-placeholder']);
+
+    const saved = await post('validate', {
+      documents: { 'authors/ana-torres': author },
+    });
+    expect(saved.status).toBe(422);
+    expect(saved.json.errors).toEqual([
       {
         key: 'authors/ana-torres',
         path: ['avatar'],

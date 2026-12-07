@@ -37,6 +37,7 @@ export const en: Strings = {
     'The preview bundle speaks another protocol version: rebuild the site, or update the editor.',
   pageReady: (path) => `Page ready: ${path}`,
   rendered: (path, ms) => `Rendered ${path} in ${numberOf(ms)} ms`,
+  imagePlaceholder: 'image missing, placeholder shown',
   renderFailed: (path, text) => `Could not render ${path}: ${text}`,
   renderTimeout:
     'The render ran too long and was stopped. Reload the preview to try again.',

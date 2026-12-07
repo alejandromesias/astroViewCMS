@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FieldNode } from '../../model/field-tree.ts';
 import {
   branchOf,
+  firstEmptyRequiredOf,
   keyOf,
   newBlockOf,
   type UnionBranch,
@@ -70,6 +71,113 @@ function branchNamed(node: UnionNode, type: string): UnionBranch {
   if (branch === undefined) throw new Error(`no branch ${type}`);
   return branch;
 }
+
+describe('firstEmptyRequiredOf: the first empty required field of a new block (WORKPLAN 3.4f)', () => {
+  /** A branch with a required number, then a required title, then a required json field. */
+  function branchWith(fields: FieldNode[]): UnionBranch {
+    return { type: 'text', fields: [discriminatorOf(), ...fields] };
+  }
+
+  it('is the first required field that holds no value: an empty text, not a number at zero', () => {
+    const node = blocksUnion();
+    expect(
+      firstEmptyRequiredOf(node, node.branches[0] as UnionBranch),
+    ).toStrictEqual(['title']);
+    expect(
+      firstEmptyRequiredOf(node, node.branches[1] as UnionBranch),
+    ).toBeUndefined();
+  });
+
+  it('skips a required field that holds a value (zero, false, an enum option) and an optional empty one', () => {
+    const node = blocksUnion();
+    const branch = branchWith([
+      {
+        path: 'blocks[].count',
+        label: 'Count',
+        hidden: false,
+        required: true,
+        kind: 'number',
+      },
+      {
+        path: 'blocks[].flag',
+        label: 'Flag',
+        hidden: false,
+        required: true,
+        kind: 'boolean',
+      },
+      { path: 'blocks[].note', label: 'Note', hidden: false, kind: 'string' },
+      {
+        path: 'blocks[].title',
+        label: 'Title',
+        hidden: false,
+        required: true,
+        kind: 'string',
+      },
+    ]);
+    expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['title']);
+  });
+
+  it('treats a null json field as empty, and a hidden field as not shown', () => {
+    const node = blocksUnion();
+    expect(
+      firstEmptyRequiredOf(
+        node,
+        branchWith([
+          {
+            path: 'blocks[].hidden',
+            label: 'Hidden',
+            hidden: true,
+            required: true,
+            kind: 'string',
+          },
+          {
+            path: 'blocks[].data',
+            label: 'Data',
+            hidden: false,
+            required: true,
+            kind: 'json',
+          },
+        ]),
+      ),
+    ).toStrictEqual(['data']);
+  });
+
+  it('searches a group, required or not, down to its empty required field', () => {
+    const node = blocksUnion();
+    const branch = branchWith([
+      {
+        path: 'blocks[].seo',
+        label: 'Seo',
+        hidden: false,
+        kind: 'group',
+        fields: [
+          {
+            path: 'blocks[].seo.title',
+            label: 'Title',
+            hidden: false,
+            required: true,
+            kind: 'string',
+          },
+        ],
+      },
+    ]);
+    expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['seo', 'title']);
+  });
+
+  it('is undefined when every required field has a value', () => {
+    const node = blocksUnion();
+    const branch = branchWith([
+      {
+        path: 'blocks[].count',
+        label: 'Count',
+        hidden: false,
+        required: true,
+        kind: 'number',
+      },
+    ]);
+    expect(firstEmptyRequiredOf(node, branch)).toBeUndefined();
+  });
+});
 
 describe('branchOf: the branch a block names by its discriminator (WORKPLAN 3.4c)', () => {
   it.each(['text', 'count'])(

@@ -42,6 +42,8 @@ export interface Strings {
   readonly previewMismatch: string;
   readonly pageReady: (path: string) => string;
   readonly rendered: (path: string, ms: number) => string;
+  /** The status bar's part while a render showed a placeholder for an empty or unresolved image (3.4f). */
+  readonly imagePlaceholder: string;
   readonly renderFailed: (path: string, text: string) => string;
   readonly renderTimeout: string;
   readonly renderWorkerFailed: (line: string) => string;

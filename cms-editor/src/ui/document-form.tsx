@@ -2,7 +2,7 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 import type { FieldError } from 'preview-protocol';
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { FieldNode } from '../model/field-tree.ts';
 import {
@@ -23,7 +23,12 @@ import type { Strings } from '../strings/strings.ts';
 import type { FieldProps } from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
-import { branchOf, keyOf, newBlockOf } from './fields/union.ts';
+import {
+  branchOf,
+  firstEmptyRequiredOf,
+  keyOf,
+  newBlockOf,
+} from './fields/union.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -194,6 +199,14 @@ function FieldView({
   // Row keys are set on the first render; after that only the add, move and remove handlers change them.
   const rowKeys = useRef<number[] | undefined>(undefined);
   const nextRowKey = useRef(0);
+  // The field a new block focuses (3.4f): once the list has the row, the first attempt takes the focus and the request ends.
+  const focusNext = useRef<{ id: string; rows: number } | undefined>(undefined);
+  useEffect(() => {
+    const next = focusNext.current;
+    if (next === undefined || arrayOf(value).length < next.rows) return;
+    focusNext.current = undefined;
+    document.getElementById(next.id)?.focus();
+  });
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = isRefusedKey(fieldKey ?? node.path);
   // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
@@ -353,7 +366,20 @@ function FieldView({
             <button
               key={branch.type}
               type="button"
-              onClick={() => addRow(newBlockOf(unionItem, branch))}
+              onClick={() => {
+                // The new block is the last row; its first empty required field takes the focus (3.4f).
+                const empty = firstEmptyRequiredOf(unionItem, branch);
+                focusNext.current =
+                  empty === undefined
+                    ? undefined
+                    : {
+                        id: [`${id}-${items.length}`, ...empty]
+                          .map((part) => encodeURIComponent(part))
+                          .join('-'),
+                        rows: items.length + 1,
+                      };
+                addRow(newBlockOf(unionItem, branch));
+              }}
             >
               {strings.addBlock(branch.type)}
             </button>

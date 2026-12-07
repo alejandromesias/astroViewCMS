@@ -13,11 +13,34 @@ const EMPTY: ShellView = {
   documents: [],
   lastValid: false,
   draftErrors: [],
+  placeholder: undefined,
   status: undefined,
   message: undefined,
 };
 
 describe('StatusBar', () => {
+  it('shows the placeholder part after the status parts (3.4f)', () => {
+    const root = document.createElement('div');
+    render(
+      <StatusBar
+        view={{
+          ...EMPTY,
+          status: {
+            saved: undefined,
+            build: undefined,
+            sync: undefined,
+            isolation: undefined,
+          },
+          placeholder: 'image missing, placeholder shown',
+        }}
+      />,
+      root,
+    );
+    expect(
+      [...root.querySelectorAll('li')].map((item) => item.textContent),
+    ).toStrictEqual(['image missing, placeholder shown']);
+  });
+
   it('lists the parts the status reports, and leaves out the others', () => {
     const root = document.createElement('div');
     render(

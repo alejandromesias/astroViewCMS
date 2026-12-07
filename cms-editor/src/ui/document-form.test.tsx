@@ -1566,6 +1566,21 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     ]);
   });
 
+  it('focuses the first empty required field of a new block (WORKPLAN 3.4f)', async () => {
+    const { root } = await formOf('shapes/blocks');
+    document.body.append(root);
+    try {
+      const variants = listOf(root, 'Variants');
+      buttonsOf(variants, 'Add text block')[0]?.click();
+      // The new block is the third row: its required text is empty, so its control takes the focus after the render.
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-variants-2-text'),
+      );
+    } finally {
+      root.remove();
+    }
+  });
+
   it('shows the fields of a block by its type, without the type, and writes an edit to that block', async () => {
     const { root, session } = await formOf('shapes/blocks');
     const blocks = [...root.querySelectorAll('legend')]

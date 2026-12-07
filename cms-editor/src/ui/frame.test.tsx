@@ -15,6 +15,7 @@ const EMPTY: ShellView = {
   documents: [],
   lastValid: false,
   draftErrors: [],
+  placeholder: undefined,
   status: undefined,
   message: undefined,
 };

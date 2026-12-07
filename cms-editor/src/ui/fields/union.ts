@@ -2,6 +2,7 @@
 // discriminator names its branch. A block's type is set when the block is added, and is not changed after that (remove
 // and add instead). Pure: the form shows the branch a block names; a value that names none is edited as json (5.3).
 import type { FieldNode } from '../../model/field-tree.ts';
+import { isEmptyValue } from '../../model/field-values.ts';
 import { initialValue } from './initial-value.ts';
 
 /** A union node of the field tree. */
@@ -27,8 +28,8 @@ export function branchOf(
 }
 
 /** A new block of a branch: its discriminator, and each required field at the value its kind starts from. The block is
- *  added with those values, so the site's check does not answer 422 for a missing required field. An empty image (a path
- *  the site does not have) still breaks the preview's render: tracked as 3.4f. The discriminator is not repeated as a field. */
+ *  added with those values, so the site's check does not answer 422 for a missing required field. The discriminator is not
+ *  repeated as a field. */
 export function newBlockOf(
   node: UnionNode,
   branch: UnionBranch,
@@ -55,6 +56,37 @@ function startOf(node: FieldNode): unknown {
       .filter((child) => child.required === true)
       .map((child): [string, unknown] => [keyOf(node, child), startOf(child)]),
   );
+}
+
+/** The keys, from the block down, of the first required field of a new block that holds no value (WORKPLAN 3.4f). A group
+ *  is searched whether or not it is required, since the form shows its required fields. Hidden fields are not shown, so
+ *  they are not searched. Undefined when every required field has a value. */
+export function firstEmptyRequiredOf(
+  node: UnionNode,
+  branch: UnionBranch,
+): readonly string[] | undefined {
+  return emptyKeysIn(node, branch.fields, newBlockOf(node, branch));
+}
+
+/** The first empty required key path among `fields`, whose values are in `value`; a group recurses into its own fields. */
+function emptyKeysIn(
+  parent: FieldNode,
+  fields: readonly FieldNode[],
+  value: unknown,
+): readonly string[] | undefined {
+  for (const child of fields) {
+    if (child.hidden) continue;
+    const key = child.path.slice(parent.path.length + 1);
+    const at =
+      isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined;
+    if (child.kind === 'group') {
+      const inner = emptyKeysIn(child, child.fields, at);
+      if (inner !== undefined) return [key, ...inner];
+    } else if (child.required === true && isEmptyValue(at)) {
+      return [key];
+    }
+  }
+  return undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
