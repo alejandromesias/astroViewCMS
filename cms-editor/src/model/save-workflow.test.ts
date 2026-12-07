@@ -5,6 +5,70 @@ import { createDraftStore } from './draft-store.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
 describe('save workflow', () => {
+  it('keeps Save disabled for a clean store even when the preview is ready', () => {
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl: vi.fn(),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    expect(workflow.canSave.value).toBe(false);
+    workflow.addConflict({ key: 'a', revision: 'r', value: 1 });
+    expect(workflow.canPublish.value).toBe(false);
+  });
+  it('does not fetch a deleted conflicting document when keeping the draft', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r', value: 1 });
+    store.set('a', [], 2);
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    workflow.addConflict({ key: 'a', revision: null });
+    await workflow.resolve('a', 'keep');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(store.entry('a')?.value).toEqual({
+      baseRevision: null,
+      value: 2,
+      dirty: true,
+    });
+  });
+  it('refreshes overlay and changes after a successful publish', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({ commit: null, overwritten: [], renamed: [] }),
+    );
+    const refresh = vi.fn(async () => undefined);
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh,
+    });
+    await workflow.publish();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(workflow.busy.value).toBe(false);
+  });
+  it('shows a failed changeset read', async () => {
+    const workflow = createSaveWorkflow({
+      store: createDraftStore(),
+      ready: signal(true),
+      fetchImpl: async () => new Response('offline', { status: 503 }),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.refreshChanges();
+    expect(workflow.messages.value[0]?.level).toBe('error');
+    expect(workflow.changes.value).toEqual([]);
+  });
   it('does not overlap save, publish or conflict resolution while a save is in flight', async () => {
     const store = createDraftStore();
     store.open('a', { revision: 'r', value: 1 });

@@ -71,6 +71,67 @@ async function mounted(
 }
 
 describe('App', () => {
+  it('hides the persistence warning and missing section when storage is kept and no drafts are missing', () => {
+    const { shell } = shellWith(EMPTY);
+    const restoration = {
+      ready: signal(true),
+      pending: signal(false),
+      errors: signal([]),
+      missing: signal([]),
+      restore: vi.fn(async () => undefined),
+      discard: vi.fn(),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={sessionStub()}
+        restoration={restoration}
+        persistence={signal('kept')}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.textContent).not.toContain(en.draftsNotKept);
+    expect(root.textContent).not.toContain(en.missingDrafts);
+    expect(root.textContent).not.toContain(en.retryDrafts);
+  });
+  it('shows restore errors by document and retries, but blocks opening while restoration is pending', () => {
+    const { shell } = shellWith({ ...EMPTY, documents: ['blog/a'] });
+    const session = sessionStub();
+    const restore = vi.fn(async () => undefined);
+    const restoration = {
+      ready: signal(false),
+      pending: signal(false),
+      errors: signal([
+        { level: 'error' as const, text: 'offline', field: 'blog/b' },
+      ]),
+      missing: signal([]),
+      restore,
+      discard: vi.fn(),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        session={session}
+        restoration={restoration}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    expect(root.querySelector('[role="alert"]')?.textContent).toBe(
+      'blog/b: offline',
+    );
+    [...root.querySelectorAll('button')]
+      .find((button) => button.textContent === en.retryDrafts)
+      ?.click();
+    expect(restore).toHaveBeenCalledOnce();
+    root.querySelector<HTMLButtonElement>('aside li button')?.click();
+    expect(session.open).not.toHaveBeenCalled();
+  });
   it('shows the restored-draft warning on the open form', () => {
     const { shell } = shellWith(EMPTY);
     const session: DocumentSession = {

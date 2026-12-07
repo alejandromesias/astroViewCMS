@@ -93,6 +93,22 @@ function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
 }
 
 describe('createDocumentSession.open', () => {
+  it('flags a restored document on open and clears only its own warning when resolved', async () => {
+    const { session } = sessionWith(fakeFetch());
+    session.flagRestored?.('blog/a');
+    session.flagRestored?.('data:src/config.json');
+    session.resolved?.('missing');
+    await session.open('blog/a');
+    expect(session.current.value?.restoredChanged).toBe(true);
+    session.resolved?.('data:src/config.json');
+    expect(session.current.value?.restoredChanged).toBe(true);
+    session.resolved?.('blog/a');
+    expect(session.current.value?.restoredChanged).toBeUndefined();
+    await session.open('blog/a');
+    expect(session.current.value?.restoredChanged).toBeUndefined();
+    await session.open('data:src/config.json');
+    expect(session.current.value?.restoredChanged).toBeUndefined();
+  });
   it('restores and flags a draft from an older revision, including after reopening', async () => {
     const store = createDraftStore();
     const changed = vi.fn();
