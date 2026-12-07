@@ -125,13 +125,13 @@ describe('the form of the open document at /editor/ on the CMS origin', () => {
           .getByText(TAG)
           .first()
           .waitFor({ timeout: 30_000 });
-        await tags.getByRole('button', { name: 'Move up' }).nth(2).click();
+        await tags.getByRole('button', { name: 'Move item 3 up' }).click();
         expect(
           await inputs.evaluateAll((nodes) =>
             nodes.map((node) => (node as HTMLInputElement).value),
           ),
         ).toEqual(['photography', TAG, 'design']);
-        await tags.getByRole('button', { name: 'Remove' }).nth(1).click();
+        await tags.getByRole('button', { name: 'Remove item 2' }).click();
         expect(
           await inputs.evaluateAll((nodes) =>
             nodes.map((node) => (node as HTMLInputElement).value),

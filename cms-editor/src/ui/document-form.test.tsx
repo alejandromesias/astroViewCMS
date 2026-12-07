@@ -1,9 +1,12 @@
-﻿// @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { render } from 'preact';
 import type { FieldError } from 'preview-protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { createDocumentSession } from '../model/document-session.ts';
+import {
+  createDocumentSession,
+  type DocumentSession,
+} from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
@@ -35,6 +38,66 @@ const SCHEMA = {
   },
 };
 
+/** A schema with a required group and list, a hidden and an encoded child, a group under a refused key, and one list per item kind. */
+const SHAPES = {
+  type: 'object',
+  required: ['settings', 'entries'],
+  properties: {
+    settings: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        secret: { type: 'string', ui: { hidden: true } },
+        'first name': { type: 'string' },
+      },
+    },
+    entries: { type: 'array', items: { type: 'string' } },
+    numbers: { type: 'array', items: { type: 'number' } },
+    flags: { type: 'array', items: { type: 'boolean' } },
+    choices: {
+      type: 'array',
+      items: { type: 'string', enum: ['first', 'second'] },
+    },
+    objects: {
+      type: 'array',
+      items: { type: 'object', properties: { name: { type: 'string' } } },
+    },
+    unions: {
+      type: 'array',
+      items: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+    },
+    constructor: { type: 'object', properties: { label: { type: 'string' } } },
+  },
+};
+
+const SHAPE_DOCS: Record<string, unknown> = {
+  'shapes/a': {
+    key: 'shapes/a',
+    format: 'json',
+    editable: true,
+    revision: 's1',
+    buildTime: false,
+    buildTimeFields: ['settings', 'entries'],
+    value: {
+      settings: { name: 'Bob', secret: 's', 'first name': 'Ann' },
+      entries: ['e1', 'e2', 'e3'],
+      numbers: [1],
+      flags: [true],
+      choices: ['first'],
+      objects: [{ name: 'x' }],
+      unions: ['u'],
+    },
+  },
+  'shapes/empty': {
+    key: 'shapes/empty',
+    format: 'json',
+    editable: true,
+    revision: 's2',
+    buildTime: false,
+    value: {},
+  },
+};
+
 const VALUE = {
   title: 'Hello',
   description: 'a\nb',
@@ -59,6 +122,7 @@ function fakeFetch(): FetchLike {
       return Response.json({
         collections: [
           { name: 'blog', schema: SCHEMA },
+          { name: 'shapes', schema: SHAPES },
           { name: 'fixtures', schema: SCHEMA, readOnly: true },
           {
             name: 'reserved',
@@ -81,6 +145,7 @@ function fakeFetch(): FetchLike {
       });
     const key = decodeURIComponent(url.split('key=')[1] ?? '');
     const docs: Record<string, unknown> = {
+      ...SHAPE_DOCS,
       'blog/a': {
         key: 'blog/a',
         format: 'json',
@@ -863,5 +928,258 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
     const { root } = await formOf('blog/a');
     for (const label of ['Description', 'Image', 'Notes', 'Count'])
       expect(controlOf(root, label).getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+/** The fieldset of the list whose legend starts with this label. */
+function listOf(root: HTMLElement, label: string): HTMLFieldSetElement {
+  const list = [...root.querySelectorAll('fieldset')].find((field) =>
+    field.querySelector('legend')?.textContent?.startsWith(label),
+  );
+  if (list === undefined) throw new Error(`no list ${label}`);
+  return list;
+}
+
+/** The details of the group whose summary starts with this label. */
+function groupOf(root: HTMLElement, label: string): HTMLElement {
+  const group = [...root.querySelectorAll('details')].find((item) =>
+    item.querySelector('summary')?.textContent?.startsWith(label),
+  );
+  if (group === undefined) throw new Error(`no group ${label}`);
+  return group;
+}
+
+/** The buttons of a list with this visible text, in row order. */
+function buttonsOf(list: HTMLElement, name: string): HTMLButtonElement[] {
+  return [...list.querySelectorAll('button')].filter(
+    (button) => button.textContent === name,
+  );
+}
+
+/** The value of a top-level key of the draft, as the session holds it now. */
+function storedOf(session: DocumentSession, key: string): unknown {
+  return (session.value.value as Record<string, unknown>)[key];
+}
+
+describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review)', () => {
+  it('marks a required group with the required word, and notes its build-time field', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(
+      groupOf(root, 'Settings').querySelector('summary')?.textContent,
+    ).toBe(`Settings ${en.requiredMark}`);
+    expect(groupOf(root, 'Settings').querySelector('p.note')?.textContent).toBe(
+      en.appliesAfterRebuild,
+    );
+    expect(groupOf(root, 'Settings').querySelector('p.error')).toBeNull();
+  });
+
+  it('shows the required message for an empty required group, and a 422 under a group that has a value', async () => {
+    const empty = await formOf('shapes/empty');
+    expect(
+      groupOf(empty.root, 'Settings').querySelector('p.error')?.textContent,
+    ).toBe(en.requiredField);
+    const refused = await formOf('shapes/a', [
+      { key: 'shapes/a', path: ['settings'], message: 'Group wrong' },
+    ]);
+    expect(
+      groupOf(refused.root, 'Settings').querySelector('p.error')?.textContent,
+    ).toBe('Group wrong');
+  });
+
+  it('renders the visible children of a group, with the ids and values of their keys', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(groupOf(root, 'Settings').querySelectorAll('.field')).toHaveLength(
+      2,
+    );
+    expect(root.querySelector('[id="field-settings-secret"]')).toBeNull();
+    expect(
+      (root.querySelector('[id="field-settings-name"]') as HTMLInputElement)
+        .value,
+    ).toBe('Bob');
+    expect(
+      (
+        root.querySelector(
+          '[id="field-settings-first%20name"]',
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('Ann');
+  });
+
+  it('disables the children of a group under a refused key, and says why', async () => {
+    const { root } = await formOf('shapes/a');
+    const group = groupOf(root, 'Constructor');
+    expect(group.querySelector('p.note')?.textContent).toBe(en.refusedKey);
+    expect((group.querySelector('input') as HTMLInputElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('marks a required list with the required word, and shows its note and a 422 under it', async () => {
+    const { root } = await formOf('shapes/a');
+    expect(listOf(root, 'Entries').querySelector('legend')?.textContent).toBe(
+      `Entries ${en.requiredMark}`,
+    );
+    expect(listOf(root, 'Entries').querySelector('p.note')?.textContent).toBe(
+      en.appliesAfterRebuild,
+    );
+    const refused = await formOf('shapes/a', [
+      { key: 'shapes/a', path: ['entries'], message: 'List wrong' },
+    ]);
+    expect(
+      listOf(refused.root, 'Entries').querySelector('p.error')?.textContent,
+    ).toBe('List wrong');
+  });
+
+  it('shows the required message for an empty required list', async () => {
+    const { root } = await formOf('shapes/empty');
+    expect(listOf(root, 'Entries').querySelector('p.error')?.textContent).toBe(
+      en.requiredField,
+    );
+  });
+
+  it('gives each row the id of its index, and disables a list of a read-only collection', async () => {
+    const { root } = await formOf('blog/a');
+    expect(
+      (root.querySelector('[id="field-items-1"]') as HTMLInputElement).value,
+    ).toBe('second');
+    const read = await formOf('fixtures/f');
+    expect(listOf(read.root, 'Items').disabled).toBe(true);
+  });
+
+  it('shows no rows for a list the document lacks or has as null, and adds the empty item to it', async () => {
+    const { root, session } = await formOf('shapes/empty');
+    expect(listOf(root, 'Entries').querySelectorAll('input')).toHaveLength(0);
+    buttonsOf(listOf(root, 'Entries'), 'Add item')[0]?.click();
+    expect(storedOf(session, 'entries')).toStrictEqual(['']);
+    buttonsOf(listOf(root, 'Numbers'), 'Add item')[0]?.click();
+    expect(storedOf(session, 'numbers')).toStrictEqual([0]);
+  });
+
+  it.each<[string, string, unknown]>([
+    ['entries', 'Entries', ['e1', 'e2', 'e3', '']],
+    ['numbers', 'Numbers', [1, 0]],
+    ['flags', 'Flags', [true, false]],
+    ['choices', 'Choices', ['first', 'first']],
+    ['objects', 'Objects', [{ name: 'x' }, {}]],
+    ['unions', 'Unions', ['u', null]],
+  ])(
+    'adds a row to the list %s with the value its kind starts from',
+    async (key, label, expected) => {
+      const { root, session } = await formOf('shapes/a');
+      buttonsOf(listOf(root, label), 'Add item')[0]?.click();
+      expect(storedOf(session, key)).toStrictEqual(expected);
+    },
+  );
+
+  it.each<[number, string[]]>([
+    [0, ['e2', 'e3']],
+    [1, ['e1', 'e3']],
+    [2, ['e1', 'e2']],
+  ])(
+    'removes the row at position %i and keeps the others',
+    async (index, expected) => {
+      const { root, session } = await formOf('shapes/a');
+      buttonsOf(listOf(root, 'Entries'), 'Remove')[index]?.click();
+      expect(storedOf(session, 'entries')).toStrictEqual(expected);
+    },
+  );
+
+  it('moves a row with its input, so the input node follows the row', async () => {
+    const { root } = await formOf('blog/a');
+    const items = listOf(root, 'Items');
+    const [first, second] = items.querySelectorAll('input');
+    buttonsOf(items, 'Move down')[0]?.click();
+    await settled();
+    const after = listOf(root, 'Items').querySelectorAll('input');
+    expect(after[0]).toBe(second);
+    expect(after[1]).toBe(first);
+  });
+
+  it('removes a row without re-keying the rows after it', async () => {
+    const { root } = await formOf('blog/a');
+    const items = listOf(root, 'Items');
+    const [, second] = items.querySelectorAll('input');
+    buttonsOf(items, 'Remove')[0]?.click();
+    await settled();
+    expect(listOf(root, 'Items').querySelectorAll('input')[0]).toBe(second);
+  });
+
+  it('adds a row without re-keying the rows before it', async () => {
+    const { root } = await formOf('blog/a');
+    const items = listOf(root, 'Items');
+    const [first] = items.querySelectorAll('input');
+    buttonsOf(items, 'Add item')[0]?.click();
+    await settled();
+    expect(listOf(root, 'Items').querySelectorAll('input')[0]).toBe(first);
+  });
+
+  it('names each row button by its row number, for a screen reader', async () => {
+    const { root } = await formOf('shapes/a');
+    const entries = listOf(root, 'Entries');
+    const labelsOf = (name: string) =>
+      buttonsOf(entries, name).map((button) =>
+        button.getAttribute('aria-label'),
+      );
+    expect(labelsOf('Move up')).toStrictEqual([
+      'Move item 1 up',
+      'Move item 2 up',
+      'Move item 3 up',
+    ]);
+    expect(labelsOf('Move down')).toStrictEqual([
+      'Move item 1 down',
+      'Move item 2 down',
+      'Move item 3 down',
+    ]);
+    expect(labelsOf('Remove')).toStrictEqual([
+      'Remove item 1',
+      'Remove item 2',
+      'Remove item 3',
+    ]);
+  });
+
+  it('builds the next row on the stored value after the store ignored a write', async () => {
+    const store = createDraftStore();
+    let ignoring = true;
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store: {
+        ...store,
+        set: (documentKey, path, value) => {
+          if (!ignoring) store.set(documentKey, path, value);
+        },
+      },
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        previewOrigin={PREVIEW}
+        strings={en}
+      />,
+      root,
+    );
+    const add = buttonsOf(listOf(root, 'Items'), 'Add item')[0];
+    add?.click();
+    ignoring = false;
+    add?.click();
+    await settled();
+    expect(storedOf(session, 'items')).toStrictEqual(['first', 'second', '']);
+    expect(listOf(root, 'Items').querySelectorAll('input')).toHaveLength(3);
+  });
+
+  it('writes nothing for a date text the date parser refuses', async () => {
+    const { root, session } = await formOf('blog/a');
+    const day = controlOf(root, 'Day') as HTMLInputElement;
+    // happy-dom clears a date input's text that is not a date, so the test gives the input that text itself.
+    Object.defineProperty(day, 'value', {
+      value: '2026-01',
+      configurable: true,
+    });
+    const before = session.value.value;
+    day.dispatchEvent(new Event('change'));
+    expect(session.value.value).toBe(before);
   });
 });

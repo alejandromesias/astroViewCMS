@@ -1,4 +1,4 @@
-﻿// Keystroke to the patched title on the 44-block page, using timestamps from both browser frames.
+// Keystroke to the patched title on the 44-block page, using timestamps from both browser frames.
 import { chromium } from 'playwright';
 import { expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';

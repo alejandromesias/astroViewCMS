@@ -63,6 +63,10 @@ export interface Strings {
   readonly removeItem: string;
   readonly moveUp: string;
   readonly moveDown: string;
+  /** The names of a row's buttons, for a screen reader: the row's number (the first row is 1) is the argument. */
+  readonly moveUpItem: (position: number) => string;
+  readonly moveDownItem: (position: number) => string;
+  readonly removeItemAt: (position: number) => string;
   /** Shown on a field whose key the editor cannot write: the field is read-only. */
   readonly refusedKey: string;
   /** The two values of a nullable boolean's select. */

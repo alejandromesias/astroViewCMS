@@ -1,4 +1,4 @@
-﻿// The form of the open document (PHASE-3-DESIGN 5.2, 5.3 and 5.5): one widget per visible field of the tree, the body, and
+// The form of the open document (PHASE-3-DESIGN 5.2, 5.3 and 5.5): one widget per visible field of the tree, the body, and
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 import type { FieldError } from 'preview-protocol';
@@ -13,7 +13,12 @@ import {
   messagesOf,
   otherKeysOf,
 } from '../model/field-values.ts';
-import { getPath, isRefusedKey, setPath } from '../model/paths.ts';
+import {
+  type FieldPath,
+  getPath,
+  isRefusedKey,
+  setPath,
+} from '../model/paths.ts';
 import type { Strings } from '../strings/strings.ts';
 import type { FieldProps } from './fields/field-props.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
@@ -70,6 +75,9 @@ export function DocumentForm({
   /** The value at a field's path (the whole value for the whole file). Keys are looked up, never walked into. */
   const valueAt = (nodePath: string): unknown =>
     nodePath === '' ? value : getPath(dataOf(markdown, value), [nodePath]);
+  /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
+  const storedAt = (path: FieldPath) => (): unknown =>
+    getPath(session.value.peek(), path);
   const others = whole
     ? []
     : otherKeysOf(
@@ -104,6 +112,7 @@ export function DocumentForm({
               onChange={(next) =>
                 session.write(fieldPathOf(markdown, node.path), next)
               }
+              readStored={storedAt(fieldPathOf(markdown, node.path))}
             />
           ))}
         {tree.body !== undefined && !whole && (
@@ -117,6 +126,7 @@ export function DocumentForm({
             previewOrigin={previewOrigin}
             strings={strings}
             onChange={(next) => session.write(['body'], next)}
+            readStored={storedAt(['body'])}
           />
         )}
         {others.length > 0 && (
@@ -135,6 +145,7 @@ export function DocumentForm({
                 onChange={(next) =>
                   session.write(fieldPathOf(markdown, key), next)
                 }
+                readStored={storedAt(fieldPathOf(markdown, key))}
               />
             ))}
           </fieldset>
@@ -154,7 +165,14 @@ interface FieldViewProps {
   readonly previewOrigin: string | undefined;
   readonly strings: Strings;
   readonly onChange: (value: unknown) => void;
+  /** The value this field holds in the draft right now, read at the time of a write. */
+  readonly readStored: () => unknown;
   readonly fieldKey?: string;
+}
+
+/** The items of a list value: a value that is not an array has none. */
+function arrayOf(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? value : [];
 }
 
 /** One field: its widget, with the props its node and value give it. */
@@ -167,16 +185,12 @@ function FieldView({
   previewOrigin,
   strings,
   onChange,
+  readStored,
   fieldKey,
 }: FieldViewProps) {
-  const keys = useRef<number[]>([]);
-  const nextKey = useRef(0);
-  const latest = useRef(value);
-  latest.current = value;
-  const update = (next: unknown) => {
-    latest.current = next;
-    onChange(next);
-  };
+  // Row keys are set on the first render; after that only the add, move and remove handlers change them.
+  const rowKeys = useRef<number[] | undefined>(undefined);
+  const nextRowKey = useRef(0);
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = isRefusedKey(fieldKey ?? node.path);
   const note = refused ? strings.refusedKey : noteText(node.note, strings);
@@ -214,8 +228,9 @@ function FieldView({
                 previewOrigin={previewOrigin}
                 strings={strings}
                 onChange={(next) =>
-                  update(setPath(latest.current, [key], next))
+                  onChange(setPath(readStored(), [key], next))
                 }
+                readStored={() => getPath(readStored(), [key])}
               />
             );
           })}
@@ -223,10 +238,14 @@ function FieldView({
     );
   }
   if (node.kind === 'list') {
-    const items: readonly unknown[] = Array.isArray(value) ? value : [];
-    while (keys.current.length < items.length)
-      keys.current.push(nextKey.current++);
-    if (keys.current.length > items.length) keys.current.length = items.length;
+    const items = arrayOf(value);
+    rowKeys.current ??= items.map(() => nextRowKey.current++);
+    // The keys of the rows the stored value has now: a row without a key gets a new one, an extra key is dropped.
+    const keysOfStored = (count: number): number[] =>
+      Array.from(
+        { length: count },
+        (_, i) => rowKeys.current?.[i] ?? nextRowKey.current++,
+      );
     const blocked = disabled || refused;
     return (
       <fieldset disabled={blocked}>
@@ -241,7 +260,7 @@ function FieldView({
           </p>
         )}
         {items.map((item, index) => (
-          <div key={keys.current[index]}>
+          <div key={rowKeys.current?.[index]}>
             <FieldView
               id={`${id}-${index}`}
               node={node.item}
@@ -251,25 +270,26 @@ function FieldView({
               previewOrigin={previewOrigin}
               strings={strings}
               onChange={(next) =>
-                update(
-                  (Array.isArray(latest.current) ? latest.current : []).map(
-                    (entry, i) => (i === index ? next : entry),
+                onChange(
+                  arrayOf(readStored()).map((entry, i) =>
+                    i === index ? next : entry,
                   ),
                 )
               }
+              readStored={() => arrayOf(readStored())[index]}
             />
             <button
               type="button"
               disabled={index === 0}
+              aria-label={strings.moveUpItem(index + 1)}
               onClick={() => {
-                keys.current = moveItem(keys.current, index, index - 1);
-                update(
-                  moveItem(
-                    Array.isArray(latest.current) ? latest.current : [],
-                    index,
-                    index - 1,
-                  ),
+                const rows = arrayOf(readStored());
+                rowKeys.current = moveItem(
+                  keysOfStored(rows.length),
+                  index,
+                  index - 1,
                 );
+                onChange(moveItem(rows, index, index - 1));
               }}
             >
               {strings.moveUp}
@@ -277,28 +297,28 @@ function FieldView({
             <button
               type="button"
               disabled={index === items.length - 1}
+              aria-label={strings.moveDownItem(index + 1)}
               onClick={() => {
-                keys.current = moveItem(keys.current, index, index + 1);
-                update(
-                  moveItem(
-                    Array.isArray(latest.current) ? latest.current : [],
-                    index,
-                    index + 1,
-                  ),
+                const rows = arrayOf(readStored());
+                rowKeys.current = moveItem(
+                  keysOfStored(rows.length),
+                  index,
+                  index + 1,
                 );
+                onChange(moveItem(rows, index, index + 1));
               }}
             >
               {strings.moveDown}
             </button>
             <button
               type="button"
+              aria-label={strings.removeItemAt(index + 1)}
               onClick={() => {
-                keys.current = keys.current.filter((_, i) => i !== index);
-                update(
-                  (Array.isArray(latest.current) ? latest.current : []).filter(
-                    (_, i) => i !== index,
-                  ),
+                const rows = arrayOf(readStored());
+                rowKeys.current = keysOfStored(rows.length).filter(
+                  (_, i) => i !== index,
                 );
+                onChange(rows.filter((_, i) => i !== index));
               }}
             >
               {strings.removeItem}
@@ -308,11 +328,12 @@ function FieldView({
         <button
           type="button"
           onClick={() => {
-            keys.current.push(nextKey.current++);
-            update([
-              ...(Array.isArray(latest.current) ? latest.current : []),
-              initialValue(node.item),
-            ]);
+            const rows = arrayOf(readStored());
+            rowKeys.current = [
+              ...keysOfStored(rows.length),
+              nextRowKey.current++,
+            ];
+            onChange([...rows, initialValue(node.item)]);
           }}
         >
           {strings.addItem}
@@ -321,7 +342,6 @@ function FieldView({
     );
   }
   const widget = widgetOf(node);
-  if (widget === 'list' || widget === 'group') return null;
   const Widget = WIDGETS[widget];
   const props: FieldProps = {
     id,

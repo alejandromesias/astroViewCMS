@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { FieldNode } from '../../model/field-tree.ts';
-import { WIDGETS, widgetOf } from './registry.ts';
+import { type ScalarNode, WIDGETS, widgetOf } from './registry.ts';
 
 const base = { path: 'x', label: 'X', hidden: false } as const;
 
 describe('widgetOf: the widget of each field kind (PHASE-3-DESIGN 5.2, WORKPLAN 3.4a)', () => {
-  it.each<[string, FieldNode, string]>([
+  it.each<[string, ScalarNode, string]>([
     ['a string', { ...base, kind: 'string' }, 'text-line'],
     [
       'a public-image string',
@@ -25,12 +24,6 @@ describe('widgetOf: the widget of each field kind (PHASE-3-DESIGN 5.2, WORKPLAN 
       { ...base, kind: 'reference', collection: 'authors' },
       'json',
     ],
-    [
-      'a list',
-      { ...base, kind: 'list', item: { ...base, kind: 'string' } },
-      'list',
-    ],
-    ['a group', { ...base, kind: 'group', fields: [] }, 'group'],
     [
       'a union (for now json)',
       { ...base, kind: 'union', discriminator: 'type', branches: [] },

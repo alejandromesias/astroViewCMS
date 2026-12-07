@@ -16,7 +16,7 @@ import {
   TextLineField,
 } from './scalar-fields.tsx';
 
-/** The widgets the form has. */
+/** The widgets of scalar fields. A list and a group are rendered by the form itself. */
 export type WidgetName =
   | 'text-line'
   | 'public-image'
@@ -26,12 +26,16 @@ export type WidgetName =
   | 'number'
   | 'checkbox'
   | 'date'
-  | 'list'
-  | 'group'
   | 'json';
 
-/** The widget of a field node, by its kind. */
-export function widgetOf(node: FieldNode): WidgetName {
+/** A field node a scalar widget renders: every kind but a list and a group. */
+export type ScalarNode = Exclude<
+  FieldNode,
+  { readonly kind: 'list' | 'group' }
+>;
+
+/** The widget of a scalar field node, by its kind. */
+export function widgetOf(node: ScalarNode): WidgetName {
   switch (node.kind) {
     case 'string':
       return node.publicImage === true ? 'public-image' : 'text-line';
@@ -47,10 +51,6 @@ export function widgetOf(node: FieldNode): WidgetName {
       return 'checkbox';
     case 'date':
       return 'date';
-    case 'list':
-      return 'list';
-    case 'group':
-      return 'group';
     case 'image':
     case 'reference':
     case 'union':
@@ -60,16 +60,15 @@ export function widgetOf(node: FieldNode): WidgetName {
 }
 
 /** The component of each widget. */
-export const WIDGETS: Readonly<
-  Record<Exclude<WidgetName, 'list' | 'group'>, ComponentType<FieldProps>>
-> = {
-  'text-line': TextLineField,
-  'public-image': PublicImageField,
-  'text-area': TextAreaField,
-  markdown: MarkdownField,
-  select: SelectField,
-  number: NumberField,
-  checkbox: CheckboxField,
-  date: DateField,
-  json: JsonField,
-};
+export const WIDGETS: Readonly<Record<WidgetName, ComponentType<FieldProps>>> =
+  {
+    'text-line': TextLineField,
+    'public-image': PublicImageField,
+    'text-area': TextAreaField,
+    markdown: MarkdownField,
+    select: SelectField,
+    number: NumberField,
+    checkbox: CheckboxField,
+    date: DateField,
+    json: JsonField,
+  };
