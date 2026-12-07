@@ -239,7 +239,12 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - *(2026-12-07, Architect.)* 3.5a and the widget tasks both touch `app.tsx` and the shell. 3.4b merges first, then 3.5a; the later one rebases.
 - **Done when:** a browser test saves two documents, reloads, sees no drafts left, publishes, and sees the commit on the bare remote; a test restores a draft over a changed revision and shows the flag.
 
-#### 3.5b Retire the test editor — after 3.5a · `[build]`
+#### 3.5c Kill the old survivors of the editor model and form — before 3.5b · `[build]`
+
+- *(From the PR #123 review, 2026-12-07.)* Survivors on lines 3.5a did not change, in files it touched, that no test kills yet: `messages.ts` 22, 107, 236; `document-session.ts` 68, 91, 118, 120 (no coverage); `draft-store.ts` 169, 171, 173; `persist.ts` 92, 117, 173, 174, 194, 198, 211; `shell.ts` 142, 221, 222, 259; `app.tsx` 176, 179; `document-form.tsx` 60, 129, 186, 187, 207, 219, 220. Kill them with tests, or classify a true equivalent mutant with a reason.
+- **Done when:** `mutation-diff` on this task's PR lists none of those lines as surviving, except classified equivalents.
+
+#### 3.5b Retire the test editor — after 3.5a, 3.5c · `[build]`
 
 - Delete `cms-server/editor/` (`editor.ts`, `index.html`, `editor.css`, their tests); serve `cms-editor` at `/`; port `test/browser/editor-preview.browser.test.ts` (R1 and R7) to the new editor so the phase 2 rows stay proven.
 - **Done when:** `npm run check -- --e2e` is green, the R1 and R7 browser tests pass on the new editor, and no file of the test editor remains.
