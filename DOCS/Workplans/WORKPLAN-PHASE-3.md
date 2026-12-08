@@ -272,6 +272,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 - *(From the PR #123 review, 2026-12-07.)* Survivors on lines 3.5a did not change, in files it touched, that no test kills yet: `messages.ts` 22, 107, 236; `document-session.ts` 68, 91, 118, 120 (no coverage); `draft-store.ts` 169, 171, 173; `persist.ts` 92, 117, 173, 174, 194, 198, 211; `shell.ts` 142, 221, 222, 259; `app.tsx` 176, 179; `document-form.tsx` 60, 129, 186, 187, 207, 219, 220. Kill them with tests, or classify a true equivalent mutant with a reason.
 - **Done when:** `mutation-diff` on this task's PR lists none of those lines as surviving, except classified equivalents.
+- **Result (2026-12-08): done.** PR #126, merged as `b920e9d` (branch head `a740408`). Test-only: four test files, +78 lines. The mutant table in the PR body: 40 rows, 14 killed, 26 classified equivalent with reasons. Reviewer cleared; Codex skipped by user decision. Builder: Claude Haiku 5.5 (xhigh). Open: none. 3.5b is unblocked.
 
 #### 3.5b Retire the test editor — after 3.5a, 3.5c · `[build]`
 
