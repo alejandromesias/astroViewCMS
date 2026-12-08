@@ -130,6 +130,17 @@ describe('createDraftStore: set and dirty', () => {
     ['an object with one key missing', { x: 1 }, true],
     ['an array in place of an object', [], true],
     ['null in place of an object', null, true],
+    [
+      'an array shorter than the stored one, with its items at the start',
+      { y: [1], x: 1 },
+      true,
+    ],
+    [
+      'an object with the keys of the stored array',
+      { y: { 0: 1, 1: 2 }, x: 1 },
+      true,
+    ],
+    ['a string in place of the stored array', { y: 'ab', x: 1 }, true],
   ])(
     'compares structurally: %s',
     (_label: string, candidate: unknown, dirty: boolean) => {
@@ -142,6 +153,13 @@ describe('createDraftStore: set and dirty', () => {
       expect(store.entry('a')?.value.dirty).toBe(dirty);
     },
   );
+
+  it('treats an array and a string with the same characters as different', () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: { items: 'ab' } });
+    store.set('a', ['items'], ['a', 'b']);
+    expect(store.entry('a')?.value.dirty).toBe(true);
+  });
 
   it('keeps keys the schema does not know when a field is set', () => {
     const store = createDraftStore();

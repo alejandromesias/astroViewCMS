@@ -60,6 +60,12 @@ describe('saveMessages', () => {
     ).toEqual([{ level: 'ok', text: 'Saved.' }]);
   });
 
+  it('leaves the document key out of a message that names no document', () => {
+    expect(
+      saveMessages({ revisions: {}, warnings: [], rebuild: false }),
+    ).toStrictEqual([{ level: 'ok', text: 'Saved.' }]);
+  });
+
   it('says the change applies after a rebuild', () => {
     expect(
       saveMessages({ revisions: {}, warnings: [], rebuild: true }),
