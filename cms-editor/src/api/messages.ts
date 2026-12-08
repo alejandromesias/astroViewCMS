@@ -80,6 +80,15 @@ export function imageMissingMessage(key: string): Message {
   );
 }
 
+/** The refusal of a dirty document of a page whose render failed (3.5d): Save waits until the page renders again. */
+export function renderFailedMessage(key: string): Message {
+  return at(
+    'error',
+    "the preview can't render this page with your changes; Save is blocked until it renders",
+    key,
+  );
+}
+
 /** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
 export function failureMessages(failure: ApiFailure): Message[] {
   if (failure.code === undefined) return [at('error', plainText(failure))];

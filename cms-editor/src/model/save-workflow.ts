@@ -13,9 +13,11 @@ import {
   type Message,
   publishFailureMessages,
   publishMessages,
+  renderFailedMessage,
   saveMessages,
 } from '../api/messages.ts';
 import type { DraftStore } from './draft-store.ts';
+import { type ImageState, NO_IMAGE_STATE } from './image-marks.ts';
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -37,8 +39,8 @@ export function createSaveWorkflow(deps: {
   readonly store: DraftStore;
   readonly ready: ReadonlySignal<boolean>;
   readonly restored?: ReadonlySignal<boolean>;
-  /** The documents the page's last render read, while it showed a placeholder for an image: they are not saved (3.5d). */
-  readonly imageMissing?: ReadonlySignal<readonly string[]>;
+  /** What the page's last render says about images: the documents it refuses, so they are not saved (3.5d). */
+  readonly imageState?: ReadonlySignal<ImageState>;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
@@ -119,16 +121,22 @@ export function createSaveWorkflow(deps: {
     },
     async save() {
       if (!canSave.peek()) return;
-      const missing = new Set(deps.imageMissing?.peek() ?? []);
+      const state = deps.imageState?.peek() ?? NO_IMAGE_STATE;
+      const refused = new Set(state.documents);
       const dirty = [...deps.store.entries()].filter(
         ([, entry]) => entry.dirty,
       );
-      // A document the render read while it showed a placeholder is refused, so the publish build never gets a missing image (3.5d).
+      // A document the render read while it showed a placeholder, or the page's documents after a render error, is refused:
+      // the publish build never gets a missing image, and a page that does not render is not saved (3.5d).
       const refusals = dirty
-        .filter(([document]) => missing.has(document))
-        .map(([document]) => imageMissingMessage(document));
+        .filter(([document]) => refused.has(document))
+        .map(([document]) =>
+          state.kind === 'error'
+            ? renderFailedMessage(document)
+            : imageMissingMessage(document),
+        );
       const changes = dirty
-        .filter(([document]) => !missing.has(document))
+        .filter(([document]) => !refused.has(document))
         .map(([document, entry]) => ({
           document,
           baseRevision: entry.baseRevision,

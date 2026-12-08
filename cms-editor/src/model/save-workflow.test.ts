@@ -1,9 +1,17 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { imageMissingMessage } from '../api/messages.ts';
+import { imageMissingMessage, renderFailedMessage } from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
+import { type ImageState, NO_IMAGE_STATE } from './image-marks.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
+
+/** The state of a render that showed a placeholder for an image, and read these documents. */
+const placeholderOf = (documents: string[]): ImageState => ({
+  kind: 'placeholder',
+  documents,
+  srcs: [],
+});
 
 describe('save workflow', () => {
   it('keeps Save disabled for a clean store even when the preview is ready', () => {
@@ -77,7 +85,7 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      imageMissing: signal(['landing/product']),
+      imageState: signal(placeholderOf(['landing/product'])),
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -102,7 +110,7 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      imageMissing: signal(['landing/product']),
+      imageState: signal(placeholderOf(['landing/product'])),
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -117,7 +125,7 @@ describe('save workflow', () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
-    const missing = signal<readonly string[]>(['landing/product']);
+    const missing = signal<ImageState>(placeholderOf(['landing/product']));
     const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
       init === undefined
         ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
@@ -131,15 +139,39 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      imageMissing: missing,
+      imageState: missing,
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
     await workflow.save();
-    missing.value = [];
+    missing.value = NO_IMAGE_STATE;
     await workflow.save();
     expect(workflow.messages.value).toEqual([{ level: 'ok', text: 'Saved.' }]);
     expect(store.dirtyKeys()).toEqual([]);
+  });
+  it('refuses each dirty document of the page after a render error, with the render error text (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      imageState: signal<ImageState>({
+        kind: 'error',
+        documents: ['landing/product'],
+        srcs: [],
+      }),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([
+      renderFailedMessage('landing/product'),
+    ]);
+    expect(store.dirtyKeys()).toEqual(['landing/product']);
   });
   it('shows a failed changeset read', async () => {
     const workflow = createSaveWorkflow({

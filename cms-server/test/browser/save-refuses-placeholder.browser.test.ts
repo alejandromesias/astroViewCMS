@@ -115,6 +115,10 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await fieldIn(cta, 'title').fill('Refused cta');
         await fieldIn(cta, 'content').fill('Refused cta content');
         await browserExpect(placeholderLine(page)).toBeVisible();
+        // The empty image field of the cta block is marked, beside it (3.5d): the refusal names the field.
+        await browserExpect(
+          cta.locator('p.note', { hasText: PLACEHOLDER }),
+        ).toBeVisible();
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await browserExpect(page.getByText(REFUSED)).toBeVisible();
@@ -145,6 +149,9 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await browserExpect(placeholderLine(page)).toBeVisible();
         await fieldIn(cta, 'image').fill(CTA_IMAGE);
         await browserExpect(placeholderLine(page)).toHaveCount(0);
+        await browserExpect(
+          cta.locator('p.note', { hasText: PLACEHOLDER }),
+        ).toHaveCount(0);
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.getByText('Saved.', { exact: true }).waitFor();

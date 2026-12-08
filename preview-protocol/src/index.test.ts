@@ -75,6 +75,32 @@ describe('isPageMessage', () => {
     expect(isPageMessage(message)).toBe(true);
   });
 
+  it('accepts a render from a bundle that sends no placeholders, as an editor of this version reads it (3.5d)', () => {
+    expect(
+      isPageMessage({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder'],
+        renderMs: 1,
+      }),
+    ).toBe(true);
+  });
+
+  it('accepts a render with placeholders, and ignores a key it does not know: an older editor does not reject it (3.5d)', () => {
+    expect(
+      isPageMessage({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: ['image-placeholder'],
+        placeholders: [{ src: '' }],
+        someLaterKey: { anything: true },
+        renderMs: 1,
+      }),
+    ).toBe(true);
+  });
+
   it.each([
     ['null', null],
     [
@@ -104,6 +130,28 @@ describe('isPageMessage', () => {
         path: '/',
         documents: [],
         limits: ['image-placeholder', 7],
+        renderMs: 1,
+      },
+    ],
+    [
+      'rendered with placeholders that are not a list',
+      {
+        type: 'preview:rendered',
+        path: '/',
+        documents: [],
+        limits: [],
+        placeholders: 'x',
+        renderMs: 1,
+      },
+    ],
+    [
+      'rendered with a placeholder that has no src',
+      {
+        type: 'preview:rendered',
+        path: '/',
+        documents: [],
+        limits: [],
+        placeholders: [{ url: '/a.png' }],
         renderMs: 1,
       },
     ],

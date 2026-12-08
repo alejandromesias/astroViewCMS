@@ -155,14 +155,17 @@ export function App({
         documents={view.documents}
         strings={strings}
         onOpen={(key) => {
-          if (restoration === undefined || restoration.ready.value)
+          if (restoration === undefined || restoration.ready.value) {
+            shell.noteOpened(key);
             void session.open(key);
+          }
         }}
       />
       <Frame view={view} shell={shell} strings={strings} />
       <DocumentForm
         session={session}
         errors={view.draftErrors}
+        images={shell.imageState.value}
         previewOrigin={originOf(view.frameSrc)}
         strings={strings}
       />

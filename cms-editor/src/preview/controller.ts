@@ -29,6 +29,8 @@ export type PreviewEvent =
       readonly path: string;
       readonly documents: readonly string[];
       readonly limits: readonly Limit[];
+      /** The `src` of each image placeholder of the render (`""` for an empty image). Empty for a bundle that names none (3.5d). */
+      readonly placeholders: readonly string[];
       readonly renderMs: number;
     }
   | {
@@ -105,6 +107,7 @@ export function createPreviewController(
             (key): key is string => typeof key === 'string',
           ),
           limits: data.limits,
+          placeholders: (data.placeholders ?? []).map((item) => item.src),
           renderMs: data.renderMs,
         };
       }

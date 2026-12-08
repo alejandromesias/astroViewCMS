@@ -55,7 +55,7 @@ if (root) {
     fetchImpl: window.fetch.bind(window),
     store: drafts,
     restored: restoration.ready,
-    imageMissing: shell.imageMissing,
+    imageState: shell.imageState,
     ready: computed(
       () =>
         shell.view.value.frameText === undefined &&

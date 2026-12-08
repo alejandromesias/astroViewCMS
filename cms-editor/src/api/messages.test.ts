@@ -12,6 +12,7 @@ import {
   imageMissingMessage,
   publishFailureMessages,
   publishMessages,
+  renderFailedMessage,
   saveMessages,
   statusMessages,
 } from './messages.ts';
@@ -59,6 +60,16 @@ describe('imageMissingMessage', () => {
     expect(imageMissingMessage('landing/product')).toEqual({
       level: 'error',
       text: 'Not saved: an image is missing on this page. Set the image, then save again.',
+      field: 'landing/product',
+    });
+  });
+});
+
+describe('renderFailedMessage', () => {
+  it('refuses the document next to its form, and says the preview cannot render the page (3.5d)', () => {
+    expect(renderFailedMessage('landing/product')).toEqual({
+      level: 'error',
+      text: "the preview can't render this page with your changes; Save is blocked until it renders",
       field: 'landing/product',
     });
   });

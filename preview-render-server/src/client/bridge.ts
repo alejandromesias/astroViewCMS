@@ -126,6 +126,7 @@ export async function startBridge(
         path,
         documents: rendered.documents,
         limits: rendered.limits,
+        placeholders: rendered.placeholders,
         renderMs: rendered.renderMs,
       });
     } catch (error) {

@@ -2,6 +2,7 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
+import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { Frame } from './frame.tsx';
@@ -23,7 +24,8 @@ const EMPTY: ShellView = {
 function mount(view: ShellView) {
   const shell: Shell = {
     view: signal(view),
-    imageMissing: signal<readonly string[]>([]),
+    imageState: signal(NO_IMAGE_STATE),
+    noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),

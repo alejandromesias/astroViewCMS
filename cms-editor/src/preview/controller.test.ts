@@ -120,8 +120,39 @@ describe('createPreviewController', () => {
       path: '/blog',
       documents: ['blog/a', 'authors/b'],
       limits: [],
+      placeholders: [],
       renderMs: 12,
     });
+  });
+
+  it('reads the src of each placeholder of a render, and none from a bundle that sends no placeholders (3.5d)', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder'],
+        placeholders: [{ src: '/images/x.png' }, { src: '' }],
+        renderMs: 3,
+      }),
+    ).toStrictEqual({
+      kind: 'rendered',
+      path: '/blog',
+      documents: ['blog/a'],
+      limits: ['image-placeholder'],
+      placeholders: ['/images/x.png', ''],
+      renderMs: 3,
+    });
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder'],
+        renderMs: 3,
+      }),
+    ).toMatchObject({ kind: 'rendered', placeholders: [] });
   });
 
   it('passes the limits of a render on, so that the shell can say a placeholder was used (3.4f)', () => {
@@ -139,6 +170,7 @@ describe('createPreviewController', () => {
       path: '/blog',
       documents: [],
       limits: ['image-placeholder'],
+      placeholders: [],
       renderMs: 3,
     });
   });

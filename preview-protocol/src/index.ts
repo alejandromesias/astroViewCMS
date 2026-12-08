@@ -92,6 +92,8 @@ export type PageMessage =
       path: string;
       documents: string[];
       limits: Limit[];
+      /** The render's image placeholders (3.5d). Optional: a bundle built before it existed sends none, and then no field is marked. */
+      placeholders?: ImagePlaceholder[];
       renderMs: number;
     }
   | {
@@ -128,6 +130,12 @@ export function isPageMessage(data: unknown): data is PageMessage {
         // Each limit is a string: the editor reads them as strings, and a null one would throw in the shell.
         Array.isArray(data.limits) &&
         data.limits.every((limit) => typeof limit === 'string') &&
+        // Optional and additive (no protocol bump): absent from an old bundle, and an unknown key is ignored.
+        (data.placeholders === undefined ||
+          (Array.isArray(data.placeholders) &&
+            data.placeholders.every(
+              (item) => isObject(item) && typeof item.src === 'string',
+            ))) &&
         typeof data.renderMs === 'number'
       );
     case 'preview:error':

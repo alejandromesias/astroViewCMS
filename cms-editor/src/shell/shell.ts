@@ -9,6 +9,7 @@ import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
 import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
+import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
@@ -95,8 +96,10 @@ const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
-  /** The documents the last render read, while that render showed a placeholder for an image (3.5d); empty otherwise. */
-  readonly imageMissing: ReadonlySignal<readonly string[]>;
+  /** What the last render says about images and Save: the documents it refuses, and the placeholders it named (3.5d). */
+  readonly imageState: ReadonlySignal<ImageState>;
+  /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
+  noteOpened(key: string): void;
   /** Starts the reads and the listener. Returns the function that stops them. */
   start(): () => void;
   /** The frame's `load` event. */
@@ -131,7 +134,15 @@ export function createShell(deps: ShellDeps): Shell {
     message: undefined,
   };
   const view = signal<ShellView>(initial);
-  const imageMissing = signal<readonly string[]>([]);
+  const imageState = signal<ImageState>(NO_IMAGE_STATE);
+  /** The documents each page's last good render read, for a render error (3.5d). */
+  const readBy = new Map<string, readonly string[]>();
+  /** The documents opened from each page's side panel (3.5d). */
+  const openedFrom = new Map<string, Set<string>>();
+  /** The documents a render error of this page refuses: the ones its last good render read, and the ones opened from it. */
+  const pageDocuments = (page: string): readonly string[] => [
+    ...new Set([...(readBy.get(page) ?? []), ...(openedFrom.get(page) ?? [])]),
+  ];
   const update = (patch: Partial<ShellView>): void => {
     view.value = { ...view.value, ...patch };
   };
@@ -188,9 +199,14 @@ export function createShell(deps: ShellDeps): Shell {
         return;
       case 'rendered':
         // A placeholder names no document, so every document the render read is refused until a render shows none (3.5d).
-        imageMissing.value = event.limits.some(isImagePlaceholderLimit)
-          ? event.documents
-          : [];
+        readBy.set(event.path, event.documents);
+        imageState.value = event.limits.some(isImagePlaceholderLimit)
+          ? {
+              kind: 'placeholder',
+              documents: event.documents,
+              srcs: event.placeholders,
+            }
+          : NO_IMAGE_STATE;
         update({
           documents: event.documents,
           lastValid: false,
@@ -206,6 +222,13 @@ export function createShell(deps: ShellDeps): Shell {
         return;
       case 'failed':
         if (event.status === 409) return;
+        // A render error (not a refused draft, 422) refuses every dirty document of the page: the preview shows no fresh render (3.5d).
+        if (event.status !== 422)
+          imageState.value = {
+            kind: 'error',
+            documents: pageDocuments(event.path),
+            srcs: [],
+          };
         update({
           // A refused draft: the frame keeps the last valid version, and the form marks the fields it names (5.5).
           ...(event.status === 422
@@ -308,7 +331,14 @@ export function createShell(deps: ShellDeps): Shell {
 
   return {
     view,
-    imageMissing,
+    imageState,
+    noteOpened(key) {
+      const opened = openedFrom.get(path) ?? new Set<string>();
+      openedFrom.set(path, opened.add(key));
+      const state = imageState.peek();
+      if (state.kind === 'error' && !state.documents.includes(key))
+        imageState.value = { ...state, documents: [...state.documents, key] };
+    },
     start() {
       win.addEventListener('message', onMessage);
       const stopPoll = startStatusPolling({

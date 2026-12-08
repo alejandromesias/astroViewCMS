@@ -503,7 +503,7 @@ describe('the shell and the frame', () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    const rendered = (documents: string[], limits: string[]) =>
+    const rendered = (documents: string[], limits: string[], srcs?: string[]) =>
       h.deliver({
         source: h.frame,
         origin: ORIGIN,
@@ -512,14 +512,114 @@ describe('the shell and the frame', () => {
           path: '/blog',
           documents,
           limits,
+          ...(srcs === undefined
+            ? {}
+            : { placeholders: srcs.map((src) => ({ src })) }),
           renderMs: 4,
         },
       });
-    expect(h.shell.imageMissing.value).toEqual([]);
-    rendered(['blog/a', 'blog/b'], ['image-placeholder']);
-    expect(h.shell.imageMissing.value).toEqual(['blog/a', 'blog/b']);
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'none',
+      documents: [],
+      srcs: [],
+    });
+    rendered(
+      ['blog/a', 'blog/b'],
+      ['image-placeholder'],
+      ['/images/x.png', ''],
+    );
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'placeholder',
+      documents: ['blog/a', 'blog/b'],
+      srcs: ['/images/x.png', ''],
+    });
     rendered(['blog/a'], []);
-    expect(h.shell.imageMissing.value).toEqual([]);
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'none',
+      documents: [],
+      srcs: [],
+    });
+  });
+
+  it('keeps the placeholder notice and the refusal for a bundle that names no src, with no src to mark (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder'],
+        renderMs: 4,
+      },
+    });
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'placeholder',
+      documents: ['blog/a'],
+      srcs: [],
+    });
+    expect(h.shell.view.value.placeholder).toBe(
+      'image missing, placeholder shown',
+    );
+  });
+
+  it('refuses the page documents after a render error, and a document opened from the page, but not a refused draft (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const message = (status: number, data: Record<string, unknown> = {}) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:error',
+          path: '/',
+          status,
+          message: 'x',
+          ...data,
+        },
+      });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    message(422, { errors: [] });
+    expect(h.shell.imageState.value.kind).toBe('none');
+    h.shell.noteOpened('blog/x');
+    message(500);
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'error',
+      documents: ['blog/a', 'blog/x'],
+      srcs: [],
+    });
+    h.shell.noteOpened('blog/y');
+    expect(h.shell.imageState.value.documents).toEqual([
+      'blog/a',
+      'blog/x',
+      'blog/y',
+    ]);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    expect(h.shell.imageState.value.kind).toBe('none');
   });
 
   it('ignores a message from another window, another origin, or before any URL', async () => {
