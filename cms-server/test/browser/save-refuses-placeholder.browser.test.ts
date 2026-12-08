@@ -14,8 +14,13 @@ import { expect as browserExpect } from 'playwright/test';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
-const PAGE = 'landing/product';
-const PATH = '/landing/product';
+/** A landing page: its key in the side panel, and its path on the preview. */
+interface Target {
+  readonly page: string;
+  readonly path: string;
+}
+const PRODUCT: Target = { page: 'landing/product', path: '/landing/product' };
+const HOME: Target = { page: 'landing/home-v2', path: '/landing/home-v2' };
 const PLACEHOLDER = 'image missing, placeholder shown';
 const REFUSED = 'Not saved: an image is missing on this page.';
 const CTA_IMAGE = '/images/cta.png';
@@ -65,16 +70,23 @@ function placeholderLine(page: Page): Locator {
   return page.locator('footer li', { hasText: PLACEHOLDER });
 }
 
-/** Opens landing/product in the editor's form, from the page's entry in the side panel. */
-async function openPage(page: Page, previewOrigin: string): Promise<void> {
+/** Opens a landing page in the editor's form, from the page's entry in the side panel. */
+async function openPage(
+  page: Page,
+  previewOrigin: string,
+  target: Target = PRODUCT,
+): Promise<void> {
   await statusLine(page, /^Rendered \/ in /).waitFor();
   await frameOf(page, previewOrigin).evaluate((next) => {
     location.assign(next);
-  }, PATH);
-  await frameOf(page, previewOrigin).waitForURL(`**${PATH}`);
-  await statusLine(page, /^Rendered \/landing\/product in /).waitFor();
-  await page.locator('aside li', { hasText: PAGE }).getByRole('button').click();
-  await page.getByRole('heading', { name: `Editing ${PAGE}` }).waitFor();
+  }, target.path);
+  await frameOf(page, previewOrigin).waitForURL(`**${target.path}`);
+  await statusLine(page, new RegExp(`^Rendered ${target.path} in `)).waitFor();
+  await page
+    .locator('aside li', { hasText: target.page })
+    .getByRole('button')
+    .click();
+  await page.getByRole('heading', { name: `Editing ${target.page}` }).waitFor();
 }
 
 /** Adds a block of this type to the page's blocks, and returns the block's form. */
@@ -179,6 +191,50 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.getByText('Saved.', { exact: true }).waitFor();
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it('refuses a document whose placeholder names no image field: the page notice shows, and no field is marked', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        const saves: string[] = [];
+        page.on('request', (request) => {
+          if (
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes')
+          )
+            saves.push(request.url());
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await openPage(page, previewOrigin, HOME);
+
+        // The services block renders each image with Astro's Image. A new, empty image in its first item is a plain string in
+        // a list: its placeholder has no image field to mark, so the form marks none (3.5d).
+        const services = page
+          .getByRole('group', { name: /^Blocks/ })
+          .locator('legend')
+          .filter({ hasText: 'Block: services' })
+          .locator('xpath=..');
+        const images = services.getByRole('group', { name: /^Images/ }).first();
+        await images
+          .getByRole('button', { name: 'Add item', exact: true })
+          .click();
+        await browserExpect(placeholderLine(page)).toBeVisible();
+        await browserExpect(
+          page.locator('section.form p.note', { hasText: PLACEHOLDER }),
+        ).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await browserExpect(page.getByText(REFUSED)).toBeVisible();
+        expect(saves).toEqual([]);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
