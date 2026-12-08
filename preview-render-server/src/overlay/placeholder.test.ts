@@ -41,14 +41,16 @@ describe('placeholderOf (3.4f)', () => {
   });
 
   it('is the smallest image by its area, not by its width', () => {
+    // The smallest width is `tall` (10), the smallest area is `small` (900). `small` sorts last,
+    // so a pick of the first path in order cannot pass for the right answer.
+    const tall = image(10, 200); // area 2000, width 10
     const wide = image(100, 10); // area 1000, width 100
-    const square = image(40, 40); // area 1600, width 40
-    const small = image(20, 30); // area 600, width 20
+    const small = image(30, 30); // area 900, width 30
     expect(
       placeholderOf({
+        'src/assets/a-tall.png': tall,
         'src/assets/wide.png': wide,
-        'src/assets/square.png': square,
-        'src/assets/small.png': small,
+        'src/assets/z-small.png': small,
       }),
     ).toBe(small);
   });
