@@ -164,6 +164,51 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['seo', 'title']);
   });
 
+  it('a required group with no fields holds no empty field', () => {
+    const node = blocksUnion();
+    const branch = branchWith([
+      {
+        path: 'blocks[].seo',
+        label: 'Seo',
+        hidden: false,
+        required: true,
+        kind: 'group',
+        fields: [],
+      },
+    ]);
+    expect(firstEmptyRequiredOf(node, branch)).toBeUndefined();
+  });
+
+  it('a required group whose required fields hold values is skipped, and the search goes on', () => {
+    const node = blocksUnion();
+    const branch = branchWith([
+      {
+        path: 'blocks[].seo',
+        label: 'Seo',
+        hidden: false,
+        required: true,
+        kind: 'group',
+        fields: [
+          {
+            path: 'blocks[].seo.count',
+            label: 'Count',
+            hidden: false,
+            required: true,
+            kind: 'number',
+          },
+        ],
+      },
+      {
+        path: 'blocks[].title',
+        label: 'Title',
+        hidden: false,
+        required: true,
+        kind: 'string',
+      },
+    ]);
+    expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['title']);
+  });
+
   it('is undefined when every required field has a value', () => {
     const node = blocksUnion();
     const branch = branchWith([

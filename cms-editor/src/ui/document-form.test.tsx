@@ -1628,6 +1628,50 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     }
   });
 
+  it('an add undone before its render asks for no focus, so a later longer list takes none (WORKPLAN 3.4f review)', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    document.body.append(root);
+    try {
+      const before = storedOf(session, 'variants') as unknown[];
+      buttonsOf(listOf(root, 'Variants'), 'Add text block')[0]?.click();
+      // Undone at once, before the form renders: the list is what it was.
+      session.write(['variants'], before);
+      await settled();
+      session.write(['variants'], [...before, { type: 'text', text: '' }]);
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-2-text');
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('a focus target that is not in the document takes no focus, and the request ends there (WORKPLAN 3.4f review)', async () => {
+    // The form is not in the document when the block is added: its target cannot be found.
+    const { root, session } = await formOf('shapes/blocks');
+    buttonsOf(listOf(root, 'Variants'), 'Add text block')[0]?.click();
+    await settled();
+    expect(storedOf(session, 'variants')).toHaveLength(3);
+    // The form renders, and its effects run, while it is still out of the document.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    document.body.append(root);
+    try {
+      session.write(
+        ['variants'],
+        [
+          ...(storedOf(session, 'variants') as unknown[]),
+          { type: 'text', text: '' },
+        ],
+      );
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-2-text');
+      expect(document.activeElement?.id).not.toBe('field-variants-3-text');
+    } finally {
+      root.remove();
+    }
+  });
+
   it('after the focus has moved, a later longer list does not move it again', async () => {
     const { root, session } = await formOf('shapes/blocks');
     document.body.append(root);

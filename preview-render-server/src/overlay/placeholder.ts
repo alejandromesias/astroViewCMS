@@ -21,74 +21,11 @@ export function placeholderOf(
 }
 
 /**
- * Wraps a draft's data so that each read of an empty string in it is recorded, with the draft's document (`context.emptyReads`,
- * 3.4f). An image placeholder claims one of these reads afterwards (`claimPlaceholder`). Only plain objects and arrays are
- * wrapped: a Date keeps its methods. Symbols are read as they are.
- *
- * A frozen draft object would throw here: a Proxy's `get` must return the target's own value for a non-writable,
- * non-configurable property, and a wrapped object is not that value. Nothing freezes draft data today; the draft is
- * parsed and built per render.
+ * Records an image placeholder of the render: the `src` the image service or the schema hook received (`""` for an empty
+ * image), once per value (3.4f). Nothing here names a document: the render does not know which document an empty image
+ * belongs to.
  */
-export function traceEmptyReads(
-  data: unknown,
-  document: string,
-  context: OverlayContext,
-): unknown {
-  const wrapped = new WeakMap<object, unknown>();
-  const wrap = (value: unknown): unknown => {
-    if (!isPlain(value)) return value;
-    const known = wrapped.get(value);
-    if (known !== undefined) return known;
-    const proxy = new Proxy(value, {
-      get(target, key, receiver) {
-        const read: unknown = Reflect.get(target, key, receiver);
-        if (typeof key === 'symbol') return read;
-        if (read === '') context.emptyReads.push({ document, claimed: false });
-        return wrap(read);
-      },
-    });
-    wrapped.set(value, proxy);
-    return proxy;
-  };
-  return wrap(data);
-}
-
-/**
- * The document of the image placeholder that an empty `src` in a render takes (3.4f): the document of the newest empty read
- * that no placeholder has taken yet, marked as taken. `context.placeholders` gets `{ document, src }` once per document and
- * `src`. Undefined when no read is left, so the placeholder is then unnamed.
- *
- * Astro renders the blocks of a page and then asks the image service for each image, asynchronously, so the newest read is
- * not always the one of the image. The document is the one of the read, which can be another empty field of the same
- * document, or, with two documents with unrelated empty fields in one render, another document. Only the document is
- * named: the field of an image needs a schema marker.
- */
-export function claimPlaceholder(
-  context: OverlayContext,
-  src: string,
-): string | undefined {
-  for (let i = context.emptyReads.length - 1; i >= 0; i--) {
-    const read = context.emptyReads[i];
-    if (read === undefined || read.claimed) continue;
-    read.claimed = true;
-    const { document } = read;
-    if (
-      !context.placeholders.some(
-        (p) => p.document === document && p.src === src,
-      )
-    )
-      context.placeholders.push({ document, src });
-    return document;
-  }
-  return undefined;
-}
-
-/** A plain object or an array: the values a draft holds, as the schema parse builds them. */
-function isPlain(value: unknown): value is object {
-  if (Array.isArray(value)) return true;
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Object.getPrototypeOf(value) === Object.prototype
-  );
+export function addPlaceholder(context: OverlayContext, src: string): void {
+  if (!context.placeholders.some((item) => item.src === src))
+    context.placeholders.push({ src });
 }

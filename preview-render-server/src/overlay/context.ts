@@ -30,17 +30,8 @@ export interface OverlayContext {
    *  unresolved image; a save's check refuses it (3.4f). */
   parsed: Map<string, unknown>;
   imagePlaceholders: boolean;
-  /** Each empty string a render read from a draft, in read order, with its document. An image placeholder takes the newest
-   *  read that no placeholder has taken yet (3.4f, `claimPlaceholder`). */
-  emptyReads: EmptyRead[];
-  /** The image placeholders of the render: the draft document and the `src` the image service received, once per pair. */
+  /** The image placeholders of the render: the `src` each one received (`""` for an empty image), once per value (3.4f). */
   placeholders: ImagePlaceholder[];
-}
-
-/** An empty string a render read from a draft. `claimed` once an image placeholder took it. */
-interface EmptyRead {
-  document: string;
-  claimed: boolean;
 }
 
 const storage = new AsyncLocalStorage<OverlayContext>();
@@ -59,7 +50,6 @@ export function createOverlayContext(
     limits: new Set(),
     parsed: new Map(),
     imagePlaceholders: input.imagePlaceholders ?? false,
-    emptyReads: [],
     placeholders: [],
   };
 }

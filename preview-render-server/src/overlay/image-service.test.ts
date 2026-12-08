@@ -110,24 +110,17 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     };
     return { service, wrapped };
   };
-  /** Runs `validate` in a render with the flag, after `reads` empty strings of `landing/product` were read. */
-  const inRender = async (
-    validate: () => unknown,
-    { flag = true, reads = 0 } = {},
-  ) => {
+  /** Runs `validate` in a render with the placeholder flag on or off. */
+  const inRender = async (validate: () => unknown, { flag = true } = {}) => {
     const context = createOverlayContext({ imagePlaceholders: flag });
-    for (let i = 0; i < reads; i++)
-      context.emptyReads.push({ document: 'landing/product', claimed: false });
     const result = await runWithOverlay(context, async () => validate());
     return { context, result };
   };
 
-  it('shows a copy of the bundle image for an empty src, and names the document of the newest empty read', async () => {
+  it('shows a copy of the bundle image for an empty src, and records the empty src once', async () => {
     const { service, wrapped } = make();
-    const { context, result } = await inRender(
-      () =>
-        wrapped.validateOptions?.({ src: '', width: 1920, height: 414 }, {}),
-      { reads: 2 },
+    const { context, result } = await inRender(() =>
+      wrapped.validateOptions?.({ src: '', width: 1920, height: 414 }, {}),
     );
     expect(result).toStrictEqual({ src: built, width: 1920, height: 414 });
     expect((result as { src: unknown }).src).not.toBe(built);
@@ -135,22 +128,17 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
       { src: built, width: 1920, height: 414 },
       {},
     );
-    expect([...context.limits]).toStrictEqual([
-      'image-placeholder: landing/product',
-    ]);
-    expect(context.placeholders).toStrictEqual([
-      { document: 'landing/product', src: '' },
-    ]);
+    expect([...context.limits]).toStrictEqual(['image-placeholder']);
+    expect(context.placeholders).toStrictEqual([{ src: '' }]);
   });
 
-  it('is unnamed when the render read no empty field, and lists nothing', async () => {
+  it('records a placeholder once however many empty images the render shows', async () => {
     const { wrapped } = make();
-    const { context, result } = await inRender(() =>
-      wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
-    );
-    expect(result).toStrictEqual({ src: built, width: 1, height: 1 });
-    expect([...context.limits]).toStrictEqual(['image-placeholder']);
-    expect(context.placeholders).toStrictEqual([]);
+    const { context } = await inRender(async () => {
+      await wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {});
+      return wrapped.validateOptions?.({ src: '', width: 2, height: 2 }, {});
+    });
+    expect(context.placeholders).toStrictEqual([{ src: '' }]);
   });
 
   it('leaves an empty src as it is outside a render, or when placeholders are off, and reads no bundle image', async () => {
@@ -160,10 +148,10 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     expect(wrapped.validateOptions?.(options, {})).toBe(options);
     const off = await inRender(() => wrapped.validateOptions?.(options, {}), {
       flag: false,
-      reads: 1,
     });
     expect(off.result).toBe(options);
     expect(off.context.limits.size).toBe(0);
+    expect(off.context.placeholders).toStrictEqual([]);
     expect(service.validateOptions).toHaveBeenCalledTimes(2);
     expect(placeholder).not.toHaveBeenCalled();
   });
@@ -178,11 +166,8 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
       ),
     );
     expect(placeholder).not.toHaveBeenCalled();
-    await inRender(
-      () => wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
-      {
-        reads: 1,
-      },
+    await inRender(() =>
+      wrapped.validateOptions?.({ src: '', width: 1, height: 1 }, {}),
     );
     expect(placeholder).toHaveBeenCalledTimes(1);
   });
@@ -195,6 +180,7 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     );
     expect(result).toBe(remote);
     expect(context.limits.size).toBe(0);
+    expect(context.placeholders).toStrictEqual([]);
 
     const empty = wrapService(
       { getURL: vi.fn(async () => 'x') },
@@ -202,12 +188,10 @@ describe('the placeholder of an empty src in a render (3.4f)', () => {
     ) as {
       validateOptions?: Validate;
     };
-    const none = await inRender(
-      () => empty.validateOptions?.({ src: '' }, {}),
-      { reads: 1 },
-    );
+    const none = await inRender(() => empty.validateOptions?.({ src: '' }, {}));
     expect(none.result).toStrictEqual({ src: '' });
     expect(none.context.limits.size).toBe(0);
+    expect(none.context.placeholders).toStrictEqual([]);
   });
 
   it('shows the placeholder when the site has no validation of its own', async () => {

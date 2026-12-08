@@ -12,7 +12,6 @@ import { createContentApi, DRAFT } from './content-api.ts';
 import { createOverlayContext, runWithOverlay } from './context.ts';
 import { DraftError } from './errors.ts';
 import { isMediaMetadata } from './media.ts';
-import { wrapService } from './image-service.ts';
 import { placeholderOf } from './placeholder.ts';
 
 // -- A fake `astro:content` over in-memory built data ------------------------
@@ -560,68 +559,25 @@ describe('image placeholders in a render (3.4f)', () => {
     expect(context.limits.size).toBe(0);
   });
 
-  it('a render traces the empty strings of a draft, and the last one read is named (3.4f)', async () => {
-    const context = createOverlayContext({
-      documents: { 'testimonials/t1': { quote: '' } },
-      imagePlaceholders: true,
-    });
-    const entry = await runWithOverlay(context, () =>
-      api.getEntry('testimonials', 't1'),
-    );
-    expect(context.emptyReads).toStrictEqual([]);
-    void entry?.data.quote;
-    expect(context.emptyReads).toStrictEqual([
-      { document: 'testimonials/t1', claimed: false },
-    ]);
-  });
-
-  it("a save's check does not trace the draft: no empty read is named", async () => {
-    const context = createOverlayContext({
-      documents: { 'testimonials/t1': { quote: '' } },
-    });
-    const entry = await runWithOverlay(context, () =>
-      api.getEntry('testimonials', 't1'),
-    );
-    void entry?.data.quote;
-    expect(context.emptyReads).toStrictEqual([]);
-  });
-
-  it('names each placeholder with its own document, with two drafts in one render (3.4f review)', async () => {
+  it('two empty images in two documents and an unresolved path list each src once, with no document (3.4f)', async () => {
     const context = createOverlayContext({
       documents: {
-        'testimonials/t1': { quote: '' },
-        'testimonials/t2': { quote: '' },
+        'authors/ana': { name: 'A', avatar: '' },
+        'authors/kofi': { name: 'K', avatar: '' },
+        'authors/mia': { name: 'M', avatar: 'missing.png' },
       },
       imagePlaceholders: true,
     });
-    const service = {
-      getURL: async () => 'site-url',
-      validateOptions: (options: unknown) => options,
-    };
-    const wrapped = wrapService(service, () => placeholderOf(images)) as {
-      validateOptions?: (options: unknown, config: unknown) => unknown;
-    };
+    // Reading a draft parses it, and the parse asks for each image: the three reads fill the list.
     await runWithOverlay(context, async () => {
-      const first = await api.getEntry('testimonials', 't1');
-      const second = await api.getEntry('testimonials', 't2');
-      // The site's components read each draft's empty field, then Astro asks for each image in turn.
-      void first?.data.quote;
-      void second?.data.quote;
-      await wrapped.validateOptions?.({ src: '' }, {});
-      await wrapped.validateOptions?.({ src: '' }, {});
+      for (const id of ['ana', 'kofi', 'mia'])
+        await api.getEntry('authors', id);
     });
-    expect([...context.limits].sort()).toStrictEqual([
-      'image-placeholder: testimonials/t1',
-      'image-placeholder: testimonials/t2',
+    expect(context.placeholders).toStrictEqual([
+      { src: '' },
+      { src: 'missing.png' },
     ]);
-    expect(
-      [...context.placeholders].sort((x, y) =>
-        x.document.localeCompare(y.document),
-      ),
-    ).toStrictEqual([
-      { document: 'testimonials/t1', src: '' },
-      { document: 'testimonials/t2', src: '' },
-    ]);
+    expect([...context.limits]).toStrictEqual(['image-placeholder']);
   });
 
   it('a bundle with no image has no placeholder, so the image is refused as before', async () => {

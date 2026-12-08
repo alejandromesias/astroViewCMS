@@ -174,7 +174,7 @@ export async function handleRender(
       envelope.documents,
     ),
     limits: [...context.limits].sort() as Limit[],
-    placeholders: context.placeholders.map((item) => ({ ...item })),
+    placeholders: context.placeholders.map(({ src }) => ({ src })),
     renderMs,
   };
   return json(body, 200, {

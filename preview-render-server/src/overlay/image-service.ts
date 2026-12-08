@@ -5,11 +5,10 @@
 // site's own image service handles everything else.
 import type { ImageMetadata } from 'astro';
 import type { Plugin } from 'vite';
-import { imagePlaceholderLimit } from 'preview-protocol';
-import { currentOverlay } from './context.ts';
-import { isMediaMetadata } from './media.ts';
+import { currentOverlay, type OverlayContext } from './context.ts';
 import { bundlePlaceholder } from './bundle-placeholder.ts';
-import { claimPlaceholder } from './placeholder.ts';
+import { isMediaMetadata } from './media.ts';
+import { addPlaceholder } from './placeholder.ts';
 
 interface ImageServiceLike {
   getURL: (options: unknown, imageConfig: unknown) => string | Promise<string>;
@@ -35,9 +34,12 @@ export function wrapService<T extends ImageServiceLike>(
         : service.getURL(options, imageConfig);
     },
     validateOptions: (options, ...rest) => {
-      const shown = needsPlaceholder(options)
-        ? withPlaceholder(options, placeholder())
-        : options;
+      const context = placeholderContextOf(options);
+      const image = context === undefined ? undefined : placeholder();
+      const shown =
+        context === undefined || image === undefined
+          ? options
+          : withPlaceholder(context, image, options);
       return service.validateOptions
         ? service.validateOptions(shown, ...rest)
         : shown;
@@ -45,9 +47,13 @@ export function wrapService<T extends ImageServiceLike>(
   };
 }
 
-/** Whether options give an empty `src` in a render, the one case that takes a placeholder. */
-function needsPlaceholder(options: unknown): boolean {
-  return srcOf(options) === '' && currentOverlay()?.imagePlaceholders === true;
+/** The render's overlay, when `options` give an empty `src` in a render with placeholders on: the one case that takes a
+ *  placeholder. Undefined otherwise. */
+function placeholderContextOf(options: unknown): OverlayContext | undefined {
+  const context = currentOverlay();
+  return srcOf(options) === '' && context?.imagePlaceholders === true
+    ? context
+    : undefined;
 }
 
 function srcOf(options: unknown): unknown {
@@ -56,28 +62,16 @@ function srcOf(options: unknown): unknown {
     : undefined;
 }
 
-/** The options with the placeholder as `src`, and the render's limit for it: named by the document that `claimPlaceholder`
- *  takes, or unnamed when none is left. A site without an image keeps the options as they are, so its empty `src` still
- *  fails as it did. */
+/** The options with the placeholder as `src`. The render's placeholders and its limit record the empty `src`; the limit is
+ *  bare, since a placeholder names no document (3.4f). */
 function withPlaceholder(
+  context: OverlayContext,
+  image: ImageMetadata,
   options: unknown,
-  placeholder: ImageMetadata | undefined,
 ): unknown {
-  const context = currentOverlay();
-  const src = srcOf(options);
-  if (
-    typeof src !== 'string' ||
-    placeholder === undefined ||
-    context === undefined
-  )
-    return options;
-  const document = claimPlaceholder(context, src);
-  context.limits.add(
-    document === undefined
-      ? 'image-placeholder'
-      : imagePlaceholderLimit(document),
-  );
-  return { ...(options as object), src: { ...placeholder } };
+  addPlaceholder(context, '');
+  context.limits.add('image-placeholder');
+  return { ...(options as object), src: { ...image } };
 }
 
 const PREFIX = '\0preview-image-service:';

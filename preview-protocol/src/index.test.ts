@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  imagePlaceholderLimit,
   isDraftMessage,
   isImagePlaceholderLimit,
   isPageMessage,
@@ -8,22 +7,16 @@ import {
   protocolMismatch,
 } from './index.ts';
 
-describe('image placeholder limits (3.4f)', () => {
-  it('names the document, and no field', () => {
-    expect(imagePlaceholderLimit('landing/product')).toBe(
-      'image-placeholder: landing/product',
-    );
-  });
-
+describe('the image placeholder limit (3.4f)', () => {
   it.each([
     ['image-placeholder', true],
-    ['image-placeholder: landing/product', true],
+    ['image-placeholder: landing/product', false],
     ['image-placeholder:', false],
     ['image-placeholders', false],
     ['image-placeholder-x', false],
     ['mdx-body', false],
     ['', false],
-  ])('recognizes %j as a placeholder limit: %s', (limit, expected) => {
+  ])('recognizes %j as the placeholder limit: %s', (limit, expected) => {
     expect(isImagePlaceholderLimit(limit)).toBe(expected);
   });
 });
@@ -110,7 +103,7 @@ describe('isPageMessage', () => {
         type: 'preview:rendered',
         path: '/',
         documents: [],
-        limits: ['image-placeholder: landing/a', 7],
+        limits: ['image-placeholder', 7],
         renderMs: 1,
       },
     ],
