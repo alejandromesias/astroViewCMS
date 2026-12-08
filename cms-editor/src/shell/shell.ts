@@ -95,6 +95,8 @@ const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
+  /** The documents the last render read, while that render showed a placeholder for an image (3.5d); empty otherwise. */
+  readonly imageMissing: ReadonlySignal<readonly string[]>;
   /** Starts the reads and the listener. Returns the function that stops them. */
   start(): () => void;
   /** The frame's `load` event. */
@@ -129,6 +131,7 @@ export function createShell(deps: ShellDeps): Shell {
     message: undefined,
   };
   const view = signal<ShellView>(initial);
+  const imageMissing = signal<readonly string[]>([]);
   const update = (patch: Partial<ShellView>): void => {
     view.value = { ...view.value, ...patch };
   };
@@ -184,6 +187,10 @@ export function createShell(deps: ShellDeps): Shell {
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
       case 'rendered':
+        // A placeholder names no document, so every document the render read is refused until a render shows none (3.5d).
+        imageMissing.value = event.limits.some(isImagePlaceholderLimit)
+          ? event.documents
+          : [];
         update({
           documents: event.documents,
           lastValid: false,
@@ -301,6 +308,7 @@ export function createShell(deps: ShellDeps): Shell {
 
   return {
     view,
+    imageMissing,
     start() {
       win.addEventListener('message', onMessage);
       const stopPoll = startStatusPolling({

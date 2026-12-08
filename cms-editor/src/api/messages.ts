@@ -70,6 +70,16 @@ export function saveMessages(body: SaveBody): Message[] {
   return [saved, ...warnings];
 }
 
+/** The refusal of a dirty document that the page's last render read while it showed a placeholder for an image (3.5d). The
+ *  document is kept as a draft; the next render without a placeholder lifts the refusal. */
+export function imageMissingMessage(key: string): Message {
+  return at(
+    'error',
+    'Not saved: an image is missing on this page. Set the image, then save again.',
+    key,
+  );
+}
+
 /** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
 export function failureMessages(failure: ApiFailure): Message[] {
   if (failure.code === undefined) return [at('error', plainText(failure))];

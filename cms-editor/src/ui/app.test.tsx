@@ -31,6 +31,7 @@ function shellWith(view: ShellView) {
   const state = signal(view);
   const shell: Shell = {
     view: state,
+    imageMissing: signal<readonly string[]>([]),
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),

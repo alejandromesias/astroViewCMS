@@ -28,6 +28,8 @@ export default {
   uiHints: {
     'blog.description': { widget: 'textarea' },
     'blog.image': { widget: 'public-image' },
+    // The image of the cta and workflow blocks (3.5d). The same path is the banner block's image, which is a public path too.
+    'landing.blocks[].image': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
   },
 

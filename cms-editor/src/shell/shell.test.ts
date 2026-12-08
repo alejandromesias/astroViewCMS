@@ -499,6 +499,29 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value.placeholder).toBeUndefined();
   });
 
+  it('lists the documents of a render that shows a placeholder, and none once a render shows none (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const rendered = (documents: string[], limits: string[]) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:rendered',
+          path: '/blog',
+          documents,
+          limits,
+          renderMs: 4,
+        },
+      });
+    expect(h.shell.imageMissing.value).toEqual([]);
+    rendered(['blog/a', 'blog/b'], ['image-placeholder']);
+    expect(h.shell.imageMissing.value).toEqual(['blog/a', 'blog/b']);
+    rendered(['blog/a'], []);
+    expect(h.shell.imageMissing.value).toEqual([]);
+  });
+
   it('ignores a message from another window, another origin, or before any URL', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

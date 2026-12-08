@@ -23,6 +23,7 @@ const EMPTY: ShellView = {
 function mount(view: ShellView) {
   const shell: Shell = {
     view: signal(view),
+    imageMissing: signal<readonly string[]>([]),
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),

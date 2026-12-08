@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
+import { imageMissingMessage } from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
@@ -56,6 +57,89 @@ describe('save workflow', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(refresh).toHaveBeenCalledOnce();
     expect(workflow.busy.value).toBe(false);
+  });
+  it('refuses a dirty document the render read while it showed a placeholder, and saves the other dirty documents (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    store.open('blog/a', { revision: 'r2', value: 1 });
+    store.set('blog/a', [], 2);
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            revisions: { 'blog/a': 'r3' },
+            warnings: [],
+            rebuild: false,
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      imageMissing: signal(['landing/product']),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        changes: [{ document: 'blog/a', baseRevision: 'r2', data: 2 }],
+      }),
+    );
+    expect(workflow.messages.value).toEqual([
+      imageMissingMessage('landing/product'),
+      { level: 'ok', text: 'Saved.' },
+    ]);
+    expect(store.dirtyKeys()).toEqual(['landing/product']);
+  });
+  it('sends no save when every dirty document is refused, and says so for each', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      imageMissing: signal(['landing/product']),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([
+      imageMissingMessage('landing/product'),
+    ]);
+    expect(store.dirtyKeys()).toEqual(['landing/product']);
+  });
+  it('saves a refused document once a render shows no placeholder (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    const missing = signal<readonly string[]>(['landing/product']);
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : Response.json({
+            revisions: { 'landing/product': 'r2' },
+            warnings: [],
+            rebuild: false,
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      imageMissing: missing,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    missing.value = [];
+    await workflow.save();
+    expect(workflow.messages.value).toEqual([{ level: 'ok', text: 'Saved.' }]);
+    expect(store.dirtyKeys()).toEqual([]);
   });
   it('shows a failed changeset read', async () => {
     const workflow = createSaveWorkflow({

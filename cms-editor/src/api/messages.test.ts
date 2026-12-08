@@ -9,6 +9,7 @@ import {
   changeMessage,
   failureMessages,
   failureText,
+  imageMissingMessage,
   publishFailureMessages,
   publishMessages,
   saveMessages,
@@ -52,6 +53,16 @@ async function failureOf(answer: () => Promise<Response>): Promise<ApiFailure> {
 /** The failure of a save answered with this status and JSON body. */
 const refusedWith = (status: number, body: unknown) =>
   failureOf(async () => Response.json(body, { status }));
+
+describe('imageMissingMessage', () => {
+  it('refuses the document next to its form, and says an image is missing on this page (3.5d)', () => {
+    expect(imageMissingMessage('landing/product')).toEqual({
+      level: 'error',
+      text: 'Not saved: an image is missing on this page. Set the image, then save again.',
+      field: 'landing/product',
+    });
+  });
+});
 
 describe('saveMessages', () => {
   it('says the save was made, when nothing else came back', () => {

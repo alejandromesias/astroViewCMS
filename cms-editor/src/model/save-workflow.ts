@@ -9,6 +9,7 @@ import {
 } from '../api/api.ts';
 import {
   failureMessages,
+  imageMissingMessage,
   type Message,
   publishFailureMessages,
   publishMessages,
@@ -36,6 +37,8 @@ export function createSaveWorkflow(deps: {
   readonly store: DraftStore;
   readonly ready: ReadonlySignal<boolean>;
   readonly restored?: ReadonlySignal<boolean>;
+  /** The documents the page's last render read, while it showed a placeholder for an image: they are not saved (3.5d). */
+  readonly imageMissing?: ReadonlySignal<readonly string[]>;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
@@ -116,13 +119,25 @@ export function createSaveWorkflow(deps: {
     },
     async save() {
       if (!canSave.peek()) return;
-      const changes = [...deps.store.entries()]
-        .filter(([, entry]) => entry.dirty)
+      const missing = new Set(deps.imageMissing?.peek() ?? []);
+      const dirty = [...deps.store.entries()].filter(
+        ([, entry]) => entry.dirty,
+      );
+      // A document the render read while it showed a placeholder is refused, so the publish build never gets a missing image (3.5d).
+      const refusals = dirty
+        .filter(([document]) => missing.has(document))
+        .map(([document]) => imageMissingMessage(document));
+      const changes = dirty
+        .filter(([document]) => !missing.has(document))
         .map(([document, entry]) => ({
           document,
           baseRevision: entry.baseRevision,
           data: entry.value,
         }));
+      if (changes.length === 0) {
+        messages.value = refusals;
+        return;
+      }
       busy.value = true;
       try {
         const answer = await saveChanges(deps.fetchImpl, { changes });
@@ -130,10 +145,10 @@ export function createSaveWorkflow(deps: {
           if (answer.failure.code === 'conflict')
             for (const conflict of answer.failure.body.documents)
               addConflict(conflict);
-          messages.value = failureMessages(answer.failure);
+          messages.value = [...refusals, ...failureMessages(answer.failure)];
           return;
         }
-        messages.value = saveMessages(answer.body);
+        messages.value = [...refusals, ...saveMessages(answer.body)];
         for (const change of changes) {
           if (!Object.hasOwn(answer.body.revisions, change.document)) continue;
           const revision = answer.body.revisions[change.document];
