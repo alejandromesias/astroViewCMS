@@ -75,6 +75,62 @@ describe('isPageMessage', () => {
     expect(isPageMessage(message)).toBe(true);
   });
 
+  it('accepts an answer that echoes its draft id, and one that does not (3.5d)', () => {
+    expect(
+      isPageMessage({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+        draftId: 4,
+      }),
+    ).toBe(true);
+    expect(
+      isPageMessage({
+        type: 'preview:error',
+        path: '/blog',
+        status: 500,
+        message: 'x',
+        draftId: 4,
+      }),
+    ).toBe(true);
+    expect(
+      isPageMessage({
+        type: 'preview:error',
+        path: '/blog',
+        status: 500,
+        message: 'x',
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    [
+      'a rendered answer whose draft id is not a number',
+      {
+        type: 'preview:rendered',
+        path: '/',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+        draftId: '4',
+      },
+    ],
+    [
+      'an error answer whose draft id is not a number',
+      {
+        type: 'preview:error',
+        path: '/',
+        status: 500,
+        message: 'x',
+        draftId: null,
+      },
+    ],
+  ])('rejects %s (3.5d)', (_, message) => {
+    expect(isPageMessage(message)).toBe(false);
+  });
+
   it('accepts a render from a bundle that sends no placeholders, as an editor of this version reads it (3.5d)', () => {
     expect(
       isPageMessage({

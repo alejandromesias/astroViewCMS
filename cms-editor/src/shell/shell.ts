@@ -9,12 +9,7 @@ import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
 import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
-import {
-  type ImageState,
-  NO_IMAGE_STATE,
-  type Refusal,
-  refusalsOf,
-} from '../model/image-marks.ts';
+import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
@@ -101,12 +96,12 @@ const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
-  /** The page the frame is on: what its last render said about images, for the form's marks (3.5d). */
+  /** The image state of the page the frame is on: its newest render's placeholders, or its render failure (3.5d). */
   readonly imageState: ReadonlySignal<ImageState>;
-  /** The dirty documents Save refuses, by page: a page whose last render showed a placeholder or failed refuses its documents (3.5d). */
-  readonly refused: ReadonlySignal<ReadonlyMap<string, Refusal>>;
-  /** Resolves when the page has answered the latest draft: Save decides on the verdict for the latest values (3.5d). */
-  settled(): Promise<void>;
+  /** The documents Save refuses while the page's newest answer is a render failure (3.5d). */
+  readonly renderFailed: ReadonlySignal<readonly string[]>;
+  /** The save's 422 names fields: they are marked on the form, as a refused draft's are (5.5). */
+  saveRefused(errors: readonly FieldError[]): void;
   /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
   noteOpened(key: string): void;
   /** Starts the reads and the listener. Returns the function that stops them. */
@@ -143,51 +138,17 @@ export function createShell(deps: ShellDeps): Shell {
     message: undefined,
   };
   const view = signal<ShellView>(initial);
-  /** Each page's image state, by path: what its last render said. A page keeps its state until it renders again (3.5d). */
-  const verdicts = signal<ReadonlyMap<string, ImageState>>(new Map());
-  /** The page the frame is on, as a signal: the current page's state is read from `verdicts`. */
-  const page = signal('/');
-  const imageState = computed(
-    () => verdicts.value.get(page.value) ?? NO_IMAGE_STATE,
-  );
-  /** A document sent to its page's render and not answered by that page: unverified until the page answers (3.5d). */
-  interface Unverified {
-    readonly page: string;
-    readonly silent: boolean;
-  }
-  const unverified = signal<ReadonlyMap<string, Unverified>>(new Map());
-  const refused = computed(() => {
-    const merged = new Map<string, Refusal>(refusalsOf(verdicts.value));
-    for (const [key, entry] of unverified.value)
-      if (!merged.has(key))
-        merged.set(key, entry.silent ? 'silent' : 'unverified');
-    return merged;
-  });
-  /** Changes a copy of the unverified documents, which then replaces them. */
-  const changeUnverified = (
-    change: (next: Map<string, Unverified>) => void,
-  ): void => {
-    const next = new Map(unverified.peek());
-    change(next);
-    unverified.value = next;
-  };
-  /** The page answered: the documents sent to its render are verified, or refused by its verdict (3.5d). */
-  const clearPage = (page: string): void =>
-    changeUnverified((next) => {
-      for (const [key, entry] of next)
-        if (entry.page === page) next.delete(key);
-    });
-  const setVerdict = (at: string, state: ImageState): void => {
-    verdicts.value = new Map(verdicts.peek()).set(at, state);
-  };
-  /** The documents each page's last good render read, for a render error (3.5d). */
-  const readBy = new Map<string, readonly string[]>();
-  /** The documents opened from each page's side panel (3.5d). */
-  const openedFrom = new Map<string, Set<string>>();
-  /** The documents a render error of this page refuses: the ones its last good render read, and the ones opened from it. */
-  const pageDocuments = (page: string): readonly string[] => [
-    ...new Set([...(readBy.get(page) ?? []), ...(openedFrom.get(page) ?? [])]),
+  /** The image state of the page the frame is on, from its newest answer (3.5d). */
+  const imageState = signal<ImageState>(NO_IMAGE_STATE);
+  /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
+  let readsOfPage: readonly string[] = [];
+  const openedFromPage = new Set<string>();
+  const failedDocumentsOfPage = (): readonly string[] => [
+    ...new Set([...readsOfPage, ...openedFromPage]),
   ];
+  const renderFailed = computed(() =>
+    imageState.value.kind === 'error' ? imageState.value.documents : [],
+  );
   const update = (patch: Partial<ShellView>): void => {
     view.value = { ...view.value, ...patch };
   };
@@ -214,23 +175,11 @@ export function createShell(deps: ShellDeps): Shell {
 
   const controller = createPreviewController({
     post(message) {
-      // A draft goes to the page on screen: the documents that page reads are unverified until its answer (3.5d).
-      const read = readBy.get(path) ?? [];
-      changeUnverified((next) => {
-        for (const key of Object.keys(message.documents))
-          if (read.includes(key)) next.set(key, { page: path, silent: false });
-      });
       const target = frameWindow();
       if (target !== undefined && previewOrigin !== undefined)
         target.postMessage(message, previewOrigin);
     },
     schedule,
-    // The draft on screen got no answer in time: its documents are silent, and a later edit or ready sends it again (3.5d).
-    onSilent: () =>
-      changeUnverified((next) => {
-        for (const [key, entry] of next)
-          if (entry.page === path) next.set(key, { ...entry, silent: true });
-      }),
   });
 
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
@@ -241,7 +190,9 @@ export function createShell(deps: ShellDeps): Shell {
         watch.answered();
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
-        page.value = event.path;
+        readsOfPage = [];
+        openedFromPage.clear();
+        imageState.value = NO_IMAGE_STATE;
         // Each page answers the overlay again (PHASE-3-DESIGN 5.4 and the page flow): fetch it fresh, not the cached copy.
         void refreshOverlay();
         update({
@@ -256,19 +207,19 @@ export function createShell(deps: ShellDeps): Shell {
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
       case 'rendered':
-        // A placeholder names no document, so every document the render read is refused until a render of this page shows none (3.5d).
-        readBy.set(event.path, event.documents);
-        clearPage(event.path);
-        setVerdict(
-          event.path,
-          event.limits.some(isImagePlaceholderLimit)
-            ? {
-                kind: 'placeholder',
-                documents: event.documents,
-                srcs: event.placeholders,
-              }
-            : NO_IMAGE_STATE,
-        );
+        // Only the newest draft's answer is the preview's state; an older one only updates the document list (3.5d).
+        if (!event.current) {
+          update({ documents: event.documents });
+          return;
+        }
+        readsOfPage = event.documents;
+        imageState.value = event.limits.some(isImagePlaceholderLimit)
+          ? {
+              kind: 'placeholder',
+              documents: event.documents,
+              srcs: event.placeholders,
+            }
+          : NO_IMAGE_STATE;
         update({
           documents: event.documents,
           lastValid: false,
@@ -283,15 +234,12 @@ export function createShell(deps: ShellDeps): Shell {
         });
         return;
       case 'failed':
-        if (event.status === 409) return;
-        clearPage(event.path);
-        // A render error (not a refused draft, 422) refuses every dirty document of the page: the preview shows no fresh render (3.5d).
-        if (event.status !== 422)
-          setVerdict(event.path, {
-            kind: 'error',
-            documents: pageDocuments(event.path),
-            srcs: [],
-          });
+        if (event.status === 409 || !event.current) return;
+        // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders (3.5d).
+        imageState.value =
+          event.status === 422
+            ? NO_IMAGE_STATE
+            : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
         update({
           // A refused draft: the frame keeps the last valid version, and the form marks the fields it names (5.5).
           ...(event.status === 422
@@ -395,14 +343,15 @@ export function createShell(deps: ShellDeps): Shell {
   return {
     view,
     imageState,
-    refused,
-    settled: () => controller.settled(),
+    renderFailed,
     noteOpened(key) {
-      const opened = openedFrom.get(path) ?? new Set<string>();
-      openedFrom.set(path, opened.add(key));
-      const state = verdicts.peek().get(path);
-      if (state?.kind === 'error' && !state.documents.includes(key))
-        setVerdict(path, { ...state, documents: [...state.documents, key] });
+      openedFromPage.add(key);
+      const state = imageState.peek();
+      if (state.kind === 'error' && !state.documents.includes(key))
+        imageState.value = { ...state, documents: [...state.documents, key] };
+    },
+    saveRefused(errors) {
+      update({ draftErrors: errors });
     },
     start() {
       win.addEventListener('message', onMessage);

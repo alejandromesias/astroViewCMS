@@ -82,6 +82,8 @@ export interface DraftMessage {
   /** Document key to its raw value; `null` means deleted in the draft. */
   documents: Record<string, unknown>;
   media: Record<string, MediaInfo>;
+  /** The editor's counter for this draft (3.5d). Optional and additive: the answer to the draft echoes it. */
+  draftId?: number;
 }
 
 /** page -> editor */
@@ -94,6 +96,8 @@ export type PageMessage =
       limits: Limit[];
       /** The render's image placeholders (3.5d). Optional: a bundle built before it existed sends none, and then no field is marked. */
       placeholders?: ImagePlaceholder[];
+      /** The id of the draft this render answers (3.5d). Absent from a bundle built before it existed. */
+      draftId?: number;
       renderMs: number;
     }
   | {
@@ -102,6 +106,8 @@ export type PageMessage =
       status: number;
       message: string;
       errors?: FieldError[];
+      /** The id of the draft this failure answers (3.5d). Absent from a bundle built before it existed. */
+      draftId?: number;
     };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -136,13 +142,15 @@ export function isPageMessage(data: unknown): data is PageMessage {
             data.placeholders.every(
               (item) => isObject(item) && typeof item.src === 'string',
             ))) &&
+        (data.draftId === undefined || typeof data.draftId === 'number') &&
         typeof data.renderMs === 'number'
       );
     case 'preview:error':
       return (
         typeof data.status === 'number' &&
         typeof data.message === 'string' &&
-        (data.errors === undefined || Array.isArray(data.errors))
+        (data.errors === undefined || Array.isArray(data.errors)) &&
+        (data.draftId === undefined || typeof data.draftId === 'number')
       );
     default:
       return false;

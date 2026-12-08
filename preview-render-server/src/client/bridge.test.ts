@@ -316,6 +316,34 @@ describe('startBridge', () => {
     });
   });
 
+  it('answers the newest of two quick drafts with its id, and drops the answer to the older one (3.5d)', async () => {
+    bridge = await setup(PAGE, []);
+    let releaseFirst: (response: Response) => void = () => undefined;
+    bridge.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        releaseFirst = resolve;
+      }),
+    );
+    bridge.fetch.mockResolvedValueOnce(rendered(blocks('<p>second</p>')));
+
+    bridge.post({ ...draft(), draftId: 1 });
+    bridge.post({ ...draft(), draftId: 2 });
+    await vi.waitFor(() =>
+      expect(
+        bridge.sent().filter((message) => message.type === 'preview:rendered'),
+      ).toHaveLength(1),
+    );
+    releaseFirst(rendered(blocks('<p>first</p>')));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const answers = bridge
+      .sent()
+      .filter((message) => message.type === 'preview:rendered');
+    expect(
+      answers.map((message) => (message as { draftId?: number }).draftId),
+    ).toStrictEqual([2]);
+  });
+
   it('passes the placeholders of the render on to the editor, unchanged (3.5d)', async () => {
     bridge = await setup(PAGE, []);
     const placeholders = [{ src: '/images/missing.png' }, { src: '' }];

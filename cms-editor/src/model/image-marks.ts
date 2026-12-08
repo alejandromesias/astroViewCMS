@@ -20,27 +20,6 @@ export const NO_IMAGE_STATE: ImageState = {
   srcs: [],
 };
 
-/** Why Save refuses a dirty document: a render of its page showed a placeholder for an image, the page's render failed, its
- *  draft got no answer in time (`silent`), or its latest value has no answer from the page it belongs to (`unverified`, 3.5d). */
-export type Refusal = 'placeholder' | 'error' | 'silent' | 'unverified';
-
-/** The documents Save refuses, from every page's state: a placeholder's documents, and a failed page's. A render error wins
- *  over a placeholder for the same document. A page that rendered clean refuses none, and keeps the others' refusals. */
-export function refusalsOf(
-  states: ReadonlyMap<string, ImageState>,
-): ReadonlyMap<string, Refusal> {
-  const refusals = new Map<string, Refusal>();
-  for (const state of states.values()) {
-    if (state.kind === 'none') continue;
-    const refusal: Refusal = state.kind === 'error' ? 'error' : 'placeholder';
-    for (const key of state.documents)
-      if (refusals.get(key) !== 'error') refusals.set(key, refusal);
-  }
-  return refusals;
-}
-
-export const NO_REFUSALS: ReadonlyMap<string, Refusal> = new Map();
-
 /** The marks of one document: the non-empty placeholder `src` values, and whether one of the placeholders is empty. */
 export interface ImageMarks {
   readonly srcs: ReadonlySet<string>;

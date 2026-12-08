@@ -1,19 +1,9 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import {
-  imageMissingMessage,
-  renderFailedMessage,
-  silentMessage,
-  unverifiedMessage,
-} from '../api/messages.ts';
+import { renderFailedMessage } from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
-import { NO_REFUSALS, type Refusal } from './image-marks.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
-
-/** The refusals of a page whose render showed a placeholder (or failed), for these documents. */
-const refusedOf = (documents: string[], refusal: Refusal = 'placeholder') =>
-  new Map<string, Refusal>(documents.map((key) => [key, refusal]));
 
 describe('save workflow', () => {
   it('keeps Save disabled for a clean store even when the preview is ready', () => {
@@ -68,7 +58,7 @@ describe('save workflow', () => {
     expect(refresh).toHaveBeenCalledOnce();
     expect(workflow.busy.value).toBe(false);
   });
-  it('refuses a dirty document the render read while it showed a placeholder, and saves the other dirty documents (3.5d)', async () => {
+  it('refuses a document of a page whose newest render failed, and saves the other dirty documents (3.5d)', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
@@ -87,7 +77,7 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      refused: signal(refusedOf(['landing/product'])),
+      renderFailed: signal(['landing/product']),
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -98,38 +88,15 @@ describe('save workflow', () => {
       }),
     );
     expect(workflow.messages.value).toEqual([
-      imageMissingMessage('landing/product'),
+      renderFailedMessage('landing/product'),
       { level: 'ok', text: 'Saved.' },
     ]);
     expect(store.dirtyKeys()).toEqual(['landing/product']);
   });
-  it('sends no save when every dirty document is refused, and says so for each', async () => {
+  it('does not refuse a document because its page shows a placeholder: the preview notice is not a save rule (3.5d)', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
-    const fetchImpl = vi.fn<FetchLike>();
-    const workflow = createSaveWorkflow({
-      store,
-      ready: signal(true),
-      fetchImpl,
-      refused: signal(refusedOf(['landing/product'])),
-      persist: vi.fn(),
-      refresh: vi.fn(async () => undefined),
-    });
-    await workflow.save();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(workflow.messages.value).toEqual([
-      imageMissingMessage('landing/product'),
-    ]);
-    expect(store.dirtyKeys()).toEqual(['landing/product']);
-  });
-  it('saves a refused document once a render shows no placeholder (3.5d)', async () => {
-    const store = createDraftStore();
-    store.open('landing/product', { revision: 'r1', value: 1 });
-    store.set('landing/product', [], 2);
-    const missing = signal<ReadonlyMap<string, Refusal>>(
-      refusedOf(['landing/product']),
-    );
     const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
       init === undefined
         ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
@@ -143,104 +110,51 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      refused: missing,
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
-    await workflow.save();
-    missing.value = NO_REFUSALS;
     await workflow.save();
     expect(workflow.messages.value).toEqual([{ level: 'ok', text: 'Saved.' }]);
     expect(store.dirtyKeys()).toEqual([]);
   });
-  it('refuses each dirty document of the page after a render error, with the render error text (3.5d)', async () => {
+  it('hands the fields a 422 names to the form, and keeps the save message (3.5d)', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
-    const fetchImpl = vi.fn<FetchLike>();
+    const onInvalid = vi.fn();
     const workflow = createSaveWorkflow({
       store,
       ready: signal(true),
-      fetchImpl,
-      refused: signal(refusedOf(['landing/product'], 'error')),
+      fetchImpl: vi.fn<FetchLike>(async () =>
+        Response.json(
+          {
+            error: 'invalid',
+            errors: [
+              {
+                key: 'landing/product',
+                path: ['blocks', 2, 'image'],
+                message: 'choose an image',
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+      onInvalid,
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
     await workflow.save();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(workflow.messages.value).toEqual([
-      renderFailedMessage('landing/product'),
+    expect(onInvalid).toHaveBeenCalledWith([
+      {
+        key: 'landing/product',
+        path: ['blocks', 2, 'image'],
+        message: 'choose an image',
+      },
     ]);
+    expect(workflow.messages.value).toHaveLength(1);
+    expect(workflow.messages.value[0]?.level).toBe('error');
     expect(store.dirtyKeys()).toEqual(['landing/product']);
-  });
-  it('waits for the preview to answer the latest draft before it decides, so an unverified value is not sent (3.5d)', async () => {
-    const store = createDraftStore();
-    store.open('landing/product', { revision: 'r1', value: 1 });
-    store.set('landing/product', [], 2);
-    const refused = signal<ReadonlyMap<string, Refusal>>(NO_REFUSALS);
-    let release: () => void = () => undefined;
-    const settled = new Promise<void>((resolve) => {
-      release = () => resolve();
-    });
-    const fetchImpl = vi.fn<FetchLike>();
-    const workflow = createSaveWorkflow({
-      store,
-      ready: signal(true),
-      fetchImpl,
-      refused,
-      settled: () => settled,
-      persist: vi.fn(),
-      refresh: vi.fn(async () => undefined),
-    });
-    const saving = workflow.save();
-    expect(workflow.busy.value).toBe(true);
-    // The answer to the latest draft shows a placeholder for the page's image.
-    refused.value = refusedOf(['landing/product']);
-    release();
-    await saving;
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(workflow.messages.value).toEqual([
-      imageMissingMessage('landing/product'),
-    ]);
-    expect(workflow.busy.value).toBe(false);
-  });
-  it('refuses a document whose draft got no answer, with the silent message, and releases busy (3.5d)', async () => {
-    const store = createDraftStore();
-    store.open('landing/product', { revision: 'r1', value: 1 });
-    store.set('landing/product', [], 2);
-    const fetchImpl = vi.fn<FetchLike>();
-    const workflow = createSaveWorkflow({
-      store,
-      ready: signal(true),
-      fetchImpl,
-      refused: signal(refusedOf(['landing/product'], 'silent')),
-      persist: vi.fn(),
-      refresh: vi.fn(async () => undefined),
-    });
-    await workflow.save();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(workflow.messages.value).toEqual([silentMessage('landing/product')]);
-    expect(workflow.busy.value).toBe(false);
-    expect(store.dirtyKeys()).toEqual(['landing/product']);
-  });
-  it('refuses a document whose latest value is unverified, with its own message (3.5d)', async () => {
-    const store = createDraftStore();
-    store.open('landing/product', { revision: 'r1', value: 1 });
-    store.set('landing/product', [], 2);
-    const fetchImpl = vi.fn<FetchLike>();
-    const workflow = createSaveWorkflow({
-      store,
-      ready: signal(true),
-      fetchImpl,
-      refused: signal(refusedOf(['landing/product'], 'unverified')),
-      persist: vi.fn(),
-      refresh: vi.fn(async () => undefined),
-    });
-    await workflow.save();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(workflow.messages.value).toEqual([
-      unverifiedMessage('landing/product'),
-    ]);
   });
   it('shows a failed changeset read', async () => {
     const workflow = createSaveWorkflow({

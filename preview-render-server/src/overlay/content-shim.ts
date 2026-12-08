@@ -8,6 +8,7 @@ import { createComponent, renderTemplate } from 'astro/runtime/server/index.js';
 import { hooks } from '../schema/stubs-flavor2.ts';
 import { createContentApi } from './content-api.ts';
 import { markdown } from './markdown-instance.ts';
+import { bundlePublicFiles } from './public-files.ts';
 
 export * from 'astro:content';
 
@@ -18,6 +19,7 @@ const api = createContentApi({
   hooks,
   renderMarkdown: markdown,
   emptyContent: () => createComponent(() => renderTemplate``),
+  publicFiles: bundlePublicFiles,
 });
 
 export const getCollection = api.getCollection;

@@ -1,5 +1,6 @@
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { ChangedDocument, ConflictingDocument } from 'cms-contract';
+import type { FieldError } from 'preview-protocol';
 import {
   type FetchLike,
   getChanges,
@@ -9,31 +10,13 @@ import {
 } from '../api/api.ts';
 import {
   failureMessages,
-  imageMissingMessage,
   type Message,
   publishFailureMessages,
   publishMessages,
   renderFailedMessage,
   saveMessages,
-  silentMessage,
-  unverifiedMessage,
 } from '../api/messages.ts';
 import type { DraftStore } from './draft-store.ts';
-import { NO_REFUSALS, type Refusal } from './image-marks.ts';
-
-/** The message of a refused document, by why it is refused (3.5d). */
-function refusalMessageOf(refusal: Refusal | undefined, key: string): Message {
-  switch (refusal) {
-    case 'error':
-      return renderFailedMessage(key);
-    case 'silent':
-      return silentMessage(key);
-    case 'unverified':
-      return unverifiedMessage(key);
-    default:
-      return imageMissingMessage(key);
-  }
-}
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -55,10 +38,10 @@ export function createSaveWorkflow(deps: {
   readonly store: DraftStore;
   readonly ready: ReadonlySignal<boolean>;
   readonly restored?: ReadonlySignal<boolean>;
-  /** The dirty documents each page refuses, by its last render: a placeholder or a failure (3.5d). */
-  readonly refused?: ReadonlySignal<ReadonlyMap<string, Refusal>>;
-  /** Resolves when the preview has answered the latest draft (3.5d). Undefined: nothing to wait for. */
-  readonly settled?: () => Promise<void>;
+  /** The documents of a page whose newest render failed: not saved, since the preview has no render of their value (3.5d). */
+  readonly renderFailed?: ReadonlySignal<readonly string[]>;
+  /** Marks the fields a save refused with a 422 (5.5). */
+  readonly onInvalid?: (errors: readonly FieldError[]) => void;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
@@ -141,20 +124,16 @@ export function createSaveWorkflow(deps: {
       if (!canSave.peek()) return;
       busy.value = true;
       try {
-        // Save decides on the preview's verdict for the latest values: a value changed since the last render is not sent
-        // unverified (3.5d). A document of a page that shows a placeholder, or failed, is refused; the others are saved.
-        if (deps.settled !== undefined) await deps.settled();
-        const refused = deps.refused?.peek() ?? NO_REFUSALS;
+        const failed = new Set(deps.renderFailed?.peek() ?? []);
         const dirty = [...deps.store.entries()].filter(
           ([, entry]) => entry.dirty,
         );
+        // A document of a page whose newest render failed is not saved: the preview has no render of its value (3.5d).
         const refusals = dirty
-          .filter(([document]) => refused.has(document))
-          .map(([document]) =>
-            refusalMessageOf(refused.get(document), document),
-          );
+          .filter(([document]) => failed.has(document))
+          .map(([document]) => renderFailedMessage(document));
         const changes = dirty
-          .filter(([document]) => !refused.has(document))
+          .filter(([document]) => !failed.has(document))
           .map(([document, entry]) => ({
             document,
             baseRevision: entry.baseRevision,
@@ -169,6 +148,14 @@ export function createSaveWorkflow(deps: {
           if (answer.failure.code === 'conflict')
             for (const conflict of answer.failure.body.documents)
               addConflict(conflict);
+          if (answer.failure.code === 'invalid')
+            deps.onInvalid?.(
+              answer.failure.body.errors.map((issue) => ({
+                key: issue.key,
+                path: [...issue.path],
+                message: issue.message,
+              })),
+            );
           messages.value = [...refusals, ...failureMessages(answer.failure)];
           return;
         }

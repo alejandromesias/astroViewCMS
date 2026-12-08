@@ -2,10 +2,12 @@
 // module's data with the request's draft overlay applied (SYSTEM-DESIGN.md
 // D2, D3, D4, D5, D10). Built as a factory so tests can hand it fakes; the
 // binding to the real module is content-shim.ts.
+
 import posix from 'node:path/posix';
 import type { ImageMetadata } from 'astro';
 import { errorMessage } from '../error-message.ts';
 import type { CollectionInfo, SchemaHooks } from '../schema/stubs-flavor2.ts';
+import { setBundlePlaceholder } from './bundle-placeholder.ts';
 import type { OverlayContext } from './context.ts';
 import { currentOverlay, hasDocument } from './context.ts';
 import { reviveDates } from './dates.ts';
@@ -13,8 +15,9 @@ import type { FieldIssue } from './errors.ts';
 import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
-import { setBundlePlaceholder } from './bundle-placeholder.ts';
 import { addPlaceholder, placeholderOf } from './placeholder.ts';
+import type { PublicFiles } from './public-files.ts';
+import { publicImageErrors } from './public-images.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
 export const DRAFT = Symbol.for('preview-render-server.draft');
@@ -53,12 +56,14 @@ export interface ContentApiDeps {
   renderMarkdown?: (entry: Loose) => Promise<Loose>;
   /** What a draft MDX body renders when there is nothing saved to show. */
   emptyContent: () => Loose;
+  /** The public files and public-image schemas a save checks against (3.5d). */
+  publicFiles: PublicFiles;
 }
 
 const BODY_EXTENSIONS = new Set(['md', 'mdx', 'markdown']);
 
 export function createContentApi(deps: ContentApiDeps) {
-  const { real, collections, images, hooks } = deps;
+  const { real, collections, images, hooks, publicFiles } = deps;
   const placeholder = placeholderOf(images);
   // The image service reads the bundle's placeholder for an empty `src` (3.4f); this API has the bundle's images.
   setBundlePlaceholder(placeholder);
@@ -348,6 +353,18 @@ export function createContentApi(deps: ContentApiDeps) {
             raw,
             await real.getEntry(split.collection, split.id),
           );
+          // A field the site marks as a public image names a file under public/ (3.5d).
+          for (const error of publicImageErrors(
+            raw,
+            publicFiles.schemaOf(split.collection),
+            publicFiles.exists,
+          ))
+            errors.push({
+              key,
+              path: error.path,
+              message: error.message,
+              kind: 'invalid',
+            });
         } catch (error) {
           if (error instanceof DraftError)
             errors.push(...error.issues.map((issue) => ({ key, ...issue })));

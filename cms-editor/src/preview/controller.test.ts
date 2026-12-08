@@ -29,15 +29,6 @@ function fakeTimer() {
   };
 }
 
-/** Runs the timers scheduled for this delay only, so the pause and the answer bound are told apart. */
-function fireAt(timer: ReturnType<typeof fakeTimer>, ms: number): void {
-  for (const item of timer.queued)
-    if (!item.cancelled && !item.done && item.ms === ms) {
-      item.done = true;
-      item.run();
-    }
-}
-
 function setup(pauseMs?: number) {
   const timer = fakeTimer();
   const post = vi.fn<(message: DraftMessage) => void>();
@@ -65,6 +56,7 @@ describe('createPreviewController', () => {
       protocol: 2,
       documents: { 'blog/x': { title: 'T' } },
       media: {},
+      draftId: 1,
     });
   });
 
@@ -114,120 +106,63 @@ describe('createPreviewController', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('holds a change made while a draft is in flight, and sends it when that draft is answered (3.5d)', () => {
+  it('numbers each draft from a counter, and an answer to an older draft is not current (3.5d)', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
-    fireAt(timer, DRAFT_PAUSE_MS);
-    controller.setEnvelope({ documents: { a: 2 }, media: {} });
-    expect(
-      timer.queued.filter(
-        (item) => item.ms === DRAFT_PAUSE_MS && !item.cancelled && !item.done,
-      ),
-    ).toHaveLength(0);
-    fireAt(timer, DRAFT_PAUSE_MS);
-    expect(post).toHaveBeenCalledOnce();
-    controller.handle({
-      type: 'preview:rendered',
-      path: '/blog',
-      documents: [],
-      limits: [],
-      renderMs: 1,
-    });
-    fireAt(timer, DRAFT_PAUSE_MS);
-    expect(post).toHaveBeenCalledTimes(2);
-    expect(post.mock.calls[1]?.[0].documents).toStrictEqual({ a: 2 });
-  });
-
-  it('settles when the page has answered the latest envelope, not before (3.5d)', async () => {
-    const { timer, controller } = setup();
-    const settled = vi.fn();
-    controller.setEnvelope({ documents: { a: 1 }, media: {} });
-    const pending = controller.settled().then(settled);
-    await Promise.resolve();
-    expect(settled).not.toHaveBeenCalled();
     timer.fire();
-    controller.handle({
-      type: 'preview:error',
-      path: '/blog',
-      status: 500,
-      message: 'x',
-    });
-    await pending;
-    expect(settled).toHaveBeenCalledOnce();
-  });
-
-  it('treats a draft with no answer within the bound as silent, releases settled, and sends again on a later change (3.5d)', async () => {
-    const timer = fakeTimer();
-    const post = vi.fn<(message: DraftMessage) => void>();
-    const onSilent = vi.fn();
-    const controller = createPreviewController({
-      post,
-      schedule: timer.schedule,
-      pauseMs: 10,
-      answerBoundMs: 1000,
-      onSilent,
-    });
-    controller.setEnvelope({ documents: { a: 1 }, media: {} });
-    fireAt(timer, 10);
-    expect(post).toHaveBeenCalledOnce();
-    const settled = vi.fn();
-    const pending = controller.settled().then(settled);
-    await Promise.resolve();
-    expect(settled).not.toHaveBeenCalled();
-    fireAt(timer, 1000);
-    await pending;
-    expect(onSilent).toHaveBeenCalledOnce();
     controller.setEnvelope({ documents: { a: 2 }, media: {} });
-    fireAt(timer, 10);
-    expect(post).toHaveBeenCalledTimes(2);
-    expect(post.mock.calls[1]?.[0].documents).toStrictEqual({ a: 2 });
-  });
-
-  it('does not call a draft silent when its answer comes within the bound (3.5d)', () => {
-    const timer = fakeTimer();
-    const onSilent = vi.fn();
-    const controller = createPreviewController({
-      post: vi.fn(),
-      schedule: timer.schedule,
-      pauseMs: 10,
-      answerBoundMs: 1000,
-      onSilent,
-    });
-    controller.setEnvelope({ documents: { a: 1 }, media: {} });
-    fireAt(timer, 10);
-    controller.handle({
+    timer.fire();
+    expect(post.mock.calls.map((call) => call[0].draftId)).toStrictEqual([
+      1, 2,
+    ]);
+    const older = controller.handle({
       type: 'preview:rendered',
       path: '/blog',
       documents: [],
       limits: [],
       renderMs: 1,
+      draftId: 1,
     });
-    fireAt(timer, 1000);
-    expect(onSilent).not.toHaveBeenCalled();
+    const newest = controller.handle({
+      type: 'preview:rendered',
+      path: '/blog',
+      documents: [],
+      limits: [],
+      renderMs: 1,
+      draftId: 2,
+    });
+    expect(older).toMatchObject({ kind: 'rendered', current: false });
+    expect(newest).toMatchObject({ kind: 'rendered', current: true });
   });
 
-  it('does not call the old draft silent after a ready of the page that replaces it (3.5d)', () => {
-    const timer = fakeTimer();
-    const onSilent = vi.fn();
-    const controller = createPreviewController({
-      post: vi.fn(),
-      schedule: timer.schedule,
-      pauseMs: 10,
-      answerBoundMs: 1000,
-      onSilent,
-    });
-    controller.setEnvelope({ documents: { a: 1 }, media: {} });
-    fireAt(timer, 10);
-    controller.handle({ type: 'preview:ready', path: '/shop', protocol: 2 });
-    fireAt(timer, 1000);
-    expect(onSilent).not.toHaveBeenCalled();
-  });
-
-  it('settles at once when nothing is in flight or waiting (3.5d)', async () => {
+  it('an answer without an id, from a bundle built before ids, is current (3.5d)', () => {
     const { controller } = setup();
-    const settled = vi.fn();
-    await controller.settled().then(settled);
-    expect(settled).toHaveBeenCalledOnce();
+    expect(
+      controller.handle({
+        type: 'preview:error',
+        path: '/blog',
+        status: 500,
+        message: 'x',
+      }),
+    ).toMatchObject({ kind: 'failed', current: true });
+  });
+
+  it('after a ready, an answer to a draft sent before it is not current (3.5d)', () => {
+    const { timer, post, controller } = setup();
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    timer.fire();
+    expect(post).toHaveBeenCalledOnce();
+    controller.handle({ type: 'preview:ready', path: '/shop', protocol: 2 });
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+        draftId: 1,
+      }),
+    ).toMatchObject({ kind: 'rendered', current: false });
   });
 
   it('reads a render: its page, its documents without a non-string entry, and its time', () => {
@@ -247,6 +182,7 @@ describe('createPreviewController', () => {
       limits: [],
       placeholders: [],
       renderMs: 12,
+      current: true,
     });
   });
 
@@ -268,6 +204,7 @@ describe('createPreviewController', () => {
       limits: ['image-placeholder'],
       placeholders: ['/images/x.png', ''],
       renderMs: 3,
+      current: true,
     });
     expect(
       controller.handle({
@@ -297,6 +234,7 @@ describe('createPreviewController', () => {
       limits: ['image-placeholder'],
       placeholders: [],
       renderMs: 3,
+      current: true,
     });
   });
 
@@ -314,6 +252,7 @@ describe('createPreviewController', () => {
       path: '/blog',
       status: 503,
       message: 'down',
+      current: true,
     });
   });
 
@@ -334,6 +273,7 @@ describe('createPreviewController', () => {
       status: 422,
       message: 'A draft does not fit its schema',
       errors,
+      current: true,
     });
   });
 

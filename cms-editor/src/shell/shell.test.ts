@@ -1,24 +1,10 @@
 // @vitest-environment happy-dom
-import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
-import type { FetchLike } from '../api/api.ts';
-import { imageMissingMessage } from '../api/messages.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
-import { createSaveWorkflow } from '../model/save-workflow.ts';
-import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { en } from '../strings/en.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
-
-/** Runs the draft pauses that are due, and no other timer: the answer bound of a draft stays unrun. */
-function firePauses(h: Harness): void {
-  for (const timer of h.timers)
-    if (!timer.cancelled && !timer.done && timer.ms === DRAFT_PAUSE_MS) {
-      timer.done = true;
-      timer.run();
-    }
-}
 
 interface Reply {
   readonly status: number;
@@ -417,6 +403,7 @@ describe('the shell and the node', () => {
         protocol: 2,
         documents: { 'blog/a': { title: 'Saved' } },
         media: {},
+        draftId: 1,
       },
       ORIGIN,
     );
@@ -517,11 +504,6 @@ describe('the shell and the frame', () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
-    });
     const rendered = (documents: string[], limits: string[], srcs?: string[]) =>
       h.deliver({
         source: h.frame,
@@ -560,161 +542,10 @@ describe('the shell and the frame', () => {
     });
   });
 
-  it('keeps a document unverified after the frame moves on, and verifies only the page that reads it (3.5d)', async () => {
-    const store = createDraftStore();
-    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
-    store.set('blog/a', ['title'], 'A edited');
-    store.open('shop/b', { revision: 'r2', value: { title: 'B' } });
-    store.set('shop/b', ['title'], 'B edited');
-    const h = harness({ status: statusBody('ready'), drafts: store });
-    h.shell.start();
-    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    const deliver = (data: unknown) =>
-      h.deliver({ source: h.frame, origin: ORIGIN, data });
-    const sendDue = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      firePauses(h);
-    };
-    // Each page renders once, so the shell knows what it reads.
-    deliver({ type: 'preview:ready', path: '/shop', protocol: 2 });
-    deliver({
-      type: 'preview:rendered',
-      path: '/shop',
-      documents: ['shop/b'],
-      limits: [],
-      renderMs: 1,
-    });
-    deliver({ type: 'preview:ready', path: '/blog', protocol: 2 });
-    deliver({
-      type: 'preview:rendered',
-      path: '/blog',
-      documents: ['blog/a'],
-      limits: [],
-      renderMs: 1,
-    });
-    // The draft goes to the blog page, whose answer never comes: the frame moves on to shop.
-    await sendDue();
-    deliver({ type: 'preview:ready', path: '/shop', protocol: 2 });
-    await sendDue();
-    deliver({
-      type: 'preview:rendered',
-      path: '/shop',
-      documents: ['shop/b'],
-      limits: [],
-      renderMs: 1,
-    });
-    expect(h.shell.refused.value).toEqual(new Map([['blog/a', 'unverified']]));
-  });
-
-  it('keeps a page refusal when another page renders clean, so only the other page is clean (3.5d)', async () => {
-    const h = harness({ status: statusBody('ready') });
-    h.shell.start();
-    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    const deliver = (data: unknown) =>
-      h.deliver({ source: h.frame, origin: ORIGIN, data });
-    deliver({ type: 'preview:ready', path: '/blog', protocol: 2 });
-    deliver({
-      type: 'preview:rendered',
-      path: '/blog',
-      documents: ['blog/a'],
-      limits: ['image-placeholder'],
-      placeholders: [{ src: '' }],
-      renderMs: 4,
-    });
-    deliver({ type: 'preview:ready', path: '/shop', protocol: 2 });
-    deliver({
-      type: 'preview:rendered',
-      path: '/shop',
-      documents: ['shop/x'],
-      limits: [],
-      renderMs: 4,
-    });
-    expect(h.shell.refused.value).toEqual(new Map([['blog/a', 'placeholder']]));
-    expect(h.shell.imageState.value.kind).toBe('none');
-  });
-
-  it('sends a Save that excludes the document of the page that refuses it, and sends the dirty document of the clean page (3.5d)', async () => {
-    const store = createDraftStore();
-    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
-    store.set('blog/a', ['title'], 'A edited');
-    store.open('shop/b', { revision: 'r2', value: { title: 'B' } });
-    store.set('shop/b', ['title'], 'B edited');
-    const h = harness({ status: statusBody('ready'), drafts: store });
-    h.shell.start();
-    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    const deliver = (data: unknown) =>
-      h.deliver({ source: h.frame, origin: ORIGIN, data });
-    deliver({ type: 'preview:ready', path: '/blog', protocol: 2 });
-    deliver({
-      type: 'preview:rendered',
-      path: '/blog',
-      documents: ['blog/a'],
-      limits: ['image-placeholder'],
-      placeholders: [{ src: '' }],
-      renderMs: 4,
-    });
-    deliver({ type: 'preview:ready', path: '/shop', protocol: 2 });
-    deliver({
-      type: 'preview:rendered',
-      path: '/shop',
-      documents: ['shop/b'],
-      limits: [],
-      renderMs: 4,
-    });
-    // The shell posts the latest envelope (the timer fires it), and the page answers it: Save may then decide.
-    h.fireTimers();
-    deliver({
-      type: 'preview:rendered',
-      path: '/shop',
-      documents: ['shop/b'],
-      limits: [],
-      renderMs: 4,
-    });
-    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
-      init === undefined
-        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
-        : Response.json({
-            revisions: { 'shop/b': 'r3' },
-            warnings: [],
-            rebuild: false,
-          }),
-    );
-    const workflow = createSaveWorkflow({
-      store,
-      ready: signal(true),
-      fetchImpl,
-      refused: h.shell.refused,
-      settled: () => h.shell.settled(),
-      persist: vi.fn(),
-      refresh: vi.fn(async () => undefined),
-    });
-    await workflow.save();
-    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBe(
-      JSON.stringify({
-        changes: [
-          {
-            document: 'shop/b',
-            baseRevision: 'r2',
-            data: { title: 'B edited' },
-          },
-        ],
-      }),
-    );
-    expect(workflow.messages.value).toEqual([
-      imageMissingMessage('blog/a'),
-      { level: 'ok', text: 'Saved.' },
-    ]);
-  });
-
   it('keeps the placeholder notice and the refusal for a bundle that names no src, with no src to mark (3.5d)', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
     await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: { type: 'preview:ready', path: '/blog', protocol: 2 },
-    });
     h.deliver({
       source: h.frame,
       origin: ORIGIN,
@@ -873,21 +704,10 @@ describe('the shell and the frame', () => {
         protocol: 2,
         documents: { 'blog/a': { title: 'Saved' } },
         media: {},
+        draftId: 1,
       },
       ORIGIN,
     );
-    // The page answers the draft in flight first: only then is the next change sent (3.5d).
-    h.deliver({
-      source: h.frame,
-      origin: ORIGIN,
-      data: {
-        type: 'preview:rendered',
-        path: '/',
-        documents: ['blog/a'],
-        limits: [],
-        renderMs: 1,
-      },
-    });
     store.set('blog/a', ['title'], 'Draft');
     h.shell.draftsChanged();
     h.fireTimers();
@@ -897,6 +717,7 @@ describe('the shell and the frame', () => {
         protocol: 2,
         documents: { 'blog/a': { title: 'Draft' } },
         media: {},
+        draftId: 2,
       },
       ORIGIN,
     );

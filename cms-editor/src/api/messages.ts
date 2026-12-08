@@ -70,39 +70,11 @@ export function saveMessages(body: SaveBody): Message[] {
   return [saved, ...warnings];
 }
 
-/** The refusal of a dirty document that the page's last render read while it showed a placeholder for an image (3.5d). The
- *  document is kept as a draft; the next render without a placeholder lifts the refusal. */
-export function imageMissingMessage(key: string): Message {
-  return at(
-    'error',
-    'Not saved: an image is missing on this page. Set the image, then save again.',
-    key,
-  );
-}
-
 /** The refusal of a dirty document of a page whose render failed (3.5d): Save waits until the page renders again. */
 export function renderFailedMessage(key: string): Message {
   return at(
     'error',
     "the preview can't render this page with your changes; Save is blocked until it renders",
-    key,
-  );
-}
-
-/** The refusal of a dirty document whose draft the preview did not answer in time (3.5d): Save waits for the preview. */
-export function silentMessage(key: string): Message {
-  return at(
-    'error',
-    'the preview did not answer; Save is blocked until it does',
-    key,
-  );
-}
-
-/** The refusal of a dirty document whose latest value its page has not answered (3.5d): it stays refused until that page does. */
-export function unverifiedMessage(key: string): Message {
-  return at(
-    'error',
-    'this change has not been checked by its page; Save is blocked until it is',
     key,
   );
 }

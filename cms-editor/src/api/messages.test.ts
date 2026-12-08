@@ -9,14 +9,11 @@ import {
   changeMessage,
   failureMessages,
   failureText,
-  imageMissingMessage,
   publishFailureMessages,
   publishMessages,
   renderFailedMessage,
   saveMessages,
-  silentMessage,
   statusMessages,
-  unverifiedMessage,
 } from './messages.ts';
 
 describe('changeMessage', () => {
@@ -56,33 +53,6 @@ async function failureOf(answer: () => Promise<Response>): Promise<ApiFailure> {
 /** The failure of a save answered with this status and JSON body. */
 const refusedWith = (status: number, body: unknown) =>
   failureOf(async () => Response.json(body, { status }));
-
-describe('imageMissingMessage', () => {
-  it('refuses the document next to its form, and says an image is missing on this page (3.5d)', () => {
-    expect(imageMissingMessage('landing/product')).toEqual({
-      level: 'error',
-      text: 'Not saved: an image is missing on this page. Set the image, then save again.',
-      field: 'landing/product',
-    });
-  });
-});
-
-describe('silentMessage and unverifiedMessage (3.5d)', () => {
-  it('says the preview did not answer, next to the document, and that Save waits for it', () => {
-    expect(silentMessage('landing/product')).toEqual({
-      level: 'error',
-      text: 'the preview did not answer; Save is blocked until it does',
-      field: 'landing/product',
-    });
-  });
-  it('says the change has not been checked by its page, next to the document', () => {
-    expect(unverifiedMessage('landing/product')).toEqual({
-      level: 'error',
-      text: 'this change has not been checked by its page; Save is blocked until it is',
-      field: 'landing/product',
-    });
-  });
-});
 
 describe('renderFailedMessage', () => {
   it('refuses the document next to its form, and says the preview cannot render the page (3.5d)', () => {
