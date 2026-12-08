@@ -56,6 +56,7 @@ describe('priming', () => {
       path: '/landing/home-v2',
       documents: BUILT_READS,
       limits: [],
+      placeholders: [],
       renderMs: expect.any(Number),
     });
     expect(count(preview, 'preview:rendered')).toBe(1);
