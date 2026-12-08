@@ -248,6 +248,14 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** a browser test adds a cta block with no image and Save refuses it with the field named; a test that a document with a valid image saves; a test that a required subtitle left empty still saves; a browser test that the empty cta image gets the field mark, and that a placeholder with no matching field marks the document only.
 - **If 3.5d slips,** the alpha notes say: "an empty image path saves and then fails the publish build" (the case today, not new with 3.4c).
 
+#### 3.5e Render-error click path: Save unreachable after a render error — follow-up to 3.5d (PR 129), blocker for 3.9a · `[build]`
+
+- *(Architect, on PR 129.)* In the browser, after a render error, the Save click never reaches the button, and no mouse events reach the page. Likely an element covers the editor: an error overlay, a frozen-preview layer, a backdrop, or the frame resized over the shell. If it covers the whole editor, every render error blocks editing until reload, and that may predate 3.5d.
+- **Steps:** (1) In the render-error browser test, record `document.elementFromPoint` at the Save button centre, and the computed `pointer-events` and `z-index` of that element and its ancestors; do the same at a form field and at the side panel. (2) Fix the covering element (most likely `pointer-events: none` on the overlay, or a size or position fix). Check whether `main` before 3.5d shows the same after a render error, and record "pre-existing" or "new".
+- **Done when:** a browser test clicks Save after a render error and sees the refusal message; a second browser test clicks a form field after a render error and types.
+- **If it cannot be fixed before 3.9a,** the alpha notes give the scope found in step (1).
+- Starts after 3.5d merges.
+
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
