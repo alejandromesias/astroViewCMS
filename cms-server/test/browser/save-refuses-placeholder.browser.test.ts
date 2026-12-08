@@ -21,6 +21,7 @@ interface Target {
 }
 const PRODUCT: Target = { page: 'landing/product', path: '/landing/product' };
 const HOME: Target = { page: 'landing/home-v2', path: '/landing/home-v2' };
+const BLOG: Target = { page: 'blog/blog-1', path: '/blog/blog-1' };
 const PLACEHOLDER = 'image missing, placeholder shown';
 const REFUSED = 'Not saved: an image is missing on this page.';
 const CTA_IMAGE = '/images/cta.png';
@@ -272,6 +273,72 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await browserExpect(page.getByText(REFUSED)).toBeVisible();
         expect(saves).toEqual([]);
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
+
+  it("sends a Save that excludes page A's refused document after the frame goes to page B, and includes B's dirty document (3.5d)", async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        const saves: string[] = [];
+        page.on('request', (request) => {
+          if (
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes')
+          )
+            saves.push(request.postData() ?? '');
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await openPage(page, previewOrigin);
+
+        const cta = await addBlock(page, 'cta');
+        await fieldIn(cta, 'title').fill('Refused cta');
+        await fieldIn(cta, 'content').fill('Refused cta content');
+        await browserExpect(placeholderLine(page)).toBeVisible();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await browserExpect(page.getByText(REFUSED)).toBeVisible();
+        expect(saves).toEqual([]);
+
+        // The frame goes to page B, which renders clean. Page A's refusal stays.
+        await frameOf(page, previewOrigin).evaluate((next) => {
+          location.assign(next);
+        }, BLOG.path);
+        await frameOf(page, previewOrigin).waitForURL(`**${BLOG.path}`);
+        await statusLine(
+          page,
+          new RegExp(`^Rendered ${BLOG.path} in `),
+        ).waitFor();
+        await browserExpect(placeholderLine(page)).toHaveCount(0);
+        await page
+          .locator('aside li', { hasText: BLOG.page })
+          .getByRole('button')
+          .click();
+        await page
+          .getByRole('heading', { name: `Editing ${BLOG.page}` })
+          .waitFor();
+        await fieldIn(page.locator('section.form'), 'title').fill(
+          'Edited blog',
+        );
+
+        // Save waits for the page to answer the edit: B's dirty document is sent, A's is not.
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await browserExpect(
+          page.getByText('Saved.', { exact: true }),
+        ).toBeVisible();
+        expect(saves).toHaveLength(1);
+        const sent: { changes: { document: string }[] } = JSON.parse(
+          saves[0] ?? '{}',
+        );
+        expect(sent.changes.map((change) => change.document)).toEqual([
+          BLOG.page,
+        ]);
         expect(pageErrors).toEqual([]);
       } finally {
         await context.close();
