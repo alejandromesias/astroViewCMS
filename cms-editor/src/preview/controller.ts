@@ -15,6 +15,9 @@ import {
 
 /** The pause after the last change, before the overlay is sent. */
 export const DRAFT_PAUSE_MS = 120;
+/** How long a draft may wait for its answer. The render route answers within its own timeouts (10 s render, 30 s step), so a
+ *  later answer does not come: after this bound the draft is silent and its documents stay unverified (3.5d). */
+const ANSWER_BOUND_MS = 60_000;
 
 /** The envelope the bridge renders with: the documents (a null value is a deletion) and the media, as the editor sends them. */
 interface Envelope {
@@ -51,6 +54,10 @@ export interface PreviewControllerOptions {
   readonly schedule: (run: () => void, ms: number) => () => void;
   /** The pause before a send. Defaults to DRAFT_PAUSE_MS. */
   readonly pauseMs?: number;
+  /** The bound on a draft's answer. Defaults to ANSWER_BOUND_MS. */
+  readonly answerBoundMs?: number;
+  /** Called when the draft in flight gets no answer within the bound (3.5d). */
+  readonly onSilent?: () => void;
 }
 
 export interface PreviewController {
@@ -65,9 +72,17 @@ export interface PreviewController {
 export function createPreviewController(
   options: PreviewControllerOptions,
 ): PreviewController {
-  const { post, schedule, pauseMs = DRAFT_PAUSE_MS } = options;
+  const {
+    post,
+    schedule,
+    pauseMs = DRAFT_PAUSE_MS,
+    answerBoundMs = ANSWER_BOUND_MS,
+    onSilent,
+  } = options;
   let envelope: Envelope = { documents: {}, media: {} };
   let cancelSend: (() => void) | undefined;
+  /** The bound on the answer of the draft in flight: when it elapses with no answer, the draft is silent (3.5d). */
+  let cancelBound: (() => void) | undefined;
   /** Set by a page whose protocol does not match: nothing is sent to it. */
   let mismatched = false;
   /** A draft is sent and its answer has not come. Only one is in flight, so an answer belongs to the draft it answers (3.5d). */
@@ -82,11 +97,33 @@ export function createPreviewController(
     return mismatched || (!inFlight && !waiting && cancelSend === undefined);
   }
 
-  function wakeIfSettled(): void {
-    if (!isSettled()) return;
+  function wakeAll(): void {
     const waiters = settledWaiters;
     settledWaiters = [];
     for (const wake of waiters) wake();
+  }
+
+  function wakeIfSettled(): void {
+    if (isSettled()) wakeAll();
+  }
+
+  function cancelAnswerBound(): void {
+    cancelBound?.();
+    cancelBound = undefined;
+  }
+
+  /** The draft in flight got no answer within the bound: it is silent. Its documents stay unverified (the shell says so); a
+   *  change made later, or a ready, sends the draft again. The settled calls wake now, so Save does not wait for a resend. */
+  function silent(): void {
+    cancelBound = undefined;
+    if (!inFlight) return;
+    inFlight = false;
+    onSilent?.();
+    if (waiting) {
+      waiting = false;
+      sendLater();
+    }
+    wakeAll();
   }
 
   function send(): void {
@@ -101,6 +138,8 @@ export function createPreviewController(
     }
     inFlight = true;
     waiting = false;
+    cancelAnswerBound();
+    cancelBound = schedule(silent, answerBoundMs);
     post({
       type: 'preview:draft',
       protocol: PROTOCOL_VERSION,
@@ -116,6 +155,7 @@ export function createPreviewController(
 
   /** The page answered the draft in flight: a change that waited is sent after the pause, and the settled calls may wake. */
   function answered(): void {
+    cancelAnswerBound();
     inFlight = false;
     if (waiting) {
       waiting = false;
@@ -143,6 +183,7 @@ export function createPreviewController(
         mismatched = mismatch !== null;
         // A page that (re)loaded answers no draft of the old one: nothing is in flight to it.
         inFlight = false;
+        cancelAnswerBound();
         if (mismatch !== null) {
           wakeIfSettled();
           return { kind: 'mismatch', path: data.path };

@@ -1,7 +1,12 @@
 import { signal } from '@preact/signals';
 import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
-import { imageMissingMessage, renderFailedMessage } from '../api/messages.ts';
+import {
+  imageMissingMessage,
+  renderFailedMessage,
+  silentMessage,
+  unverifiedMessage,
+} from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
 import { NO_REFUSALS, type Refusal } from './image-marks.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
@@ -198,6 +203,44 @@ describe('save workflow', () => {
       imageMissingMessage('landing/product'),
     ]);
     expect(workflow.busy.value).toBe(false);
+  });
+  it('refuses a document whose draft got no answer, with the silent message, and releases busy (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      refused: signal(refusedOf(['landing/product'], 'silent')),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([silentMessage('landing/product')]);
+    expect(workflow.busy.value).toBe(false);
+    expect(store.dirtyKeys()).toEqual(['landing/product']);
+  });
+  it('refuses a document whose latest value is unverified, with its own message (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      refused: signal(refusedOf(['landing/product'], 'unverified')),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([
+      unverifiedMessage('landing/product'),
+    ]);
   });
   it('shows a failed changeset read', async () => {
     const workflow = createSaveWorkflow({

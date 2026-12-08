@@ -14,7 +14,9 @@ import {
   publishMessages,
   renderFailedMessage,
   saveMessages,
+  silentMessage,
   statusMessages,
+  unverifiedMessage,
 } from './messages.ts';
 
 describe('changeMessage', () => {
@@ -60,6 +62,23 @@ describe('imageMissingMessage', () => {
     expect(imageMissingMessage('landing/product')).toEqual({
       level: 'error',
       text: 'Not saved: an image is missing on this page. Set the image, then save again.',
+      field: 'landing/product',
+    });
+  });
+});
+
+describe('silentMessage and unverifiedMessage (3.5d)', () => {
+  it('says the preview did not answer, next to the document, and that Save waits for it', () => {
+    expect(silentMessage('landing/product')).toEqual({
+      level: 'error',
+      text: 'the preview did not answer; Save is blocked until it does',
+      field: 'landing/product',
+    });
+  });
+  it('says the change has not been checked by its page, next to the document', () => {
+    expect(unverifiedMessage('landing/product')).toEqual({
+      level: 'error',
+      text: 'this change has not been checked by its page; Save is blocked until it is',
       field: 'landing/product',
     });
   });

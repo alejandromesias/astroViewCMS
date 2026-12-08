@@ -89,6 +89,24 @@ export function renderFailedMessage(key: string): Message {
   );
 }
 
+/** The refusal of a dirty document whose draft the preview did not answer in time (3.5d): Save waits for the preview. */
+export function silentMessage(key: string): Message {
+  return at(
+    'error',
+    'the preview did not answer; Save is blocked until it does',
+    key,
+  );
+}
+
+/** The refusal of a dirty document whose latest value its page has not answered (3.5d): it stays refused until that page does. */
+export function unverifiedMessage(key: string): Message {
+  return at(
+    'error',
+    'this change has not been checked by its page; Save is blocked until it is',
+    key,
+  );
+}
+
 /** The messages of a failed request. A 409 `conflict` names each document, which the page answers with its reload and keep buttons. */
 export function failureMessages(failure: ApiFailure): Message[] {
   if (failure.code === undefined) return [at('error', plainText(failure))];

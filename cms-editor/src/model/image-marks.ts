@@ -20,8 +20,9 @@ export const NO_IMAGE_STATE: ImageState = {
   srcs: [],
 };
 
-/** Why Save refuses a dirty document: a render of its page showed a placeholder for an image, or the page's render failed. */
-export type Refusal = 'placeholder' | 'error';
+/** Why Save refuses a dirty document: a render of its page showed a placeholder for an image, the page's render failed, its
+ *  draft got no answer in time (`silent`), or its latest value has no answer from the page it belongs to (`unverified`, 3.5d). */
+export type Refusal = 'placeholder' | 'error' | 'silent' | 'unverified';
 
 /** The documents Save refuses, from every page's state: a placeholder's documents, and a failed page's. A render error wins
  *  over a placeholder for the same document. A page that rendered clean refuses none, and keeps the others' refusals. */

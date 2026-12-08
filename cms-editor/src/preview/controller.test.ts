@@ -29,6 +29,15 @@ function fakeTimer() {
   };
 }
 
+/** Runs the timers scheduled for this delay only, so the pause and the answer bound are told apart. */
+function fireAt(timer: ReturnType<typeof fakeTimer>, ms: number): void {
+  for (const item of timer.queued)
+    if (!item.cancelled && !item.done && item.ms === ms) {
+      item.done = true;
+      item.run();
+    }
+}
+
 function setup(pauseMs?: number) {
   const timer = fakeTimer();
   const post = vi.fn<(message: DraftMessage) => void>();
@@ -108,10 +117,14 @@ describe('createPreviewController', () => {
   it('holds a change made while a draft is in flight, and sends it when that draft is answered (3.5d)', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: { a: 1 }, media: {} });
-    timer.fire();
+    fireAt(timer, DRAFT_PAUSE_MS);
     controller.setEnvelope({ documents: { a: 2 }, media: {} });
-    expect(timer.queued).toHaveLength(1);
-    timer.fire();
+    expect(
+      timer.queued.filter(
+        (item) => item.ms === DRAFT_PAUSE_MS && !item.cancelled && !item.done,
+      ),
+    ).toHaveLength(0);
+    fireAt(timer, DRAFT_PAUSE_MS);
     expect(post).toHaveBeenCalledOnce();
     controller.handle({
       type: 'preview:rendered',
@@ -120,7 +133,7 @@ describe('createPreviewController', () => {
       limits: [],
       renderMs: 1,
     });
-    timer.fire();
+    fireAt(timer, DRAFT_PAUSE_MS);
     expect(post).toHaveBeenCalledTimes(2);
     expect(post.mock.calls[1]?.[0].documents).toStrictEqual({ a: 2 });
   });
@@ -141,6 +154,73 @@ describe('createPreviewController', () => {
     });
     await pending;
     expect(settled).toHaveBeenCalledOnce();
+  });
+
+  it('treats a draft with no answer within the bound as silent, releases settled, and sends again on a later change (3.5d)', async () => {
+    const timer = fakeTimer();
+    const post = vi.fn<(message: DraftMessage) => void>();
+    const onSilent = vi.fn();
+    const controller = createPreviewController({
+      post,
+      schedule: timer.schedule,
+      pauseMs: 10,
+      answerBoundMs: 1000,
+      onSilent,
+    });
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    fireAt(timer, 10);
+    expect(post).toHaveBeenCalledOnce();
+    const settled = vi.fn();
+    const pending = controller.settled().then(settled);
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+    fireAt(timer, 1000);
+    await pending;
+    expect(onSilent).toHaveBeenCalledOnce();
+    controller.setEnvelope({ documents: { a: 2 }, media: {} });
+    fireAt(timer, 10);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1]?.[0].documents).toStrictEqual({ a: 2 });
+  });
+
+  it('does not call a draft silent when its answer comes within the bound (3.5d)', () => {
+    const timer = fakeTimer();
+    const onSilent = vi.fn();
+    const controller = createPreviewController({
+      post: vi.fn(),
+      schedule: timer.schedule,
+      pauseMs: 10,
+      answerBoundMs: 1000,
+      onSilent,
+    });
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    fireAt(timer, 10);
+    controller.handle({
+      type: 'preview:rendered',
+      path: '/blog',
+      documents: [],
+      limits: [],
+      renderMs: 1,
+    });
+    fireAt(timer, 1000);
+    expect(onSilent).not.toHaveBeenCalled();
+  });
+
+  it('does not call the old draft silent after a ready of the page that replaces it (3.5d)', () => {
+    const timer = fakeTimer();
+    const onSilent = vi.fn();
+    const controller = createPreviewController({
+      post: vi.fn(),
+      schedule: timer.schedule,
+      pauseMs: 10,
+      answerBoundMs: 1000,
+      onSilent,
+    });
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    fireAt(timer, 10);
+    controller.handle({ type: 'preview:ready', path: '/shop', protocol: 2 });
+    fireAt(timer, 1000);
+    expect(onSilent).not.toHaveBeenCalled();
   });
 
   it('settles at once when nothing is in flight or waiting (3.5d)', async () => {

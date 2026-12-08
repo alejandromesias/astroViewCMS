@@ -5,10 +5,20 @@ import type { FetchLike } from '../api/api.ts';
 import { imageMissingMessage } from '../api/messages.ts';
 import { createDraftStore, type DraftStore } from '../model/draft-store.ts';
 import { createSaveWorkflow } from '../model/save-workflow.ts';
+import { DRAFT_PAUSE_MS } from '../preview/controller.ts';
 import { en } from '../strings/en.ts';
 import { createShell, type ShellDeps, scheduleTimeout } from './shell.ts';
 
 const ORIGIN = 'http://preview.localhost:4401';
+
+/** Runs the draft pauses that are due, and no other timer: the answer bound of a draft stays unrun. */
+function firePauses(h: Harness): void {
+  for (const timer of h.timers)
+    if (!timer.cancelled && !timer.done && timer.ms === DRAFT_PAUSE_MS) {
+      timer.done = true;
+      timer.run();
+    }
+}
 
 interface Reply {
   readonly status: number;
@@ -548,6 +558,52 @@ describe('the shell and the frame', () => {
       documents: [],
       srcs: [],
     });
+  });
+
+  it('keeps a document unverified after the frame moves on, and verifies only the page that reads it (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    store.set('blog/a', ['title'], 'A edited');
+    store.open('shop/b', { revision: 'r2', value: { title: 'B' } });
+    store.set('shop/b', ['title'], 'B edited');
+    const h = harness({ status: statusBody('ready'), drafts: store });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const deliver = (data: unknown) =>
+      h.deliver({ source: h.frame, origin: ORIGIN, data });
+    const sendDue = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      firePauses(h);
+    };
+    // Each page renders once, so the shell knows what it reads.
+    deliver({ type: 'preview:ready', path: '/shop', protocol: 2 });
+    deliver({
+      type: 'preview:rendered',
+      path: '/shop',
+      documents: ['shop/b'],
+      limits: [],
+      renderMs: 1,
+    });
+    deliver({ type: 'preview:ready', path: '/blog', protocol: 2 });
+    deliver({
+      type: 'preview:rendered',
+      path: '/blog',
+      documents: ['blog/a'],
+      limits: [],
+      renderMs: 1,
+    });
+    // The draft goes to the blog page, whose answer never comes: the frame moves on to shop.
+    await sendDue();
+    deliver({ type: 'preview:ready', path: '/shop', protocol: 2 });
+    await sendDue();
+    deliver({
+      type: 'preview:rendered',
+      path: '/shop',
+      documents: ['shop/b'],
+      limits: [],
+      renderMs: 1,
+    });
+    expect(h.shell.refused.value).toEqual(new Map([['blog/a', 'unverified']]));
   });
 
   it('keeps a page refusal when another page renders clean, so only the other page is clean (3.5d)', async () => {

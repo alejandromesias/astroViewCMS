@@ -15,9 +15,25 @@ import {
   publishMessages,
   renderFailedMessage,
   saveMessages,
+  silentMessage,
+  unverifiedMessage,
 } from '../api/messages.ts';
 import type { DraftStore } from './draft-store.ts';
 import { NO_REFUSALS, type Refusal } from './image-marks.ts';
+
+/** The message of a refused document, by why it is refused (3.5d). */
+function refusalMessageOf(refusal: Refusal | undefined, key: string): Message {
+  switch (refusal) {
+    case 'error':
+      return renderFailedMessage(key);
+    case 'silent':
+      return silentMessage(key);
+    case 'unverified':
+      return unverifiedMessage(key);
+    default:
+      return imageMissingMessage(key);
+  }
+}
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -135,9 +151,7 @@ export function createSaveWorkflow(deps: {
         const refusals = dirty
           .filter(([document]) => refused.has(document))
           .map(([document]) =>
-            refused.get(document) === 'error'
-              ? renderFailedMessage(document)
-              : imageMissingMessage(document),
+            refusalMessageOf(refused.get(document), document),
           );
         const changes = dirty
           .filter(([document]) => !refused.has(document))

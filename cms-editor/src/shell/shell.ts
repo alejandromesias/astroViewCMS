@@ -150,7 +150,33 @@ export function createShell(deps: ShellDeps): Shell {
   const imageState = computed(
     () => verdicts.value.get(page.value) ?? NO_IMAGE_STATE,
   );
-  const refused = computed(() => refusalsOf(verdicts.value));
+  /** A document sent to its page's render and not answered by that page: unverified until the page answers (3.5d). */
+  interface Unverified {
+    readonly page: string;
+    readonly silent: boolean;
+  }
+  const unverified = signal<ReadonlyMap<string, Unverified>>(new Map());
+  const refused = computed(() => {
+    const merged = new Map<string, Refusal>(refusalsOf(verdicts.value));
+    for (const [key, entry] of unverified.value)
+      if (!merged.has(key))
+        merged.set(key, entry.silent ? 'silent' : 'unverified');
+    return merged;
+  });
+  /** Changes a copy of the unverified documents, which then replaces them. */
+  const changeUnverified = (
+    change: (next: Map<string, Unverified>) => void,
+  ): void => {
+    const next = new Map(unverified.peek());
+    change(next);
+    unverified.value = next;
+  };
+  /** The page answered: the documents sent to its render are verified, or refused by its verdict (3.5d). */
+  const clearPage = (page: string): void =>
+    changeUnverified((next) => {
+      for (const [key, entry] of next)
+        if (entry.page === page) next.delete(key);
+    });
   const setVerdict = (at: string, state: ImageState): void => {
     verdicts.value = new Map(verdicts.peek()).set(at, state);
   };
@@ -188,11 +214,23 @@ export function createShell(deps: ShellDeps): Shell {
 
   const controller = createPreviewController({
     post(message) {
+      // A draft goes to the page on screen: the documents that page reads are unverified until its answer (3.5d).
+      const read = readBy.get(path) ?? [];
+      changeUnverified((next) => {
+        for (const key of Object.keys(message.documents))
+          if (read.includes(key)) next.set(key, { page: path, silent: false });
+      });
       const target = frameWindow();
       if (target !== undefined && previewOrigin !== undefined)
         target.postMessage(message, previewOrigin);
     },
     schedule,
+    // The draft on screen got no answer in time: its documents are silent, and a later edit or ready sends it again (3.5d).
+    onSilent: () =>
+      changeUnverified((next) => {
+        for (const [key, entry] of next)
+          if (entry.page === path) next.set(key, { ...entry, silent: true });
+      }),
   });
 
   /** Puts a bridge event on the view. A `superseded` render (409) is not shown: a newer render took its place. */
@@ -220,6 +258,7 @@ export function createShell(deps: ShellDeps): Shell {
       case 'rendered':
         // A placeholder names no document, so every document the render read is refused until a render of this page shows none (3.5d).
         readBy.set(event.path, event.documents);
+        clearPage(event.path);
         setVerdict(
           event.path,
           event.limits.some(isImagePlaceholderLimit)
@@ -245,6 +284,7 @@ export function createShell(deps: ShellDeps): Shell {
         return;
       case 'failed':
         if (event.status === 409) return;
+        clearPage(event.path);
         // A render error (not a refused draft, 422) refuses every dirty document of the page: the preview shows no fresh render (3.5d).
         if (event.status !== 422)
           setVerdict(event.path, {
