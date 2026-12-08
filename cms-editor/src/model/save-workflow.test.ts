@@ -3,15 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../api/api.ts';
 import { imageMissingMessage, renderFailedMessage } from '../api/messages.ts';
 import { createDraftStore } from './draft-store.ts';
-import { type ImageState, NO_IMAGE_STATE } from './image-marks.ts';
+import { NO_REFUSALS, type Refusal } from './image-marks.ts';
 import { createSaveWorkflow } from './save-workflow.ts';
 
-/** The state of a render that showed a placeholder for an image, and read these documents. */
-const placeholderOf = (documents: string[]): ImageState => ({
-  kind: 'placeholder',
-  documents,
-  srcs: [],
-});
+/** The refusals of a page whose render showed a placeholder (or failed), for these documents. */
+const refusedOf = (documents: string[], refusal: Refusal = 'placeholder') =>
+  new Map<string, Refusal>(documents.map((key) => [key, refusal]));
 
 describe('save workflow', () => {
   it('keeps Save disabled for a clean store even when the preview is ready', () => {
@@ -85,7 +82,7 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      imageState: signal(placeholderOf(['landing/product'])),
+      refused: signal(refusedOf(['landing/product'])),
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -110,7 +107,7 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      imageState: signal(placeholderOf(['landing/product'])),
+      refused: signal(refusedOf(['landing/product'])),
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -125,7 +122,9 @@ describe('save workflow', () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });
     store.set('landing/product', [], 2);
-    const missing = signal<ImageState>(placeholderOf(['landing/product']));
+    const missing = signal<ReadonlyMap<string, Refusal>>(
+      refusedOf(['landing/product']),
+    );
     const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
       init === undefined
         ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
@@ -139,12 +138,12 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      imageState: missing,
+      refused: missing,
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
     await workflow.save();
-    missing.value = NO_IMAGE_STATE;
+    missing.value = NO_REFUSALS;
     await workflow.save();
     expect(workflow.messages.value).toEqual([{ level: 'ok', text: 'Saved.' }]);
     expect(store.dirtyKeys()).toEqual([]);
@@ -158,11 +157,7 @@ describe('save workflow', () => {
       store,
       ready: signal(true),
       fetchImpl,
-      imageState: signal<ImageState>({
-        kind: 'error',
-        documents: ['landing/product'],
-        srcs: [],
-      }),
+      refused: signal(refusedOf(['landing/product'], 'error')),
       persist: vi.fn(),
       refresh: vi.fn(async () => undefined),
     });
@@ -172,6 +167,37 @@ describe('save workflow', () => {
       renderFailedMessage('landing/product'),
     ]);
     expect(store.dirtyKeys()).toEqual(['landing/product']);
+  });
+  it('waits for the preview to answer the latest draft before it decides, so an unverified value is not sent (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    const refused = signal<ReadonlyMap<string, Refusal>>(NO_REFUSALS);
+    let release: () => void = () => undefined;
+    const settled = new Promise<void>((resolve) => {
+      release = () => resolve();
+    });
+    const fetchImpl = vi.fn<FetchLike>();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      refused,
+      settled: () => settled,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const saving = workflow.save();
+    expect(workflow.busy.value).toBe(true);
+    // The answer to the latest draft shows a placeholder for the page's image.
+    refused.value = refusedOf(['landing/product']);
+    release();
+    await saving;
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(workflow.messages.value).toEqual([
+      imageMissingMessage('landing/product'),
+    ]);
+    expect(workflow.busy.value).toBe(false);
   });
   it('shows a failed changeset read', async () => {
     const workflow = createSaveWorkflow({

@@ -241,4 +241,41 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
       }
     });
   }, 240_000);
+
+  it('refuses a cta image cleared just before Save: Save waits for the preview to answer the cleared value (3.5d)', async () => {
+    await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const pageErrors: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        const saves: string[] = [];
+        page.on('request', (request) => {
+          if (
+            request.method() === 'PUT' &&
+            request.url().endsWith('/api/changes')
+          )
+            saves.push(request.url());
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await openPage(page, previewOrigin);
+
+        const cta = await addBlock(page, 'cta');
+        await fieldIn(cta, 'title').fill('Cleared cta');
+        await fieldIn(cta, 'content').fill('Cleared cta content');
+        await browserExpect(placeholderLine(page)).toBeVisible();
+        await fieldIn(cta, 'image').fill(CTA_IMAGE);
+        await browserExpect(placeholderLine(page)).toHaveCount(0);
+
+        // The image is cleared and Save is clicked at once: the cleared value has no answer from the preview yet.
+        await fieldIn(cta, 'image').fill('');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await browserExpect(page.getByText(REFUSED)).toBeVisible();
+        expect(saves).toEqual([]);
+        expect(pageErrors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 240_000);
 });

@@ -17,7 +17,7 @@ import {
   saveMessages,
 } from '../api/messages.ts';
 import type { DraftStore } from './draft-store.ts';
-import { type ImageState, NO_IMAGE_STATE } from './image-marks.ts';
+import { NO_REFUSALS, type Refusal } from './image-marks.ts';
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -39,8 +39,10 @@ export function createSaveWorkflow(deps: {
   readonly store: DraftStore;
   readonly ready: ReadonlySignal<boolean>;
   readonly restored?: ReadonlySignal<boolean>;
-  /** What the page's last render says about images: the documents it refuses, so they are not saved (3.5d). */
-  readonly imageState?: ReadonlySignal<ImageState>;
+  /** The dirty documents each page refuses, by its last render: a placeholder or a failure (3.5d). */
+  readonly refused?: ReadonlySignal<ReadonlyMap<string, Refusal>>;
+  /** Resolves when the preview has answered the latest draft (3.5d). Undefined: nothing to wait for. */
+  readonly settled?: () => Promise<void>;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
@@ -121,33 +123,33 @@ export function createSaveWorkflow(deps: {
     },
     async save() {
       if (!canSave.peek()) return;
-      const state = deps.imageState?.peek() ?? NO_IMAGE_STATE;
-      const refused = new Set(state.documents);
-      const dirty = [...deps.store.entries()].filter(
-        ([, entry]) => entry.dirty,
-      );
-      // A document the render read while it showed a placeholder, or the page's documents after a render error, is refused:
-      // the publish build never gets a missing image, and a page that does not render is not saved (3.5d).
-      const refusals = dirty
-        .filter(([document]) => refused.has(document))
-        .map(([document]) =>
-          state.kind === 'error'
-            ? renderFailedMessage(document)
-            : imageMissingMessage(document),
-        );
-      const changes = dirty
-        .filter(([document]) => !refused.has(document))
-        .map(([document, entry]) => ({
-          document,
-          baseRevision: entry.baseRevision,
-          data: entry.value,
-        }));
-      if (changes.length === 0) {
-        messages.value = refusals;
-        return;
-      }
       busy.value = true;
       try {
+        // Save decides on the preview's verdict for the latest values: a value changed since the last render is not sent
+        // unverified (3.5d). A document of a page that shows a placeholder, or failed, is refused; the others are saved.
+        if (deps.settled !== undefined) await deps.settled();
+        const refused = deps.refused?.peek() ?? NO_REFUSALS;
+        const dirty = [...deps.store.entries()].filter(
+          ([, entry]) => entry.dirty,
+        );
+        const refusals = dirty
+          .filter(([document]) => refused.has(document))
+          .map(([document]) =>
+            refused.get(document) === 'error'
+              ? renderFailedMessage(document)
+              : imageMissingMessage(document),
+          );
+        const changes = dirty
+          .filter(([document]) => !refused.has(document))
+          .map(([document, entry]) => ({
+            document,
+            baseRevision: entry.baseRevision,
+            data: entry.value,
+          }));
+        if (changes.length === 0) {
+          messages.value = refusals;
+          return;
+        }
         const answer = await saveChanges(deps.fetchImpl, { changes });
         if (!answer.ok) {
           if (answer.failure.code === 'conflict')

@@ -105,6 +105,51 @@ describe('createPreviewController', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('holds a change made while a draft is in flight, and sends it when that draft is answered (3.5d)', () => {
+    const { timer, post, controller } = setup();
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    timer.fire();
+    controller.setEnvelope({ documents: { a: 2 }, media: {} });
+    expect(timer.queued).toHaveLength(1);
+    timer.fire();
+    expect(post).toHaveBeenCalledOnce();
+    controller.handle({
+      type: 'preview:rendered',
+      path: '/blog',
+      documents: [],
+      limits: [],
+      renderMs: 1,
+    });
+    timer.fire();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1]?.[0].documents).toStrictEqual({ a: 2 });
+  });
+
+  it('settles when the page has answered the latest envelope, not before (3.5d)', async () => {
+    const { timer, controller } = setup();
+    const settled = vi.fn();
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    const pending = controller.settled().then(settled);
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+    timer.fire();
+    controller.handle({
+      type: 'preview:error',
+      path: '/blog',
+      status: 500,
+      message: 'x',
+    });
+    await pending;
+    expect(settled).toHaveBeenCalledOnce();
+  });
+
+  it('settles at once when nothing is in flight or waiting (3.5d)', async () => {
+    const { controller } = setup();
+    const settled = vi.fn();
+    await controller.settled().then(settled);
+    expect(settled).toHaveBeenCalledOnce();
+  });
+
   it('reads a render: its page, its documents without a non-string entry, and its time', () => {
     const { controller } = setup();
     expect(

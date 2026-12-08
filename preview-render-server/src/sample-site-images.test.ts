@@ -7,6 +7,18 @@ import { describe, expect, it } from 'vitest';
 
 const SITE = path.resolve(import.meta.dirname, '../../sample-site');
 const LANDING = path.join(SITE, 'src/content/landing');
+const PUBLIC = path.join(SITE, 'public');
+
+/** Whether an image value names a file inside public/: the path, normalised, stays under public/, and is a file. */
+function isPublicFile(image: string): boolean {
+  if (!image.startsWith('/')) return false;
+  const target = path.resolve(PUBLIC, `.${image}`);
+  return (
+    target.startsWith(`${PUBLIC}${path.sep}`) &&
+    fs.existsSync(target) &&
+    fs.statSync(target).isFile()
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -41,14 +53,19 @@ describe('the landing block images of the sample site (3.5d)', () => {
     expect(types).toContain('workflow');
   });
 
-  it('gives every block image a path under public/ that exists', () => {
+  it('gives every block image a file under public/', () => {
     const outside = blockImages()
-      .filter(
-        ({ image }) =>
-          !image.startsWith('/images/') ||
-          !fs.existsSync(path.join(SITE, 'public', image)),
-      )
+      .filter(({ image }) => !isPublicFile(image))
       .map(({ type, image }) => `${type}: ${image}`);
     expect(outside).toEqual([]);
+  });
+
+  it('refuses a path that leaves public/ after normalising, and a folder', () => {
+    expect(isPublicFile('/images/banner.png')).toBe(true);
+    expect(isPublicFile('/images/../../src/content/landing/long.json')).toBe(
+      false,
+    );
+    expect(isPublicFile('/images')).toBe(false);
+    expect(isPublicFile('images/banner.png')).toBe(false);
   });
 });

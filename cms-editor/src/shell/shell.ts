@@ -3,13 +3,18 @@
 // asks for a page the node cannot serve). It asks for the preview URL just before it loads the frame (a token lives 60 s),
 // reads the bridge's messages from the frame's own origin, and runs the 5 s check of 9.4. The view is a signal; the
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
-import { type ReadonlySignal, signal } from '@preact/signals';
+import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { OverlayBody, StatusAnswerBody } from 'cms-contract';
 import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
 import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
-import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
+import {
+  type ImageState,
+  NO_IMAGE_STATE,
+  type Refusal,
+  refusalsOf,
+} from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
@@ -96,8 +101,12 @@ const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
-  /** What the last render says about images and Save: the documents it refuses, and the placeholders it named (3.5d). */
+  /** The page the frame is on: what its last render said about images, for the form's marks (3.5d). */
   readonly imageState: ReadonlySignal<ImageState>;
+  /** The dirty documents Save refuses, by page: a page whose last render showed a placeholder or failed refuses its documents (3.5d). */
+  readonly refused: ReadonlySignal<ReadonlyMap<string, Refusal>>;
+  /** Resolves when the page has answered the latest draft: Save decides on the verdict for the latest values (3.5d). */
+  settled(): Promise<void>;
   /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
   noteOpened(key: string): void;
   /** Starts the reads and the listener. Returns the function that stops them. */
@@ -134,7 +143,17 @@ export function createShell(deps: ShellDeps): Shell {
     message: undefined,
   };
   const view = signal<ShellView>(initial);
-  const imageState = signal<ImageState>(NO_IMAGE_STATE);
+  /** Each page's image state, by path: what its last render said. A page keeps its state until it renders again (3.5d). */
+  const verdicts = signal<ReadonlyMap<string, ImageState>>(new Map());
+  /** The page the frame is on, as a signal: the current page's state is read from `verdicts`. */
+  const page = signal('/');
+  const imageState = computed(
+    () => verdicts.value.get(page.value) ?? NO_IMAGE_STATE,
+  );
+  const refused = computed(() => refusalsOf(verdicts.value));
+  const setVerdict = (at: string, state: ImageState): void => {
+    verdicts.value = new Map(verdicts.peek()).set(at, state);
+  };
   /** The documents each page's last good render read, for a render error (3.5d). */
   const readBy = new Map<string, readonly string[]>();
   /** The documents opened from each page's side panel (3.5d). */
@@ -184,6 +203,7 @@ export function createShell(deps: ShellDeps): Shell {
         watch.answered();
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
+        page.value = event.path;
         // Each page answers the overlay again (PHASE-3-DESIGN 5.4 and the page flow): fetch it fresh, not the cached copy.
         void refreshOverlay();
         update({
@@ -198,15 +218,18 @@ export function createShell(deps: ShellDeps): Shell {
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
       case 'rendered':
-        // A placeholder names no document, so every document the render read is refused until a render shows none (3.5d).
+        // A placeholder names no document, so every document the render read is refused until a render of this page shows none (3.5d).
         readBy.set(event.path, event.documents);
-        imageState.value = event.limits.some(isImagePlaceholderLimit)
-          ? {
-              kind: 'placeholder',
-              documents: event.documents,
-              srcs: event.placeholders,
-            }
-          : NO_IMAGE_STATE;
+        setVerdict(
+          event.path,
+          event.limits.some(isImagePlaceholderLimit)
+            ? {
+                kind: 'placeholder',
+                documents: event.documents,
+                srcs: event.placeholders,
+              }
+            : NO_IMAGE_STATE,
+        );
         update({
           documents: event.documents,
           lastValid: false,
@@ -224,11 +247,11 @@ export function createShell(deps: ShellDeps): Shell {
         if (event.status === 409) return;
         // A render error (not a refused draft, 422) refuses every dirty document of the page: the preview shows no fresh render (3.5d).
         if (event.status !== 422)
-          imageState.value = {
+          setVerdict(event.path, {
             kind: 'error',
             documents: pageDocuments(event.path),
             srcs: [],
-          };
+          });
         update({
           // A refused draft: the frame keeps the last valid version, and the form marks the fields it names (5.5).
           ...(event.status === 422
@@ -332,12 +355,14 @@ export function createShell(deps: ShellDeps): Shell {
   return {
     view,
     imageState,
+    refused,
+    settled: () => controller.settled(),
     noteOpened(key) {
       const opened = openedFrom.get(path) ?? new Set<string>();
       openedFrom.set(path, opened.add(key));
-      const state = imageState.peek();
-      if (state.kind === 'error' && !state.documents.includes(key))
-        imageState.value = { ...state, documents: [...state.documents, key] };
+      const state = verdicts.peek().get(path);
+      if (state?.kind === 'error' && !state.documents.includes(key))
+        setVerdict(path, { ...state, documents: [...state.documents, key] });
     },
     start() {
       win.addEventListener('message', onMessage);

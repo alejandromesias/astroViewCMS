@@ -55,7 +55,8 @@ if (root) {
     fetchImpl: window.fetch.bind(window),
     store: drafts,
     restored: restoration.ready,
-    imageState: shell.imageState,
+    refused: shell.refused,
+    settled: () => shell.settled(),
     ready: computed(
       () =>
         shell.view.value.frameText === undefined &&
