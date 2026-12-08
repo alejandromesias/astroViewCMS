@@ -13,13 +13,25 @@ export const PROTOCOL_VERSION = 2;
 export type Limit =
   | 'mdx-body' // an MDX draft shows its saved body (D11)
   | 'schema-refinement' // a schema refinement threw instead of returning false (D3)
+  | 'image-placeholder' // an empty or unresolved draft image shows the bundle's smallest image (3.4f); the render names no document
   | 'markdown-plugins' // a Markdown plugin failed; the draft rendered without plugins (D2)
   | `code-language:${string}`; // a fence in a language not highlighted until publish (D2)
+
+/** Whether a limit is an image placeholder. */
+export function isImagePlaceholderLimit(limit: string): boolean {
+  return limit === 'image-placeholder';
+}
 
 /** The head data of a rendered page that the bridge patches. */
 export interface RenderedHead {
   title?: string;
   meta: Array<Record<string, string>>;
+}
+
+/** An image placeholder of a render: the `src` it received (`""` for an empty image). Once per `src`, with no document: the
+ *  render does not know which document an empty image belongs to (3.4f). */
+export interface ImagePlaceholder {
+  src: string;
 }
 
 /** 200 answer of POST /__preview/render. */
@@ -29,6 +41,9 @@ export interface RenderResponse {
   /** Keys of the documents the page read. */
   documents: string[];
   limits: Limit[];
+  /** The image placeholders of the render, once per `src`: an empty image of either kind, and an unresolved path of an
+   *  `image()` field. Each limit is the bare `image-placeholder`. */
+  placeholders: ImagePlaceholder[];
   renderMs: number;
 }
 
@@ -110,7 +125,9 @@ export function isPageMessage(data: unknown): data is PageMessage {
     case 'preview:rendered':
       return (
         Array.isArray(data.documents) &&
+        // Each limit is a string: the editor reads them as strings, and a null one would throw in the shell.
         Array.isArray(data.limits) &&
+        data.limits.every((limit) => typeof limit === 'string') &&
         typeof data.renderMs === 'number'
       );
     case 'preview:error':

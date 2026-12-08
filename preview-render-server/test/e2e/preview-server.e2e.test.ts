@@ -20,8 +20,12 @@ import {
 // build time (/_astro/x.webp) while the live render points at the on-demand
 // endpoint (/_image?...), so <img> tags are compared apart. Swiper picks a
 // random class per render.
+// Astro numbers the islands of the server process (prefix="r1", "r2", ...), so
+// the number depends on the renders before it; the island and its markup are
+// still compared.
 const normalize = (html: string) =>
   html
+    .replace(/prefix="r\d+"/g, 'prefix="rN"')
     .replace(/<img\b[^>]*>/g, '<img>')
     .replace(/astro-swiper-\w+/g, 'astro-swiper-ID')
     .replace(/<script\b[\s\S]*?<\/script>/g, '')
@@ -367,16 +371,23 @@ describe('drafts that break a schema (D3)', () => {
   const failures = (json: { errors: Array<{ key: string; path: string[] }> }) =>
     json.errors.map((e) => `${e.key}:${e.path.join('.')}`);
 
-  it('a missing image answers 422 with the field path', async () => {
+  it('a missing image shows a placeholder in a render, and validate still answers 422 with the field path (3.4f)', async () => {
     const author = readJson('src/content/authors/ana-torres.json');
-    const { status, json } = await render('/blog/blog-1', {
-      'authors/ana-torres': {
-        ...author,
-        avatar: '../../assets/authors/not-there.png',
-      },
+    const draft = {
+      ...author,
+      avatar: '../../assets/authors/not-there.png',
+    };
+    const rendered = await render('/blog/blog-1', {
+      'authors/ana-torres': draft,
     });
-    expect(status).toBe(422);
-    expect(failures(json)).toEqual(['authors/ana-torres:avatar']);
+    expect(rendered.status).toBe(200);
+    expect(rendered.json.limits).toEqual(['image-placeholder']);
+
+    const saved = await post('validate', {
+      documents: { 'authors/ana-torres': draft },
+    });
+    expect(saved.status).toBe(422);
+    expect(failures(saved.json)).toEqual(['authors/ana-torres:avatar']);
   });
 
   it('a deleted author answers 422 on a drafted post that references it', async () => {

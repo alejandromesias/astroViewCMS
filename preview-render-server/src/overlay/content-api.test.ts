@@ -12,6 +12,7 @@ import { createContentApi, DRAFT } from './content-api.ts';
 import { createOverlayContext, runWithOverlay } from './context.ts';
 import { DraftError } from './errors.ts';
 import { isMediaMetadata } from './media.ts';
+import { placeholderOf } from './placeholder.ts';
 
 // -- A fake `astro:content` over in-memory built data ------------------------
 const built = {
@@ -493,6 +494,107 @@ describe('images in drafts (D5, D12)', () => {
       path: ['avatar'],
       message: expect.stringContaining('image not found'),
     });
+  });
+});
+
+describe('image placeholders in a render (3.4f)', () => {
+  /** Parses one author draft whose avatar is `avatar`, in a render (`imagePlaceholders`) or a save's check. */
+  const parseAvatar = (
+    avatar: string,
+    imagePlaceholders: boolean,
+    contentApi = api,
+    media = {},
+  ) => {
+    const context = createOverlayContext({
+      documents: { 'authors/ana': { name: 'A', avatar } },
+      media,
+      imagePlaceholders,
+    });
+    return {
+      context,
+      result: runWithOverlay(context, () =>
+        contentApi.getEntry('authors', 'ana'),
+      ),
+    };
+  };
+
+  it("an empty image shows the bundle's smallest image, and the render's limits say so", async () => {
+    const { context, result } = parseAvatar('', true);
+    expect((await result).data.avatar).toStrictEqual(placeholderOf(images));
+    expect([...context.limits]).toEqual(['image-placeholder']);
+  });
+
+  it('an image in neither shows the placeholder too, in a render', async () => {
+    const { context, result } = parseAvatar('../../assets/missing.png', true);
+    expect((await result).data.avatar).toStrictEqual(placeholderOf(images));
+    expect(context.limits.has('image-placeholder')).toBe(true);
+  });
+
+  it('an image in the media map is not replaced by the placeholder', async () => {
+    const media = {
+      '../../assets/missing.png': {
+        url: 'https://cms.example/media/staging/x.png',
+        width: 9,
+        height: 9,
+        format: 'png',
+      },
+    };
+    const { context, result } = parseAvatar(
+      '../../assets/missing.png',
+      true,
+      api,
+      media,
+    );
+    expect((await result).data.avatar).toMatchObject({ width: 9, height: 9 });
+    expect(context.limits.size).toBe(0);
+  });
+
+  it("a save's check refuses an empty image: no placeholder, no limit", async () => {
+    const { context, result } = parseAvatar('', false);
+    const error = await result.catch((e) => e);
+    expect(error.issues[0]).toMatchObject({
+      path: ['avatar'],
+      message: 'image not found: ',
+    });
+    expect(context.limits.size).toBe(0);
+  });
+
+  it('two empty images in two documents and an unresolved path list each src once, with no document (3.4f)', async () => {
+    const context = createOverlayContext({
+      documents: {
+        'authors/ana': { name: 'A', avatar: '' },
+        'authors/kofi': { name: 'K', avatar: '' },
+        'authors/mia': { name: 'M', avatar: 'missing.png' },
+      },
+      imagePlaceholders: true,
+    });
+    // Reading a draft parses it, and the parse asks for each image: the three reads fill the list.
+    await runWithOverlay(context, async () => {
+      for (const id of ['ana', 'kofi', 'mia'])
+        await api.getEntry('authors', id);
+    });
+    expect(context.placeholders).toStrictEqual([
+      { src: '' },
+      { src: 'missing.png' },
+    ]);
+    expect([...context.limits]).toStrictEqual(['image-placeholder']);
+  });
+
+  it('a bundle with no image has no placeholder, so the image is refused as before', async () => {
+    const bare = createContentApi({
+      real,
+      collections,
+      images: {},
+      hooks,
+      emptyContent: () => 'empty-content',
+    });
+    const { context, result } = parseAvatar('', true, bare);
+    const error = await result.catch((e) => e);
+    expect(error.issues[0]).toMatchObject({
+      path: ['avatar'],
+      message: 'image not found: ',
+    });
+    expect(context.limits.size).toBe(0);
   });
 });
 

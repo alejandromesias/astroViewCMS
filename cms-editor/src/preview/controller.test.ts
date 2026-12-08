@@ -119,7 +119,27 @@ describe('createPreviewController', () => {
       kind: 'rendered',
       path: '/blog',
       documents: ['blog/a', 'authors/b'],
+      limits: [],
       renderMs: 12,
+    });
+  });
+
+  it('passes the limits of a render on, so that the shell can say a placeholder was used (3.4f)', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: ['image-placeholder'],
+        renderMs: 3,
+      }),
+    ).toStrictEqual({
+      kind: 'rendered',
+      path: '/blog',
+      documents: [],
+      limits: ['image-placeholder'],
+      renderMs: 3,
     });
   });
 

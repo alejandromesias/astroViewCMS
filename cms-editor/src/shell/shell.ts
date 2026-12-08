@@ -5,7 +5,7 @@
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { type ReadonlySignal, signal } from '@preact/signals';
 import type { OverlayBody, StatusAnswerBody } from 'cms-contract';
-import type { FieldError } from 'preview-protocol';
+import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
 import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
@@ -43,6 +43,8 @@ export interface ShellView {
   readonly lastValid: boolean;
   /** The fields the last refused draft names. Empty once a render succeeds. */
   readonly draftErrors: readonly FieldError[];
+  /** The status bar's text while the last render showed a placeholder for an empty or unresolved image (3.4f), else undefined. */
+  readonly placeholder: string | undefined;
   readonly status: StatusView | undefined;
   readonly message: ShellMessage | undefined;
 }
@@ -122,6 +124,7 @@ export function createShell(deps: ShellDeps): Shell {
     documents: [],
     lastValid: false,
     draftErrors: [],
+    placeholder: undefined,
     status: undefined,
     message: undefined,
   };
@@ -185,6 +188,9 @@ export function createShell(deps: ShellDeps): Shell {
           documents: event.documents,
           lastValid: false,
           draftErrors: [],
+          placeholder: event.limits.some(isImagePlaceholderLimit)
+            ? strings.imagePlaceholder
+            : undefined,
           message: {
             level: 'ok',
             text: strings.rendered(event.path, event.renderMs),

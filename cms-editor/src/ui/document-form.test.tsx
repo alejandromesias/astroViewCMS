@@ -176,6 +176,14 @@ const SHAPE_DOCS: Record<string, unknown> = {
       slots: [{ type: 'pair', toString: 'x' }],
     },
   },
+  'shapes/encoded': {
+    key: 'shapes/encoded',
+    format: 'json',
+    editable: true,
+    revision: 's9',
+    buildTime: false,
+    value: { 'blocks@home': [{ type: 'text', text: 'hi' }] },
+  },
   'shapes/odd': {
     key: 'shapes/odd',
     format: 'json',
@@ -210,6 +218,9 @@ const SHAPE_DOCS: Record<string, unknown> = {
     value: { variants: [{ type: 'text', text: 'hi' }] },
   },
 };
+
+// A list whose key needs encoding in a DOM id (WORKPLAN 3.4f review): `blocks@home` is the variants list under another key.
+Object.assign(SHAPES.properties, { 'blocks@home': SHAPES.properties.variants });
 
 const VALUE = {
   title: 'Hello',
@@ -1590,6 +1601,139 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
       { type: 'text', text: '' },
       { type: 'count', count: 0 },
     ]);
+  });
+
+  it('focuses the first empty required field of a new block (WORKPLAN 3.4f)', async () => {
+    const { root } = await formOf('shapes/blocks');
+    document.body.append(root);
+    try {
+      const variants = listOf(root, 'Variants');
+      buttonsOf(variants, 'Add text block')[0]?.click();
+      // The new block is the third row: its required text is empty, so its control takes the focus after the render.
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-variants-2-text'),
+      );
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('a refused add asks for no focus, so a longer list that comes later takes none (WORKPLAN 3.4f review)', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    // The same form, over a session that refuses every write: the add is not written, and the list stays as it was.
+    const refusing: typeof session = { ...session, write: () => undefined };
+    const refused = document.createElement('div');
+    render(
+      <DocumentForm
+        session={refusing}
+        errors={[]}
+        previewOrigin={undefined}
+        strings={en}
+      />,
+      refused,
+    );
+    document.body.append(refused, root);
+    try {
+      buttonsOf(listOf(refused, 'Variants'), 'Add text block')[0]?.click();
+      await settled();
+      expect(storedOf(session, 'variants')).toHaveLength(2);
+      // A longer list then arrives from the session: its new third row is not focused.
+      session.write(
+        ['variants'],
+        [
+          ...(storedOf(session, 'variants') as unknown[]),
+          { type: 'text', text: '' },
+        ],
+      );
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-2-text');
+    } finally {
+      refused.remove();
+      root.remove();
+    }
+  });
+
+  it('an add undone before its render asks for no focus, so a later longer list takes none (WORKPLAN 3.4f review)', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    document.body.append(root);
+    try {
+      const before = storedOf(session, 'variants') as unknown[];
+      buttonsOf(listOf(root, 'Variants'), 'Add text block')[0]?.click();
+      // Undone at once, before the form renders: the list is what it was.
+      session.write(['variants'], before);
+      await settled();
+      session.write(['variants'], [...before, { type: 'text', text: '' }]);
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-2-text');
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('a focus target that is not in the document takes no focus, and the request ends there (WORKPLAN 3.4f review)', async () => {
+    // The form is not in the document when the block is added: its target cannot be found.
+    const { root, session } = await formOf('shapes/blocks');
+    buttonsOf(listOf(root, 'Variants'), 'Add text block')[0]?.click();
+    await settled();
+    expect(storedOf(session, 'variants')).toHaveLength(3);
+    // The form renders, and its effects run, while it is still out of the document.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    document.body.append(root);
+    try {
+      session.write(
+        ['variants'],
+        [
+          ...(storedOf(session, 'variants') as unknown[]),
+          { type: 'text', text: '' },
+        ],
+      );
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-2-text');
+      expect(document.activeElement?.id).not.toBe('field-variants-3-text');
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('after the focus has moved, a later longer list does not move it again', async () => {
+    const { root, session } = await formOf('shapes/blocks');
+    document.body.append(root);
+    try {
+      buttonsOf(listOf(root, 'Variants'), 'Add text block')[0]?.click();
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-variants-2-text'),
+      );
+      (document.activeElement as HTMLElement).blur();
+      session.write(
+        ['variants'],
+        [
+          ...(storedOf(session, 'variants') as unknown[]),
+          { type: 'text', text: '' },
+        ],
+      );
+      await settled();
+      await settled();
+      expect(document.activeElement?.id).not.toBe('field-variants-3-text');
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('focuses the first empty required field of a new block in a list whose key needs encoding (WORKPLAN 3.4f review)', async () => {
+    const { root } = await formOf('shapes/encoded');
+    document.body.append(root);
+    try {
+      buttonsOf(listOf(root, 'Blocks@home'), 'Add text block')[0]?.click();
+      // The list's id is encoded once (`blocks%40home`), and its new row (1) and the field (text) are encoded in turn.
+      await vi.waitFor(() =>
+        expect(document.activeElement?.id).toBe('field-blocks%40home-1-text'),
+      );
+    } finally {
+      root.remove();
+    }
   });
 
   it('shows the fields of a block by its type, without the type, and writes an edit to that block', async () => {

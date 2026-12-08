@@ -2,7 +2,7 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 import type { FieldError } from 'preview-protocol';
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { DocumentSession } from '../model/document-session.ts';
 import type { FieldNode } from '../model/field-tree.ts';
 import {
@@ -23,7 +23,12 @@ import type { Strings } from '../strings/strings.ts';
 import type { FieldProps } from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
-import { branchOf, keyOf, newBlockOf } from './fields/union.ts';
+import {
+  branchOf,
+  firstEmptyRequiredOf,
+  keyOf,
+  newBlockOf,
+} from './fields/union.ts';
 
 export interface DocumentFormProps {
   readonly session: DocumentSession;
@@ -41,6 +46,17 @@ const BODY = '#body';
 /** The id of a field's control, from its path: unique in the form, and a valid id for any key. */
 function idOf(path: string): string {
   return `field-${encodeURIComponent(path)}`;
+}
+
+/** The id of a list row: its list's id and the row's position. Every row id, and every lookup of one, uses this. */
+function idOfRow(list: string, index: number): string {
+  return `${list}-${index}`;
+}
+
+/** The id of a child field: the parent's id, and the child's key encoded (the parent's id is encoded already). Every child
+ *  id, and every lookup of one (the focus of a new block), uses this, so a key that needs encoding is found (3.4f). */
+function idOfChild(parent: string, key: string): string {
+  return `${parent}-${encodeURIComponent(key)}`;
 }
 
 export function DocumentForm({
@@ -194,6 +210,21 @@ function FieldView({
   // Row keys are set on the first render; after that only the add, move and remove handlers change them.
   const rowKeys = useRef<number[] | undefined>(undefined);
   const nextRowKey = useRef(0);
+  // The field a new block focuses (3.4f). It is set only when the add was written (see the button). The request ends when
+  // the add is undone, or at the first render that shows the row, found or not: a later longer list takes no focus. An
+  // effect of an earlier render may run after the click, when the store has the row but the DOM does not: it waits.
+  const focusNext = useRef<{ id: string; rows: number } | undefined>(undefined);
+  useEffect(() => {
+    const next = focusNext.current;
+    if (next === undefined) return;
+    if (arrayOf(readStored()).length < next.rows) {
+      focusNext.current = undefined;
+      return;
+    }
+    if (arrayOf(value).length < next.rows) return;
+    focusNext.current = undefined;
+    document.getElementById(next.id)?.focus();
+  });
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = isRefusedKey(fieldKey ?? node.path);
   // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
@@ -231,7 +262,7 @@ function FieldView({
             return (
               <FieldView
                 key={key}
-                id={`${id}-${encodeURIComponent(key)}`}
+                id={idOfChild(id, key)}
                 node={child}
                 fieldKey={key}
                 value={getPath(value, [key])}
@@ -281,7 +312,7 @@ function FieldView({
         {items.map((item, index) => (
           <div key={rowKeys.current?.[index]}>
             <FieldView
-              id={`${id}-${index}`}
+              id={idOfRow(id, index)}
               node={node.item}
               value={item}
               serverError={undefined}
@@ -353,7 +384,20 @@ function FieldView({
             <button
               key={branch.type}
               type="button"
-              onClick={() => addRow(newBlockOf(unionItem, branch))}
+              onClick={() => {
+                // The new block is the last row; its first empty required field takes the focus (3.4f). The request is
+                // kept only when the write made the row: a refused add asks for nothing.
+                const empty = firstEmptyRequiredOf(unionItem, branch);
+                const rows = items.length + 1;
+                addRow(newBlockOf(unionItem, branch));
+                focusNext.current =
+                  empty !== undefined && arrayOf(readStored()).length >= rows
+                    ? {
+                        id: empty.reduce(idOfChild, idOfRow(id, items.length)),
+                        rows,
+                      }
+                    : undefined;
+              }}
             >
               {strings.addBlock(branch.type)}
             </button>
@@ -375,7 +419,7 @@ function FieldView({
             return (
               <FieldView
                 key={key}
-                id={`${id}-${encodeURIComponent(key)}`}
+                id={idOfChild(id, key)}
                 node={child}
                 fieldKey={key}
                 value={getPath(value, [key])}

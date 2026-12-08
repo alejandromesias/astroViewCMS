@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   isDraftMessage,
+  isImagePlaceholderLimit,
   isPageMessage,
   PROTOCOL_VERSION,
   protocolMismatch,
 } from './index.ts';
+
+describe('the image placeholder limit (3.4f)', () => {
+  it.each([
+    ['image-placeholder', true],
+    ['image-placeholder: landing/product', false],
+    ['image-placeholder:', false],
+    ['image-placeholders', false],
+    ['image-placeholder-x', false],
+    ['mdx-body', false],
+    ['', false],
+  ])('recognizes %j as the placeholder limit: %s', (limit, expected) => {
+    expect(isImagePlaceholderLimit(limit)).toBe(expected);
+  });
+});
 
 describe('isDraftMessage', () => {
   it('accepts a draft with documents and media', () => {
@@ -71,6 +86,26 @@ describe('isPageMessage', () => {
     [
       'rendered without documents',
       { type: 'preview:rendered', path: '/', limits: [], renderMs: 1 },
+    ],
+    [
+      'rendered with a null limit',
+      {
+        type: 'preview:rendered',
+        path: '/',
+        documents: [],
+        limits: [null],
+        renderMs: 1,
+      },
+    ],
+    [
+      'rendered with a limit that is not a string',
+      {
+        type: 'preview:rendered',
+        path: '/',
+        documents: [],
+        limits: ['image-placeholder', 7],
+        renderMs: 1,
+      },
     ],
     [
       'rendered without limits',

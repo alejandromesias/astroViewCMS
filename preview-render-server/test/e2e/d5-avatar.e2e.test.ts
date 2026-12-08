@@ -59,22 +59,28 @@ describe('testimonial avatar paths (D5)', () => {
     expect(html).toMatch(/<img\b[^>]*class="rounded-full"[^>]*>/);
   });
 
-  it('answers 422 with the avatar field path when the file is missing', async () => {
+  it('a missing file shows a placeholder in a render, and validate still answers 422 with the avatar field path (3.4f)', async () => {
     const testimonial = readJson('src/content/testimonials.json').find(
       (item: { id: string }) => item.id === 't-ana',
     );
-    const { status, json } = await render('/landing/home-v2', {
-      'testimonials/t-ana': {
-        ...testimonial,
-        avatar: '../assets/authors/not-there.png',
-      },
+    const draft = {
+      ...testimonial,
+      avatar: '../assets/authors/not-there.png',
+    };
+    const rendered = await render('/landing/home-v2', {
+      'testimonials/t-ana': draft,
     });
+    expect(rendered.status).toBe(200);
+    expect(rendered.json.limits).toEqual(['image-placeholder']);
 
-    expect(status).toBe(422);
+    const saved = await post('validate', {
+      documents: { 'testimonials/t-ana': draft },
+    });
+    expect(saved.status).toBe(422);
     expect(
-      (json as { errors: Array<{ key: string; path: string[] }> }).errors.map(
-        (error) => `${error.key}:${error.path.join('.')}`,
-      ),
+      (
+        saved.json as { errors: Array<{ key: string; path: string[] }> }
+      ).errors.map((error) => `${error.key}:${error.path.join('.')}`),
     ).toEqual(['testimonials/t-ana:avatar']);
   });
 });

@@ -17,6 +17,7 @@ export function StatusBar({ view }: StatusBarProps) {
     status?.build,
     status?.sync,
     status?.isolation,
+    view.placeholder,
   ].filter((text): text is string => text !== undefined);
   return (
     <footer>

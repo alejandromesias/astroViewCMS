@@ -13,6 +13,8 @@ import type { FieldIssue } from './errors.ts';
 import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
+import { setBundlePlaceholder } from './bundle-placeholder.ts';
+import { addPlaceholder, placeholderOf } from './placeholder.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
 export const DRAFT = Symbol.for('preview-render-server.draft');
@@ -57,6 +59,9 @@ const BODY_EXTENSIONS = new Set(['md', 'mdx', 'markdown']);
 
 export function createContentApi(deps: ContentApiDeps) {
   const { real, collections, images, hooks } = deps;
+  const placeholder = placeholderOf(images);
+  // The image service reads the bundle's placeholder for an empty `src` (3.4f); this API has the bundle's images.
+  setBundlePlaceholder(placeholder);
 
   // Set around each synchronous schema parse, for the image hook (D5).
   let parsingFile = '';
@@ -109,7 +114,14 @@ export function createContentApi(deps: ContentApiDeps) {
       : Object.hasOwn(context.media, projectPath)
         ? context.media[projectPath]
         : undefined;
-    return entry ? mediaMetadata(entry) : undefined;
+    if (entry) return mediaMetadata(entry);
+    // 3.4f: a render shows the bundle's smallest image for an empty or unresolved one, and says so in its limits. A save's
+    // check has no placeholders, so it still refuses the path, and the placeholder is never saved.
+    if (!context.imagePlaceholders || placeholder === undefined)
+      return undefined;
+    context.limits.add('image-placeholder');
+    addPlaceholder(context, ref);
+    return placeholder;
   }
 
   /** The file that holds a document: the built entry's, or where a new one
