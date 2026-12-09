@@ -45,6 +45,7 @@
     "graph": "node scripts/graph.ts",
     "measure:memory": "node scripts/measure-memory.mjs",
     "measure:pool": "node scripts/measure-render-pool.mjs",
+    "measure:typing": "node scripts/measure-typing.mjs",
     "measure:cms-memory": "node scripts/measure-cms-memory.mjs",
     "measure:cms-publish": "node scripts/measure-cms-publish.mjs",
     "measure:reapply": "node scripts/measure-cms-reapply.mjs",

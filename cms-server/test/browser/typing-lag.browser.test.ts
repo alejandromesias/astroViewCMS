@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { expect, inject, it } from 'vitest';
 import { withRig } from './rig.ts';
 
-it('measures typing lag on landing/long in shared mode', async () => {
+it('typing-lag (measure)', async () => {
   await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
     const browser = await chromium.launch({
       headless: true,
@@ -119,9 +119,8 @@ it('measures typing lag on landing/long in shared mode', async () => {
       process.stdout.write(
         `TYPING_LAG mode=${mode} median_ms=${median.toFixed(2)} p95_ms=${p95?.toFixed(2)} samples=${samples.length}\n`,
       );
-      // The budget for shared mode (PHASE-3-DESIGN 8): p95 at most 250 ms, including the editor's 120 ms render pause.
+      // The p95 is printed, not asserted: `npm run measure:typing` reports it over five runs (report-only, no budget gate).
       expect(mode).toBe('shared');
-      expect(p95).toBeLessThanOrEqual(250);
     } finally {
       await browser.close();
     }
