@@ -72,12 +72,22 @@ export async function startBridge(
       allowed,
     );
 
+  /** The id of the draft an answer answers, for the answer (3.5d). Absent for a draft without one. */
+  const draftIdOf = (message: DraftMessage): { draftId?: number } =>
+    message.draftId === undefined ? {} : { draftId: message.draftId };
+
   async function onDraft(message: DraftMessage) {
     const path = currentPath();
     const mismatch = protocolMismatch(message);
     if (mismatch) {
       requestCount++; // an answer in flight is stale now
-      send({ type: 'preview:error', path, status: 0, message: mismatch });
+      send({
+        type: 'preview:error',
+        path,
+        status: 0,
+        message: mismatch,
+        ...draftIdOf(message),
+      });
       return;
     }
     // Newest draft wins, per page: a slow answer to an older one is dropped.
@@ -100,7 +110,10 @@ export async function startBridge(
       if (id !== requestCount) return;
       if (!response.ok) {
         // Failures keep the last good page and go to the editor.
-        send(failure(path, response.status, text));
+        send({
+          ...failure(path, response.status, text),
+          ...draftIdOf(message),
+        });
         return;
       }
       const rendered = JSON.parse(text) as RenderResponse;
@@ -125,13 +138,21 @@ export async function startBridge(
         type: 'preview:rendered',
         path,
         documents: rendered.documents,
+        ...draftIdOf(message),
         limits: rendered.limits,
+        placeholders: rendered.placeholders,
         renderMs: rendered.renderMs,
       });
     } catch (error) {
       if (id !== requestCount) return;
       console.error('[preview-bridge] draft failed', path, error);
-      send({ type: 'preview:error', path, status: 0, message: String(error) });
+      send({
+        type: 'preview:error',
+        path,
+        status: 0,
+        message: String(error),
+        ...draftIdOf(message),
+      });
     }
   }
 

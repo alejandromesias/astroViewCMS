@@ -11,6 +11,7 @@ import {
   failureText,
   publishFailureMessages,
   publishMessages,
+  renderFailedMessage,
   saveMessages,
   statusMessages,
 } from './messages.ts';
@@ -52,6 +53,16 @@ async function failureOf(answer: () => Promise<Response>): Promise<ApiFailure> {
 /** The failure of a save answered with this status and JSON body. */
 const refusedWith = (status: number, body: unknown) =>
   failureOf(async () => Response.json(body, { status }));
+
+describe('renderFailedMessage', () => {
+  it('refuses the document next to its form, and says the preview cannot render the page (3.5d)', () => {
+    expect(renderFailedMessage('landing/product')).toEqual({
+      level: 'error',
+      text: "the preview can't render this page with your changes; Save is blocked until it renders",
+      field: 'landing/product',
+    });
+  });
+});
 
 describe('saveMessages', () => {
   it('says the save was made, when nothing else came back', () => {

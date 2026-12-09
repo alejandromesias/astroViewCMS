@@ -3,12 +3,13 @@
 // asks for a page the node cannot serve). It asks for the preview URL just before it loads the frame (a token lives 60 s),
 // reads the bridge's messages from the frame's own origin, and runs the 5 s check of 9.4. The view is a signal; the
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
-import { type ReadonlySignal, signal } from '@preact/signals';
+import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { OverlayBody, StatusAnswerBody } from 'cms-contract';
 import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
 import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
+import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { mergeOverlay } from '../model/overlay.ts';
 import { createAnswerWatch } from '../preview/answer-watch.ts';
 import {
@@ -95,6 +96,18 @@ const NO_DRAFTS: Pick<DraftStore, 'entries'> = {
 
 export interface Shell {
   readonly view: ReadonlySignal<ShellView>;
+  /** The image state of the page the frame is on: its newest render's placeholders, or its render failure (3.5d). */
+  readonly imageState: ReadonlySignal<ImageState>;
+  /** The documents Save refuses while the page's newest answer is a render failure (3.5d). */
+  readonly renderFailed: ReadonlySignal<readonly string[]>;
+  /** The save's 422 names fields: they are marked on the form, as a refused draft's are (5.5). */
+  saveRefused(errors: readonly FieldError[]): void;
+  /** A Save was accepted for these documents: their refusal, if any, is gone (3.5d). */
+  saveAccepted(documents: readonly string[]): void;
+  /** A field of this document was edited: its Save refusal stands no longer, until it is saved again (3.5d). */
+  documentEdited(key: string): void;
+  /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
+  noteOpened(key: string): void;
   /** Starts the reads and the listener. Returns the function that stops them. */
   start(): () => void;
   /** The frame's `load` event. */
@@ -129,9 +142,29 @@ export function createShell(deps: ShellDeps): Shell {
     message: undefined,
   };
   const view = signal<ShellView>(initial);
+  /** The image state of the page the frame is on, from its newest answer (3.5d). */
+  const imageState = signal<ImageState>(NO_IMAGE_STATE);
+  /** The documents the page's newest render read, and the ones opened from its side panel: what its render failure refuses. */
+  let readsOfPage: readonly string[] = [];
+  const openedFromPage = new Set<string>();
+  const failedDocumentsOfPage = (): readonly string[] => [
+    ...new Set([...readsOfPage, ...openedFromPage]),
+  ];
+  const renderFailed = computed(() =>
+    imageState.value.kind === 'error' ? imageState.value.documents : [],
+  );
   const update = (patch: Partial<ShellView>): void => {
     view.value = { ...view.value, ...patch };
   };
+  /** The field errors of the page's newest render that refused its draft (422). A clean render clears them. */
+  let renderErrors: readonly FieldError[] = [];
+  /** The field errors of each document a Save refused (3.5d). They stay until that document is edited or saved again. */
+  const saveErrors = new Map<string, readonly FieldError[]>();
+  /** The field errors the form marks: the render's refusal and every Save refusal that stands. */
+  const errorsShown = (): readonly FieldError[] => [
+    ...renderErrors,
+    ...[...saveErrors.values()].flat(),
+  ];
 
   /** The origin the frame's messages come from: the one the preview URL named. */
   let previewOrigin: string | undefined;
@@ -168,6 +201,13 @@ export function createShell(deps: ShellDeps): Shell {
       case 'ready':
         answered = true;
         watch.answered();
+        // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives (3.5d);
+        // a ready for another page starts it fresh.
+        if (event.path !== path) {
+          readsOfPage = [];
+          openedFromPage.clear();
+          imageState.value = NO_IMAGE_STATE;
+        }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
         // Each page answers the overlay again (PHASE-3-DESIGN 5.4 and the page flow): fetch it fresh, not the cached copy.
@@ -184,10 +224,24 @@ export function createShell(deps: ShellDeps): Shell {
         update({ message: { level: 'error', text: strings.previewMismatch } });
         return;
       case 'rendered':
+        // Only the newest draft's answer is the preview's state; an older one only updates the document list (3.5d).
+        if (!event.current) {
+          update({ documents: event.documents });
+          return;
+        }
+        readsOfPage = event.documents;
+        renderErrors = [];
+        imageState.value = event.limits.some(isImagePlaceholderLimit)
+          ? {
+              kind: 'placeholder',
+              documents: event.documents,
+              srcs: event.placeholders,
+            }
+          : NO_IMAGE_STATE;
         update({
           documents: event.documents,
           lastValid: false,
-          draftErrors: [],
+          draftErrors: errorsShown(),
           placeholder: event.limits.some(isImagePlaceholderLimit)
             ? strings.imagePlaceholder
             : undefined,
@@ -198,11 +252,17 @@ export function createShell(deps: ShellDeps): Shell {
         });
         return;
       case 'failed':
-        if (event.status === 409) return;
+        if (event.status === 409 || !event.current) return;
+        // A render failure (not a refused draft, 422) refuses the page's documents until its newest answer renders (3.5d).
+        imageState.value =
+          event.status === 422
+            ? NO_IMAGE_STATE
+            : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
+        if (event.status === 422) renderErrors = event.errors ?? [];
         update({
           // A refused draft: the frame keeps the last valid version, and the form marks the fields it names (5.5).
           ...(event.status === 422
-            ? { lastValid: true, draftErrors: event.errors ?? [] }
+            ? { lastValid: true, draftErrors: errorsShown() }
             : {}),
           message: {
             level: 'error',
@@ -301,6 +361,29 @@ export function createShell(deps: ShellDeps): Shell {
 
   return {
     view,
+    imageState,
+    renderFailed,
+    noteOpened(key) {
+      openedFromPage.add(key);
+      const state = imageState.peek();
+      if (state.kind === 'error' && !state.documents.includes(key))
+        imageState.value = { ...state, documents: [...state.documents, key] };
+    },
+    saveRefused(errors) {
+      for (const key of new Set(errors.map((error) => error.key)))
+        saveErrors.set(
+          key,
+          errors.filter((error) => error.key === key),
+        );
+      update({ draftErrors: errorsShown() });
+    },
+    saveAccepted(documents) {
+      for (const key of documents) saveErrors.delete(key);
+      update({ draftErrors: errorsShown() });
+    },
+    documentEdited(key) {
+      if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
+    },
     start() {
       win.addEventListener('message', onMessage);
       const stopPoll = startStatusPolling({

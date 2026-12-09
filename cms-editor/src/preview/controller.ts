@@ -1,7 +1,9 @@
 // The preview controller (PHASE-3-DESIGN 4 and 5.4): the protocol with the bridge. It sends the overlay (`preview:draft`) after
 // a 120 ms pause, and only the newest one: a change made while a send waits replaces it, so the bridge renders once for a run
-// of changes (newest wins). It turns each page message into an event for the shell, and drops a message whose protocol
-// does not match. The module names no DOM type: the shell checks the origin and the source, and passes `post` in.
+// of changes (newest wins). Each draft carries an id from a counter of this editor session, and an answer carries the id of
+// the draft it answers: an answer to an older draft is not current, and the shell does not show it as the preview's state
+// (3.5d). It turns each page message into an event for the shell, and drops a message whose protocol does not match. The
+// module names no DOM type: the shell checks the origin and the source, and passes `post` in.
 import {
   type DraftMessage,
   type FieldError,
@@ -29,7 +31,11 @@ export type PreviewEvent =
       readonly path: string;
       readonly documents: readonly string[];
       readonly limits: readonly Limit[];
+      /** The `src` of each image placeholder of the render (`""` for an empty image). Empty for a bundle that names none (3.5d). */
+      readonly placeholders: readonly string[];
       readonly renderMs: number;
+      /** Whether the answer is to the newest draft (3.5d). An answer to an older one updates the document list only. */
+      readonly current: boolean;
     }
   | {
       readonly kind: 'failed';
@@ -38,6 +44,8 @@ export type PreviewEvent =
       readonly message: string;
       /** The fields a 422 names (PHASE-3-DESIGN 5.5). Absent for any other failure. */
       readonly errors?: readonly FieldError[];
+      /** Whether the answer is to the newest draft (3.5d). */
+      readonly current: boolean;
     }
   | { readonly kind: 'mismatch'; readonly path: string };
 
@@ -65,21 +73,32 @@ export function createPreviewController(
   let cancelSend: (() => void) | undefined;
   /** Set by a page whose protocol does not match: nothing is sent to it. */
   let mismatched = false;
+  /** The id of the newest draft sent: a counter for this editor session (3.5d). Undefined after a ready, until the next send. */
+  let draftCounter = 0;
+  let latest: number | undefined;
 
   function send(): void {
     cancelSend = undefined;
     if (mismatched) return;
+    const draftId = ++draftCounter;
+    latest = draftId;
     post({
       type: 'preview:draft',
       protocol: PROTOCOL_VERSION,
       documents: { ...envelope.documents },
       media: { ...envelope.media },
+      draftId,
     });
   }
 
   function sendLater(): void {
     cancelSend?.();
     cancelSend = schedule(send, pauseMs);
+  }
+
+  /** An answer is current when it answers the newest draft. An answer without an id (a bundle built before ids) is current. */
+  function isCurrent(draftId: number | undefined): boolean {
+    return draftId === undefined || draftId === latest;
   }
 
   return {
@@ -92,11 +111,14 @@ export function createPreviewController(
       if (data.type === 'preview:ready') {
         const mismatch = protocolMismatch(data);
         mismatched = mismatch !== null;
+        // The page (re)loaded: its answers to the old drafts are not current (3.5d), and it gets the overlay again, so its
+        // first render learns its documents.
+        latest = undefined;
         if (mismatch !== null) return { kind: 'mismatch', path: data.path };
-        // The page (re)loaded: it gets the overlay again, so its first render learns its documents.
         sendLater();
         return { kind: 'ready', path: data.path };
       }
+      const current = isCurrent(data.draftId);
       if (data.type === 'preview:rendered') {
         return {
           kind: 'rendered',
@@ -105,7 +127,9 @@ export function createPreviewController(
             (key): key is string => typeof key === 'string',
           ),
           limits: data.limits,
+          placeholders: (data.placeholders ?? []).map((item) => item.src),
           renderMs: data.renderMs,
+          current,
         };
       }
       return {
@@ -114,6 +138,7 @@ export function createPreviewController(
         status: data.status,
         message: data.message,
         ...(data.errors === undefined ? {} : { errors: data.errors }),
+        current,
       };
     },
   };

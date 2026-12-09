@@ -1,7 +1,7 @@
 // The blocks of a union (PHASE-3-DESIGN 5.2, WORKPLAN 3.4c). A union is a list of blocks: each block is an object whose
 // discriminator names its branch. A block's type is set when the block is added, and is not changed after that (remove
 // and add instead). Pure: the form shows the branch a block names; a value that names none is edited as json (5.3).
-import type { FieldNode } from '../../model/field-tree.ts';
+import type { FieldNode } from 'cms-contract';
 import { isEmptyValue } from '../../model/field-values.ts';
 import { initialValue } from './initial-value.ts';
 
@@ -10,9 +10,12 @@ export type UnionNode = Extract<FieldNode, { readonly kind: 'union' }>;
 /** One branch of a union: the type of its blocks and their fields. */
 export type UnionBranch = UnionNode['branches'][number];
 
-/** The key of a field of a node's branch: a branch's fields are named `<node path>.<key>`. */
-export function keyOf(node: FieldNode, child: FieldNode): string {
-  return child.path.slice(node.path.length + 1);
+/** The key a field of a block or a group is read by: its own name, which the tree gives every field of an object (3.5d). A
+ *  node with no key is not an object's field, and is never read by a name guessed from its path. */
+export function keyOf(child: FieldNode): string {
+  if (child.key === undefined)
+    throw new Error(`a field of an object has no key: ${child.path}`);
+  return child.key;
 }
 
 /** The branch a block names by its discriminator. Undefined when the value is not an object, has no own discriminator, or
@@ -39,9 +42,9 @@ export function newBlockOf(
     ...branch.fields
       .filter(
         (child) =>
-          child.required === true && keyOf(node, child) !== node.discriminator,
+          child.required === true && keyOf(child) !== node.discriminator,
       )
-      .map((child): [string, unknown] => [keyOf(node, child), startOf(child)]),
+      .map((child): [string, unknown] => [keyOf(child), startOf(child)]),
   ];
   return Object.fromEntries(entries);
 }
@@ -54,7 +57,7 @@ function startOf(node: FieldNode): unknown {
   return Object.fromEntries(
     node.fields
       .filter((child) => child.required === true)
-      .map((child): [string, unknown] => [keyOf(node, child), startOf(child)]),
+      .map((child): [string, unknown] => [keyOf(child), startOf(child)]),
   );
 }
 
@@ -65,22 +68,21 @@ export function firstEmptyRequiredOf(
   node: UnionNode,
   branch: UnionBranch,
 ): readonly string[] | undefined {
-  return emptyKeysIn(node, branch.fields, newBlockOf(node, branch));
+  return emptyKeysIn(branch.fields, newBlockOf(node, branch));
 }
 
 /** The first empty required key path among `fields`, whose values are in `value`; a group recurses into its own fields. */
 function emptyKeysIn(
-  parent: FieldNode,
   fields: readonly FieldNode[],
   value: unknown,
 ): readonly string[] | undefined {
   for (const child of fields) {
     if (child.hidden) continue;
-    const key = child.path.slice(parent.path.length + 1);
+    const key = keyOf(child);
     const at =
       isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined;
     if (child.kind === 'group') {
-      const inner = emptyKeysIn(child, child.fields, at);
+      const inner = emptyKeysIn(child.fields, at);
       if (inner !== undefined) return [key, ...inner];
     } else if (child.required === true && isEmptyValue(at)) {
       return [key];

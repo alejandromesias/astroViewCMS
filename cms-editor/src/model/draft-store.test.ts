@@ -246,3 +246,26 @@ describe('createDraftStore: lookups', () => {
     expect(store.dirtyKeys()).toStrictEqual(['b']);
   });
 });
+
+describe('createDraftStore: the entry object is the version of a document (3.5d)', () => {
+  it('a write makes a new entry object, also when a later write brings back the value it had', () => {
+    const store = createDraftStore();
+    store.open('blog/a', { revision: 'r1', value: { title: 'A' } });
+    const opened = store.entry('blog/a')?.peek();
+    store.set('blog/a', ['title'], 'B');
+    store.set('blog/a', ['title'], 'A');
+    const back = store.entry('blog/a')?.peek();
+    expect(back).not.toBe(opened);
+    expect(back).toMatchObject({ dirty: false, value: { title: 'A' } });
+  });
+
+  it('a scalar edited 2 -> 3 -> 2 gets a new entry object as well', () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 2 });
+    const opened = store.entry('landing/product')?.peek();
+    store.set('landing/product', [], 3);
+    store.set('landing/product', [], 2);
+    expect(store.entry('landing/product')?.peek()).not.toBe(opened);
+    expect(store.entry('landing/product')?.peek().value).toBe(2);
+  });
+});

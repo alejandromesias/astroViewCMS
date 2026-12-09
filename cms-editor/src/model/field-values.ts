@@ -2,6 +2,7 @@
 // the schema does not name ("Other fields"), the empty check of a required field, the text of a json field, and the 422
 // messages of each field. Pure. Keys come from the site's content, so they are hostile: lookups go through Map.
 
+import type { FieldSegment } from 'cms-contract';
 import type { FieldError } from 'preview-protocol';
 import type { FieldPath } from './paths.ts';
 
@@ -10,10 +11,14 @@ export function isMarkdown(format: string): boolean {
   return format === 'md' || format === 'mdx';
 }
 
-/** The path of a field's value in the draft. The whole document (path '') is the value itself. */
-export function fieldPathOf(markdown: boolean, nodePath: string): FieldPath {
-  if (nodePath === '') return [];
-  return markdown ? ['data', nodePath] : [nodePath];
+/** The path of a field's value in the draft, from the field's own key (3.5d). A field with no key is the whole file: the
+ *  value itself, at the empty path. A key of '' is a field like any other. */
+export function fieldPathOf(
+  markdown: boolean,
+  key: string | undefined,
+): FieldPath {
+  if (key === undefined) return [];
+  return markdown ? ['data', key] : [key];
 }
 
 /** The data of a document's value: a Markdown document's `data`, else the value itself. */
@@ -58,18 +63,18 @@ export function parseJsonText(
   }
 }
 
-/** The 422 messages of one document, by the top-level field they name: the key of the field, or '' for the whole
- *  document. The first message of a field wins. A path inside a field names that field. */
+/** The 422 messages of one document, by the raw first segment of each path: the field's own key, or undefined for the whole
+ *  document (a path with no segment). A key of '' is kept apart from the whole document (3.5d). The first message of a
+ *  field wins. A path inside a field names that field. */
 export function messagesOf(
   errors: readonly FieldError[],
   key: string,
-): ReadonlyMap<string, string> {
-  const messages = new Map<string, string>();
+): ReadonlyMap<FieldSegment | undefined, string> {
+  const messages = new Map<FieldSegment | undefined, string>();
   for (const error of errors) {
     if (error.key !== key) continue;
     const [first] = error.path;
-    const field = first === undefined ? '' : String(first);
-    if (!messages.has(field)) messages.set(field, error.message);
+    if (!messages.has(first)) messages.set(first, error.message);
   }
   return messages;
 }

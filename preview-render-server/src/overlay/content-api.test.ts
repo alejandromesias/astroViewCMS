@@ -1254,6 +1254,176 @@ describe('validate details', () => {
   });
 });
 
+describe('validate: empty images in a save (3.5d)', () => {
+  // The schema.json entries the walk reads: a cms image, public-image strings, a discriminated and an ordinary union.
+  const entries: Record<string, unknown> = {
+    authors: {
+      schema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          avatar: { type: 'string', cms: 'image' },
+        },
+      },
+    },
+    blog: {
+      schema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          cover: { type: 'string', cms: 'image' },
+        },
+      },
+    },
+    testimonials: {
+      schema: {
+        type: 'object',
+        properties: {
+          quote: { type: 'string' },
+          blocks: {
+            type: 'array',
+            items: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    type: { const: 'cta' },
+                    image: {
+                      anyOf: [
+                        { type: 'string', ui: { widget: 'public-image' } },
+                        { type: 'null' },
+                      ],
+                    },
+                  },
+                  required: ['type'],
+                },
+              ],
+              cmsDiscriminator: 'type',
+            },
+          },
+          loose: {
+            type: 'array',
+            items: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    type: { const: 'cta' },
+                    image: { type: 'string', ui: { widget: 'public-image' } },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  };
+  const withSchemas = createContentApi({
+    real,
+    collections,
+    images,
+    hooks,
+    emptyContent: () => 'e',
+    schemaOf: (collection) => entries[collection],
+  });
+  const validateWith = (
+    target: typeof api,
+    documents: Record<string, unknown>,
+  ) => {
+    const context = createOverlayContext({ documents });
+    return runWithOverlay(context, () => target.validate(context));
+  };
+
+  it('a block image is refused at its field, and the block is named; a set image passes', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'testimonials/t1': {
+          quote: 'q',
+          blocks: [
+            { type: 'cta', image: 'banner.png' },
+            { type: 'cta', image: '' },
+          ],
+        },
+      }),
+    ).toEqual([
+      {
+        key: 'testimonials/t1',
+        path: ['blocks', 1, 'image'],
+        message: 'Block 2 (cta): image is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('a nullable image: null passes and "" is refused', async () => {
+    const errors = await validateWith(withSchemas, {
+      'testimonials/t1': { quote: 'q', blocks: [{ type: 'cta', image: null }] },
+      'testimonials/t2': { quote: 'q', blocks: [{ type: 'cta', image: '' }] },
+    });
+    expect(errors).toEqual([
+      {
+        key: 'testimonials/t2',
+        path: ['blocks', 0, 'image'],
+        message: 'Block 1 (cta): image is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('a union without cmsDiscriminator is not checked', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'testimonials/t1': {
+          quote: 'q',
+          loose: [{ type: 'cta', image: '' }],
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it('a Markdown post checks its frontmatter image, not its body', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'blog/new': { data: { title: 'T', cover: '' }, body: '' },
+      }),
+    ).toEqual([
+      {
+        key: 'blog/new',
+        path: ['cover'],
+        message: 'cover is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('an empty image() is reported once, by the walk, not again as "image not found"', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'authors/ana': { name: 'A', avatar: '' },
+      }),
+    ).toEqual([
+      {
+        key: 'authors/ana',
+        path: ['avatar'],
+        message: 'avatar is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('without a schema entry the walk checks nothing, and the parse still refuses an empty image()', async () => {
+    const errors = await validateWith(api, {
+      'authors/ana': { name: 'A', avatar: '' },
+    });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({
+      path: ['avatar'],
+      message: expect.stringContaining('image not found'),
+    });
+  });
+});
+
 describe('images in drafts: refs that are names of Object.prototype', () => {
   it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
     '"%s" is an image that is not found',

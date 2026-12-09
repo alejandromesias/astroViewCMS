@@ -55,6 +55,9 @@ if (root) {
     fetchImpl: window.fetch.bind(window),
     store: drafts,
     restored: restoration.ready,
+    renderFailed: shell.renderFailed,
+    onInvalid: (errors) => shell.saveRefused(errors),
+    onAccepted: (documents) => shell.saveAccepted(documents),
     ready: computed(
       () =>
         shell.view.value.frameText === undefined &&
@@ -72,6 +75,7 @@ if (root) {
       workflow.changed();
     },
     persistDraft,
+    edited: (key) => shell.documentEdited(key),
     restoredChanged: (key, revision, value) =>
       workflow.addConflict({ key, revision, value }),
   });

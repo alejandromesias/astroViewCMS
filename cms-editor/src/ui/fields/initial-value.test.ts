@@ -1,5 +1,5 @@
+import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import type { FieldNode } from '../../model/field-tree.ts';
 import { initialValue } from './initial-value.ts';
 
 const base = { path: 'x', label: 'X', hidden: false } as const;

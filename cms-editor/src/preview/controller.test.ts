@@ -56,6 +56,7 @@ describe('createPreviewController', () => {
       protocol: 2,
       documents: { 'blog/x': { title: 'T' } },
       media: {},
+      draftId: 1,
     });
   });
 
@@ -105,6 +106,65 @@ describe('createPreviewController', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('numbers each draft from a counter, and an answer to an older draft is not current (3.5d)', () => {
+    const { timer, post, controller } = setup();
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    timer.fire();
+    controller.setEnvelope({ documents: { a: 2 }, media: {} });
+    timer.fire();
+    expect(post.mock.calls.map((call) => call[0].draftId)).toStrictEqual([
+      1, 2,
+    ]);
+    const older = controller.handle({
+      type: 'preview:rendered',
+      path: '/blog',
+      documents: [],
+      limits: [],
+      renderMs: 1,
+      draftId: 1,
+    });
+    const newest = controller.handle({
+      type: 'preview:rendered',
+      path: '/blog',
+      documents: [],
+      limits: [],
+      renderMs: 1,
+      draftId: 2,
+    });
+    expect(older).toMatchObject({ kind: 'rendered', current: false });
+    expect(newest).toMatchObject({ kind: 'rendered', current: true });
+  });
+
+  it('an answer without an id, from a bundle built before ids, is current (3.5d)', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:error',
+        path: '/blog',
+        status: 500,
+        message: 'x',
+      }),
+    ).toMatchObject({ kind: 'failed', current: true });
+  });
+
+  it('after a ready, an answer to a draft sent before it is not current (3.5d)', () => {
+    const { timer, post, controller } = setup();
+    controller.setEnvelope({ documents: { a: 1 }, media: {} });
+    timer.fire();
+    expect(post).toHaveBeenCalledOnce();
+    controller.handle({ type: 'preview:ready', path: '/shop', protocol: 2 });
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: [],
+        limits: [],
+        renderMs: 1,
+        draftId: 1,
+      }),
+    ).toMatchObject({ kind: 'rendered', current: false });
+  });
+
   it('reads a render: its page, its documents without a non-string entry, and its time', () => {
     const { controller } = setup();
     expect(
@@ -120,8 +180,41 @@ describe('createPreviewController', () => {
       path: '/blog',
       documents: ['blog/a', 'authors/b'],
       limits: [],
+      placeholders: [],
       renderMs: 12,
+      current: true,
     });
+  });
+
+  it('reads the src of each placeholder of a render, and none from a bundle that sends no placeholders (3.5d)', () => {
+    const { controller } = setup();
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder'],
+        placeholders: [{ src: '/images/x.png' }, { src: '' }],
+        renderMs: 3,
+      }),
+    ).toStrictEqual({
+      kind: 'rendered',
+      path: '/blog',
+      documents: ['blog/a'],
+      limits: ['image-placeholder'],
+      placeholders: ['/images/x.png', ''],
+      renderMs: 3,
+      current: true,
+    });
+    expect(
+      controller.handle({
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder'],
+        renderMs: 3,
+      }),
+    ).toMatchObject({ kind: 'rendered', placeholders: [] });
   });
 
   it('passes the limits of a render on, so that the shell can say a placeholder was used (3.4f)', () => {
@@ -139,7 +232,9 @@ describe('createPreviewController', () => {
       path: '/blog',
       documents: [],
       limits: ['image-placeholder'],
+      placeholders: [],
       renderMs: 3,
+      current: true,
     });
   });
 
@@ -157,6 +252,7 @@ describe('createPreviewController', () => {
       path: '/blog',
       status: 503,
       message: 'down',
+      current: true,
     });
   });
 
@@ -177,6 +273,7 @@ describe('createPreviewController', () => {
       status: 422,
       message: 'A draft does not fit its schema',
       errors,
+      current: true,
     });
   });
 

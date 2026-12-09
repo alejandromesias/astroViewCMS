@@ -2,7 +2,13 @@
 // and the document's record to the nodes the form renders. The view renders these nodes and never reads JSON Schema.
 // The entry is `unknown`, because /api/schema answers it so: every key is checked before it is used, and a shape this
 // module does not know becomes a `json` node (the fallback of 5.3), never an error. Schema types are type-only imports.
-import type { DocumentRecord } from 'preview-contract';
+/** The part of a document's record the tree reads: the format, whether the CMS writes it, and its build-time fields. The
+ *  shape of preview-contract's DocumentRecord, which this browser-safe leaf does not import. */
+interface TreeRecord {
+  readonly format: 'json' | 'md' | 'mdx' | 'yaml' | 'toml' | 'other';
+  readonly editable?: false;
+  readonly buildTimeFields?: readonly string[];
+}
 
 /** A note the form shows beside a field: a build-time field (D1), the body of an MDX document, or a value that does not
  *  match its node, which is then edited as json (5.3). */
@@ -20,11 +26,21 @@ interface UnionBranch {
   readonly fields: readonly FieldNode[];
 }
 
+/** One step of a path into a document's value: a key of an object, or the index of a list item (3.5d). Keys are the
+ *  schema's own names, which may hold dots or brackets; a path is never re-read from its dotted text. */
+export type FieldSegment = string | number;
+
+/** A path into a document's value, from the root (3.5d). */
+export type FieldSegments = readonly FieldSegment[];
+
 interface FieldBase {
   /** The dotted path (`site.base_url`, `blocks[].title`). `[]` marks a list item, and `''` the whole file. */
   readonly path: string;
   readonly label: string;
   readonly hidden: boolean;
+  /** The field's own name in its object, as the schema holds it (`hero.image` for a key with a dot). Absent for the whole
+   *  document and for a list item: their value is not read by name (3.5d). */
+  readonly key?: string;
   readonly note?: FieldNote;
   /** The field may hold null: its schema is nullable (an `anyOf` of one schema and null), and clearing it writes null. */
   readonly nullable?: true;
@@ -71,7 +87,7 @@ export interface FieldTree {
 interface FieldTreeInput {
   /** The document's record in documents.json: its format, its `editable` flag and its build-time fields. */
   readonly document: Pick<
-    DocumentRecord,
+    TreeRecord,
     'format' | 'editable' | 'buildTimeFields'
   >;
   /** The document's collection in schema.json, as /api/schema answers it; undefined when the collection has none. */
@@ -141,7 +157,7 @@ function readOnlyOf(
 
 /** The body node of a Markdown or MDX document. The MDX form says its preview comes after a save. */
 function bodyOf(
-  format: DocumentRecord['format'],
+  format: TreeRecord['format'],
   ctx: Context,
 ): FieldNode | undefined {
   if (format !== 'md' && format !== 'mdx') return undefined;
@@ -160,6 +176,8 @@ function bodyOf(
 /** Where a node sits: its path and label, its value when the caller has one (undefined when there is none), and whether
  *  the schema requires it. */
 interface Slot {
+  /** The field's own name, for a field of an object (its key); absent for a list item (3.5d). */
+  readonly key?: string;
   readonly path: string;
   readonly label: string;
   readonly at: unknown;
@@ -175,7 +193,11 @@ function buildNode(
 ): FieldNode {
   const built = nodeOf(node, slot, ctx, refs);
   const fitted = fits(built, slot.at) ? built : valueMismatch(built);
-  return slot.required ? { ...fitted, required: true } : fitted;
+  return {
+    ...fitted,
+    ...(slot.required ? { required: true } : {}),
+    ...(slot.key === undefined ? {} : { key: slot.key }),
+  };
 }
 
 /** The node of a schema node at a slot, before the value is checked. */
@@ -217,7 +239,15 @@ function shape(
 ): FieldNode {
   const inner = nullableInner(target, ctx.root);
   if (inner === undefined) return shapeOfType(target, base, at, ctx, refs);
-  return { ...shapeOfType(inner, base, at, ctx, refs), nullable: true };
+  // The hints of a nullable field sit on its wrapper (applyUiHints puts them there, 3.5d). The inner schema takes them, as
+  // uiOf reads them, so its kind sees the same widget: a hinted image is a public image whether or not it is nullable.
+  const hinted = isObject(target.ui)
+    ? {
+        ...inner,
+        ui: { ...(isObject(inner.ui) ? inner.ui : {}), ...target.ui },
+      }
+    : inner;
+  return { ...shapeOfType(hinted, base, at, ctx, refs), nullable: true };
 }
 
 /** The node of a schema node that is not nullable, by its shape. Any shape the table does not name is json. */
@@ -375,6 +405,7 @@ function fieldsOf(
         label: readableLabel(key),
         at: isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined,
         required: required.includes(key),
+        key,
       },
       ctx,
       refs,
@@ -391,7 +422,12 @@ function resolve(node: Obj, root: Obj): Obj | undefined {
   const defs: unknown = root.$defs;
   if (!isObject(defs) || !Object.hasOwn(defs, name)) return undefined;
   const target: unknown = defs[name];
-  return isObject(target) ? { ...target, ...own } : undefined;
+  if (!isObject(target)) return undefined;
+  // The referencing node's keywords win, but its ui merges with the target's: a widget in $defs survives a node that sets
+  // only other hints (3.5d). The node's keys win on conflict.
+  if (isObject(own.ui) && isObject(target.ui))
+    return { ...target, ...own, ui: { ...target.ui, ...own.ui } };
+  return { ...target, ...own };
 }
 
 /** The one JSON type a node names, ignoring `null` (a nullable field). Undefined when there is none or several. */

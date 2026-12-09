@@ -1,5 +1,6 @@
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { ChangedDocument, ConflictingDocument } from 'cms-contract';
+import type { FieldError } from 'preview-protocol';
 import {
   type FetchLike,
   getChanges,
@@ -12,9 +13,10 @@ import {
   type Message,
   publishFailureMessages,
   publishMessages,
+  renderFailedMessage,
   saveMessages,
 } from '../api/messages.ts';
-import type { DraftStore } from './draft-store.ts';
+import type { DraftEntry, DraftStore } from './draft-store.ts';
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -31,11 +33,29 @@ export interface SaveWorkflow {
   publish(): Promise<void>;
 }
 
+/** Whether a document is still the entry Save submitted. The store replaces a document's entry object on every write, even a
+ *  write that brings back an earlier value, so the entry's identity is the document's version (3.5d). A value is not
+ *  compared: a scalar edited 2 -> 3 -> 2 is equal to its submitted value again, and its late answer must not apply. */
+function stillSubmitted(
+  store: DraftStore,
+  submitted: ReadonlyMap<string, DraftEntry>,
+  document: string,
+): boolean {
+  const entry = submitted.get(document);
+  return entry !== undefined && store.entry(document)?.peek() === entry;
+}
+
 export function createSaveWorkflow(deps: {
   readonly fetchImpl: FetchLike;
   readonly store: DraftStore;
   readonly ready: ReadonlySignal<boolean>;
   readonly restored?: ReadonlySignal<boolean>;
+  /** The documents of a page whose newest render failed: not saved, since the preview has no render of their value (3.5d). */
+  readonly renderFailed?: ReadonlySignal<readonly string[]>;
+  /** Marks the fields a save refused with a 422 (5.5). */
+  readonly onInvalid?: (errors: readonly FieldError[]) => void;
+  /** The documents a save was accepted for: their marks from a refused save are gone (3.5d). */
+  readonly onAccepted?: (documents: readonly string[]) => void;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
@@ -116,24 +136,51 @@ export function createSaveWorkflow(deps: {
     },
     async save() {
       if (!canSave.peek()) return;
-      const changes = [...deps.store.entries()]
-        .filter(([, entry]) => entry.dirty)
-        .map(([document, entry]) => ({
+      busy.value = true;
+      try {
+        const failed = new Set(deps.renderFailed?.peek() ?? []);
+        const dirty = [...deps.store.entries()].filter(
+          ([, entry]) => entry.dirty,
+        );
+        // A document of a page whose newest render failed is not saved: the preview has no render of its value (3.5d).
+        const refusals = dirty
+          .filter(([document]) => failed.has(document))
+          .map(([document]) => renderFailedMessage(document));
+        const sent = dirty.filter(([document]) => !failed.has(document));
+        const changes = sent.map(([document, entry]) => ({
           document,
           baseRevision: entry.baseRevision,
           data: entry.value,
         }));
-      busy.value = true;
-      try {
+        // The entry object each document is sent with: its version, checked when the answer comes (3.5d).
+        const submitted = new Map(sent);
+        if (changes.length === 0) {
+          messages.value = refusals;
+          return;
+        }
         const answer = await saveChanges(deps.fetchImpl, { changes });
         if (!answer.ok) {
           if (answer.failure.code === 'conflict')
             for (const conflict of answer.failure.body.documents)
               addConflict(conflict);
-          messages.value = failureMessages(answer.failure);
+          if (answer.failure.code === 'invalid')
+            deps.onInvalid?.(
+              answer.failure.body.errors
+                // A document edited during the request is no longer the value that was refused: its mark would be stale,
+                // and the document stays dirty for the next Save to check (3.5d).
+                .filter((issue) =>
+                  stillSubmitted(deps.store, submitted, issue.key),
+                )
+                .map((issue) => ({
+                  key: issue.key,
+                  path: [...issue.path],
+                  message: issue.message,
+                })),
+            );
+          messages.value = [...refusals, ...failureMessages(answer.failure)];
           return;
         }
-        messages.value = saveMessages(answer.body);
+        messages.value = [...refusals, ...saveMessages(answer.body)];
         for (const change of changes) {
           if (!Object.hasOwn(answer.body.revisions, change.document)) continue;
           const revision = answer.body.revisions[change.document];
@@ -141,6 +188,7 @@ export function createSaveWorkflow(deps: {
           deps.store.saved(change.document, revision, change.data);
           deps.persist(change.document);
         }
+        deps.onAccepted?.(changes.map((change) => change.document));
         changed();
         await deps.refresh();
         await refreshChanges();

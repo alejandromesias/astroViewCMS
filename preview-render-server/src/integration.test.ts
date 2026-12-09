@@ -536,10 +536,12 @@ const runSetup = async (target: ResolvedSiteConfig) => {
     string,
     (options: object) => unknown
   >;
+  const warn = vi.fn();
   await hooks['astro:config:setup']!({
     injectRoute,
     injectScript,
     updateConfig,
+    logger: { warn },
   });
   const plugins = updateConfig.mock.calls[0]![0].vite!.plugins as Plugin[];
   return {
@@ -549,6 +551,7 @@ const runSetup = async (target: ResolvedSiteConfig) => {
     injectScript,
     plugins,
     updateConfig,
+    warn,
   };
 };
 
@@ -1073,26 +1076,30 @@ describe('previewRenderServer setup', () => {
     });
   });
 
-  it('fails the build when a UI hint names no field of the content config', async () => {
-    await expect(
-      runSetup({
-        ...site,
-        ...outputs(),
-        root: path.join(fixtures, 'schema-site'),
-        regions: {},
-        uiHints: { 'posts.missing': { label: 'Nope' } },
-      }),
-    ).rejects.toThrow(new Error('ui hint "posts.missing" matches no field'));
+  it('warns with the key, and builds on, when a UI hint names no field of the content config', async () => {
+    const { warn, updateConfig } = await runSetup({
+      ...site,
+      ...outputs(),
+      root: path.join(fixtures, 'schema-site'),
+      regions: {},
+      uiHints: { 'posts.missing': { label: 'Nope' } },
+    });
+    expect(warn.mock.calls).toStrictEqual([
+      ['ui hint "posts.missing" matches no field, so it is not applied'],
+    ]);
+    expect(updateConfig).toHaveBeenCalled();
   });
 
-  it('fails the build when a UI hint is set on a site without a content config', async () => {
-    await expect(
-      runSetup({
-        ...site,
-        ...outputs(),
-        uiHints: { 'posts.title': { label: 'Title' } },
-      }),
-    ).rejects.toThrow(new Error('ui hint "posts.title" matches no field'));
+  it('warns with the key, and builds on, when a UI hint is set on a site without a content config', async () => {
+    const { warn, updateConfig } = await runSetup({
+      ...site,
+      ...outputs(),
+      uiHints: { 'posts.title': { label: 'Title' } },
+    });
+    expect(warn.mock.calls).toStrictEqual([
+      ['ui hint "posts.title" matches no field, so it is not applied'],
+    ]);
+    expect(updateConfig).toHaveBeenCalled();
   });
 
   it('warns about a readOnlyCollections name the build lacks, and only that one', async () => {

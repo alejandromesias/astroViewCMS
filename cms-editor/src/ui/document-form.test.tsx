@@ -8,6 +8,7 @@ import {
   type DocumentSession,
 } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
+import type { ImageState } from '../model/image-marks.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
 
@@ -744,6 +745,21 @@ describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
       'Whole document is wrong',
     );
     expect(root.textContent).not.toContain('Not this one');
+  });
+
+  it('shows a 422 at the field named "" under that field, apart from a 422 at the whole file (3.5d)', async () => {
+    const errors: FieldError[] = [
+      { key: 'keyed/a', path: [''], message: 'Empty key is wrong' },
+      { key: 'keyed/a', path: [], message: 'Whole file is wrong' },
+    ];
+    const { root } = await formOf('keyed/a', errors);
+    expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
+      'Whole file is wrong',
+    );
+    const fieldErrors = [...root.querySelectorAll('.error')].map(
+      (element) => element.textContent,
+    );
+    expect(fieldErrors).toStrictEqual(['Empty key is wrong']);
   });
 
   it('notes a value that does not fit its field, and edits that field as json', async () => {
@@ -1840,5 +1856,81 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
     );
     expect(hero?.querySelector('textarea')?.value).toBe('');
     expect(hero?.querySelector('p.note')).toBeNull();
+  });
+});
+
+describe('DocumentForm: image marks of a render (3.5d)', () => {
+  /** The form of blog/a with this image path, under the image state of a render. */
+  async function markedFormOf(image: string, images: ImageState) {
+    const store = createDraftStore();
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store,
+      changed: vi.fn(),
+    });
+    await session.open('blog/a');
+    session.write(['image'], image);
+    const root = document.createElement('div');
+    render(
+      <DocumentForm
+        session={session}
+        errors={[]}
+        images={images}
+        previewOrigin={undefined}
+        strings={en}
+      />,
+      root,
+    );
+    await settled();
+    return root;
+  }
+
+  /** The note beside the field with this label text, or undefined when the field has none. */
+  function noteOf(root: HTMLElement, label: string): string | undefined {
+    const field = [...root.querySelectorAll<HTMLElement>('.field')].find(
+      (item) => item.querySelector('.label')?.firstChild?.textContent === label,
+    );
+    return field?.querySelector('.note')?.textContent ?? undefined;
+  }
+
+  const placeholders = (srcs: string[]): ImageState => ({
+    kind: 'placeholder',
+    documents: ['blog/a'],
+    srcs,
+  });
+
+  it('marks the image field whose value is the placeholder src exactly', async () => {
+    const root = await markedFormOf(
+      '/images/missing.png',
+      placeholders(['/images/missing.png']),
+    );
+    expect(noteOf(root, 'Image')).toBe('image missing, placeholder shown');
+  });
+
+  it('does not mark an image field that differs from the src, or a plain string equal to it', async () => {
+    const root = await markedFormOf(
+      '/images/missing.jpg',
+      placeholders(['/images/missing.png']),
+    );
+    expect(noteOf(root, 'Image')).toBeUndefined();
+    const titled = await markedFormOf(
+      '/images/missing.png',
+      placeholders(['/images/missing.png']),
+    );
+    expect(noteOf(titled, 'Title')).toBeUndefined();
+  });
+
+  it('marks an empty image field when the render used an empty src', async () => {
+    const root = await markedFormOf('', placeholders(['']));
+    expect(noteOf(root, 'Image')).toBe('image missing, placeholder shown');
+  });
+
+  it('marks nothing for a document the render did not read', async () => {
+    const root = await markedFormOf('/images/missing.png', {
+      kind: 'placeholder',
+      documents: ['blog/other'],
+      srcs: ['/images/missing.png'],
+    });
+    expect(noteOf(root, 'Image')).toBeUndefined();
   });
 });

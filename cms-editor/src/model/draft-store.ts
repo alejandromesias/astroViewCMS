@@ -40,7 +40,8 @@ export interface DraftStore {
     server: ServerDocument,
     stored?: StoredDraft,
   ): OpenOutcome;
-  /** The entry signal of an open document, or undefined when it is not open. */
+  /** The entry signal of an open document, or undefined when it is not open. Every write replaces the entry object, so an
+   *  entry read earlier is an older version of the document, even when a later write brings its value back (3.5d). */
   entry(documentKey: string): ReadonlySignal<DraftEntry> | undefined;
   /** A signal of the value at one field path. It changes only when that path's value changes. */
   field(documentKey: string, path: FieldPath): ReadonlySignal<unknown>;

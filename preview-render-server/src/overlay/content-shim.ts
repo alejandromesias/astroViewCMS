@@ -3,8 +3,9 @@
 // module exports stays; the read functions go through the request's overlay.
 
 import * as real from 'astro:content';
-import { cmsCollections, images } from 'virtual:preview-site';
+import { cmsCollections, images, manifestDir } from 'virtual:preview-site';
 import { createComponent, renderTemplate } from 'astro/runtime/server/index.js';
+import { schemaEntryOf } from '../manifest/schemas.ts';
 import { hooks } from '../schema/stubs-flavor2.ts';
 import { createContentApi } from './content-api.ts';
 import { markdown } from './markdown-instance.ts';
@@ -18,6 +19,7 @@ const api = createContentApi({
   hooks,
   renderMarkdown: markdown,
   emptyContent: () => createComponent(() => renderTemplate``),
+  schemaOf: (collection) => schemaEntryOf(manifestDir, collection),
 });
 
 export const getCollection = api.getCollection;

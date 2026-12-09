@@ -7,6 +7,7 @@ import type {
   OpenDocument,
 } from '../model/document-session.ts';
 import { createDraftStore } from '../model/draft-store.ts';
+import { NO_IMAGE_STATE } from '../model/image-marks.ts';
 import { createDraftPersister } from '../model/persist.ts';
 import { createSaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
@@ -31,6 +32,12 @@ function shellWith(view: ShellView) {
   const state = signal(view);
   const shell: Shell = {
     view: state,
+    imageState: signal(NO_IMAGE_STATE),
+    renderFailed: signal<readonly string[]>([]),
+    saveRefused: vi.fn(),
+    saveAccepted: vi.fn(),
+    documentEdited: vi.fn(),
+    noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),
     reload: vi.fn(),
@@ -526,6 +533,7 @@ describe('App', () => {
               kind: 'string',
               publicImage: true,
               path: 'image',
+              key: 'image',
               label: 'Image',
               hidden: false,
             },

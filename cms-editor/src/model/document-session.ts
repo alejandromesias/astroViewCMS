@@ -5,10 +5,10 @@
 
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
 import type { DocumentBody } from 'cms-contract';
+import { type FieldTree, fieldTree } from 'cms-contract';
 import type { DocumentRecord } from 'preview-contract';
 import { type FetchLike, getDocument, getSchema } from '../api/api.ts';
 import type { DraftStore, StoredDraft } from './draft-store.ts';
-import { type FieldTree, fieldTree } from './field-tree.ts';
 import { dataOf, isMarkdown } from './field-values.ts';
 import type { FieldPath } from './paths.ts';
 
@@ -42,6 +42,8 @@ export interface DocumentSessionDeps {
   readonly store: DraftStore;
   /** Called after each write, so that the shell sends the drafts to the preview. */
   readonly changed: () => void;
+  /** Called after a write to the open document, with its key (3.5d). */
+  readonly edited?: (key: string) => void;
   readonly storedDraft?: (key: string) => StoredDraft | undefined;
   readonly persistDraft?: (key: string) => void;
   readonly restoredChanged?: (
@@ -138,6 +140,7 @@ export function createDocumentSession(
       if (open === undefined) return;
       store.set(open.key, path, next);
       deps.persistDraft?.(open.key);
+      deps.edited?.(open.key);
       changed();
     },
     resolved(key) {

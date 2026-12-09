@@ -403,6 +403,7 @@ describe('the shell and the node', () => {
         protocol: 2,
         documents: { 'blog/a': { title: 'Saved' } },
         media: {},
+        draftId: 1,
       },
       ORIGIN,
     );
@@ -499,6 +500,281 @@ describe('the shell and the frame', () => {
     expect(h.shell.view.value.placeholder).toBeUndefined();
   });
 
+  it('lists the documents of a render that shows a placeholder, and none once a render shows none (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const rendered = (documents: string[], limits: string[], srcs?: string[]) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:rendered',
+          path: '/blog',
+          documents,
+          limits,
+          ...(srcs === undefined
+            ? {}
+            : { placeholders: srcs.map((src) => ({ src })) }),
+          renderMs: 4,
+        },
+      });
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'none',
+      documents: [],
+      srcs: [],
+    });
+    rendered(
+      ['blog/a', 'blog/b'],
+      ['image-placeholder'],
+      ['/images/x.png', ''],
+    );
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'placeholder',
+      documents: ['blog/a', 'blog/b'],
+      srcs: ['/images/x.png', ''],
+    });
+    rendered(['blog/a'], []);
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'none',
+      documents: [],
+      srcs: [],
+    });
+  });
+
+  it('keeps the placeholder notice and the refusal for a bundle that names no src, with no src to mark (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/blog',
+        documents: ['blog/a'],
+        limits: ['image-placeholder'],
+        renderMs: 4,
+      },
+    });
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'placeholder',
+      documents: ['blog/a'],
+      srcs: [],
+    });
+    expect(h.shell.view.value.placeholder).toBe(
+      'image missing, placeholder shown',
+    );
+  });
+
+  it('refuses the page documents after a render error, and a document opened from the page, but not a refused draft (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const message = (status: number, data: Record<string, unknown> = {}) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:error',
+          path: '/',
+          status,
+          message: 'x',
+          ...data,
+        },
+      });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    message(422, { errors: [] });
+    expect(h.shell.imageState.value.kind).toBe('none');
+    h.shell.noteOpened('blog/x');
+    message(500);
+    expect(h.shell.imageState.value).toEqual({
+      kind: 'error',
+      documents: ['blog/a', 'blog/x'],
+      srcs: [],
+    });
+    h.shell.noteOpened('blog/y');
+    expect(h.shell.imageState.value.documents).toEqual([
+      'blog/a',
+      'blog/x',
+      'blog/y',
+    ]);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    expect(h.shell.imageState.value.kind).toBe('none');
+  });
+
+  describe('the marks of a Save refusal (3.5d)', () => {
+    const saveError = (key: string, path: (string | number)[]) => ({
+      key,
+      path,
+      message: `${key} ${path.join('.')} is missing`,
+    });
+    const started = async () => {
+      const h = harness({ status: statusBody('ready') });
+      h.shell.start();
+      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+      return h;
+    };
+    const rendered = (h: Awaited<ReturnType<typeof started>>) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:rendered',
+          path: '/',
+          documents: ['blog/a'],
+          limits: [],
+          renderMs: 4,
+        },
+      });
+
+    it('stays through a clean render, and goes when its document is edited', async () => {
+      const h = await started();
+      rendered(h);
+      const refused = saveError('blog/a', ['blocks', 0, 'image']);
+      h.shell.saveRefused([refused]);
+      rendered(h);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([refused]);
+      h.shell.documentEdited('blog/b');
+      expect(h.shell.view.value.draftErrors).toStrictEqual([refused]);
+      h.shell.documentEdited('blog/a');
+      expect(h.shell.view.value.draftErrors).toStrictEqual([]);
+    });
+
+    it('goes when a Save of its document is accepted', async () => {
+      const h = await started();
+      h.shell.saveRefused([saveError('blog/a', ['image'])]);
+      h.shell.saveAccepted(['blog/a']);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([]);
+    });
+
+    it('a later refusal replaces the marks of its documents only', async () => {
+      const h = await started();
+      const a = saveError('blog/a', ['image']);
+      const b = saveError('blog/b', ['image']);
+      h.shell.saveRefused([a, b]);
+      const newA = saveError('blog/a', ['title']);
+      h.shell.saveRefused([newA]);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([newA, b]);
+    });
+
+    it('a render refusal and a Save refusal are marked together, and a clean render clears only the render one', async () => {
+      const h = await started();
+      const renderRefusal = saveError('blog/a', ['title']);
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:error',
+          path: '/',
+          status: 422,
+          message: 'A draft does not fit its schema',
+          errors: [renderRefusal],
+        },
+      });
+      const saveRefusal = saveError('blog/a', ['image']);
+      h.shell.saveRefused([saveRefusal]);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([
+        renderRefusal,
+        saveRefusal,
+      ]);
+      rendered(h);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([saveRefusal]);
+    });
+  });
+
+  it('a ready for the same page keeps its render failure until the page answers again; another page clears it (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const ready = (path: string) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: { type: 'preview:ready', path, protocol: 2 },
+      });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    h.shell.noteOpened('blog/x');
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:error', path: '/', status: 500, message: 'x' },
+    });
+    expect(h.shell.renderFailed.value).toEqual(['blog/a', 'blog/x']);
+    ready('/');
+    expect(h.shell.renderFailed.value).toEqual(['blog/a', 'blog/x']);
+    ready('/other');
+    expect(h.shell.renderFailed.value).toEqual([]);
+  });
+
+  it('a repeated render error before a success keeps the page documents refused, and a success clears them (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const error = () =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: { type: 'preview:error', path: '/', status: 500, message: 'x' },
+      });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    error();
+    error();
+    expect(h.shell.renderFailed.value).toEqual(['blog/a']);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    expect(h.shell.renderFailed.value).toEqual([]);
+  });
+
   it('ignores a message from another window, another origin, or before any URL', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();
@@ -580,6 +856,7 @@ describe('the shell and the frame', () => {
         protocol: 2,
         documents: { 'blog/a': { title: 'Saved' } },
         media: {},
+        draftId: 1,
       },
       ORIGIN,
     );
@@ -592,6 +869,7 @@ describe('the shell and the frame', () => {
         protocol: 2,
         documents: { 'blog/a': { title: 'Draft' } },
         media: {},
+        draftId: 2,
       },
       ORIGIN,
     );

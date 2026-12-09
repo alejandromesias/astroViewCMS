@@ -1,7 +1,7 @@
 // UI hints from the site config (WORKPLAN 2.14c, U8). Each hint is copied as `ui` onto the schema node of the field it
 // names. The keys come from the site config, so every lookup uses a Map or Object.hasOwn, and the result is built with
 // Object.fromEntries. A Zod cycle is exported as `$ref`. A hint can name a `$ref` field itself, but a path that goes on
-// past one is not followed: it matches nothing and fails the build, so it is never dropped silently.
+// past one is not followed: it matches nothing, and the build warns with the key (3.5d).
 import type { UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
 
@@ -15,20 +15,26 @@ type Step =
 
 /**
  * Copies each hint onto the schema node of the field it names. A key is `<collection>.<path>`: the path is dot separated,
- * and `[]` after a name steps into that array's items (`landing.blocks[].title`). A path through a union applies to every
- * branch that has the field. The collections are not changed; the result is new.
- * @throws {Error} `ui hint "<key>" matches no field` when a key is malformed or its path reaches no field.
+ * and `[]` after a name steps into that array's items (`landing.blocks[].title`). A path goes into a union only where the
+ * field tree reads its branches (3.5d): a `oneOf` with a `cmsDiscriminator`, or a nullable schema. A path through any other
+ * union applies to nothing there. A key that names no such field is passed to `warn` and not applied, so the build goes
+ * on. The collections are not changed; the result is new.
+ * @throws {Error} when a collection's schema did not export, so its hints cannot be checked at all.
  */
 export function applyUiHints(
   collections: Readonly<Record<string, CollectionSchema>>,
   hints: Readonly<Record<string, UiHint>>,
+  warn: (message: string) => void = console.warn,
 ): Record<string, CollectionSchema> {
   const result = new Map<string, CollectionSchema>(Object.entries(collections));
   for (const [key, hint] of Object.entries(hints)) {
     const parsed = parseKey(key);
-    if (parsed === undefined) throw unmatched(key);
-    const entry = result.get(parsed.collection);
-    if (entry === undefined) throw unmatched(key);
+    const entry =
+      parsed === undefined ? undefined : result.get(parsed.collection);
+    if (parsed === undefined || entry === undefined) {
+      warn(unmatched(key));
+      continue;
+    }
     if (entry.schema === undefined && entry.error !== undefined) {
       throw new Error(
         `ui hint "${key}" cannot be checked: the schema of "${parsed.collection}" did not export (${entry.error})`,
@@ -37,15 +43,18 @@ export function applyUiHints(
     const applied = isNode(entry.schema)
       ? applyAt(entry.schema, parsed.steps, hint)
       : undefined;
-    if (applied === undefined) throw unmatched(key);
+    if (applied === undefined) {
+      warn(unmatched(key));
+      continue;
+    }
     result.set(parsed.collection, { ...entry, schema: applied });
   }
   return Object.fromEntries(result);
 }
 
-/** The error of a hint that names no field. */
-function unmatched(key: string): Error {
-  return new Error(`ui hint "${key}" matches no field`);
+/** The message of a hint that names no field, which is not applied. */
+function unmatched(key: string): string {
+  return `ui hint "${key}" matches no field, so it is not applied`;
 }
 
 /** Splits a hint key into its collection and the steps of its path, or undefined when the key is malformed. */
@@ -97,10 +106,11 @@ function applyAt(
       matched = true;
     }
   }
-  // The list keywords a union uses. A path through a union continues into each of its branches.
+  // The list keywords a union uses. A path continues into each branch the field tree reads (3.5d).
   for (const keyword of ['oneOf', 'anyOf'] as const) {
     const branches: unknown = node[keyword];
-    if (!Array.isArray(branches)) continue;
+    if (!Array.isArray(branches) || !readsBranches(node, keyword, branches))
+      continue;
     const applied = branches.map((branch: unknown): unknown => {
       if (!isNode(branch)) return branch;
       const target = applyAt(branch, steps, hint);
@@ -111,6 +121,21 @@ function applyAt(
     next = { ...next, [keyword]: applied };
   }
   return matched ? next : undefined;
+}
+
+/** Whether the field tree (cms-contract) reads a node's branches: a `oneOf` with a cmsDiscriminator, or the one schema of a
+ *  nullable node (two branches, one of them null). Any other union is json there, so a hint inside it is not reached. */
+function readsBranches(
+  node: SchemaNode,
+  keyword: 'oneOf' | 'anyOf',
+  branches: readonly unknown[],
+): boolean {
+  if (keyword === 'oneOf' && node.cmsDiscriminator !== undefined) return true;
+  return branches.length === 2 && branches.filter(isNullNode).length === 1;
+}
+
+function isNullNode(value: unknown): boolean {
+  return isNode(value) && value.type === 'null';
 }
 
 /** Whether a value is a plain JSON object (not null, not an array). */

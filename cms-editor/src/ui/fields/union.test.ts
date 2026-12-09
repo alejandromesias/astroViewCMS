@@ -1,5 +1,5 @@
+import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import type { FieldNode } from '../../model/field-tree.ts';
 import {
   branchOf,
   firstEmptyRequiredOf,
@@ -13,6 +13,7 @@ import {
 function discriminatorOf(): FieldNode {
   return {
     path: 'blocks[].type',
+    key: 'type',
     label: 'Type',
     hidden: true,
     required: true,
@@ -35,6 +36,7 @@ function blocksUnion(): UnionNode {
           discriminatorOf(),
           {
             path: 'blocks[].title',
+            key: 'title',
             label: 'Title',
             hidden: false,
             required: true,
@@ -42,6 +44,7 @@ function blocksUnion(): UnionNode {
           },
           {
             path: 'blocks[].body',
+            key: 'body',
             label: 'Body',
             hidden: false,
             kind: 'text',
@@ -54,6 +57,7 @@ function blocksUnion(): UnionNode {
           discriminatorOf(),
           {
             path: 'blocks[].count',
+            key: 'count',
             label: 'Count',
             hidden: false,
             required: true,
@@ -88,11 +92,27 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     ).toBeUndefined();
   });
 
+  it('names a required field by its own key, dots included, not by the last part of its path (3.5d)', () => {
+    const node = blocksUnion();
+    const branch = branchWith([
+      {
+        kind: 'string',
+        path: 'blocks[].a.b',
+        key: 'a.b',
+        label: 'A',
+        hidden: false,
+        required: true,
+      },
+    ]);
+    expect(firstEmptyRequiredOf(node, branch)).toStrictEqual(['a.b']);
+  });
+
   it('skips a required field that holds a value (zero, false, an enum option) and an optional empty one', () => {
     const node = blocksUnion();
     const branch = branchWith([
       {
         path: 'blocks[].count',
+        key: 'count',
         label: 'Count',
         hidden: false,
         required: true,
@@ -100,14 +120,22 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
       },
       {
         path: 'blocks[].flag',
+        key: 'flag',
         label: 'Flag',
         hidden: false,
         required: true,
         kind: 'boolean',
       },
-      { path: 'blocks[].note', label: 'Note', hidden: false, kind: 'string' },
+      {
+        path: 'blocks[].note',
+        key: 'note',
+        label: 'Note',
+        hidden: false,
+        kind: 'string',
+      },
       {
         path: 'blocks[].title',
+        key: 'title',
         label: 'Title',
         hidden: false,
         required: true,
@@ -125,6 +153,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
         branchWith([
           {
             path: 'blocks[].hidden',
+            key: 'hidden',
             label: 'Hidden',
             hidden: true,
             required: true,
@@ -132,6 +161,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
           },
           {
             path: 'blocks[].data',
+            key: 'data',
             label: 'Data',
             hidden: false,
             required: true,
@@ -147,12 +177,14 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     const branch = branchWith([
       {
         path: 'blocks[].seo',
+        key: 'seo',
         label: 'Seo',
         hidden: false,
         kind: 'group',
         fields: [
           {
             path: 'blocks[].seo.title',
+            key: 'title',
             label: 'Title',
             hidden: false,
             required: true,
@@ -169,6 +201,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     const branch = branchWith([
       {
         path: 'blocks[].seo',
+        key: 'seo',
         label: 'Seo',
         hidden: false,
         required: true,
@@ -184,6 +217,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     const branch = branchWith([
       {
         path: 'blocks[].seo',
+        key: 'seo',
         label: 'Seo',
         hidden: false,
         required: true,
@@ -191,6 +225,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
         fields: [
           {
             path: 'blocks[].seo.count',
+            key: 'count',
             label: 'Count',
             hidden: false,
             required: true,
@@ -200,6 +235,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
       },
       {
         path: 'blocks[].title',
+        key: 'title',
         label: 'Title',
         hidden: false,
         required: true,
@@ -214,6 +250,7 @@ describe('firstEmptyRequiredOf: the first empty required field of a new block (W
     const branch = branchWith([
       {
         path: 'blocks[].count',
+        key: 'count',
         label: 'Count',
         hidden: false,
         required: true,
@@ -261,12 +298,36 @@ describe('branchOf: the branch a block names by its discriminator (WORKPLAN 3.4c
   });
 });
 
-describe('keyOf: the key of a branch field after the path of its union (WORKPLAN 3.4c)', () => {
-  it('reads the key after the union path and its dot', () => {
+describe('keyOf: the key a block field is read by (WORKPLAN 3.4c, 3.5d)', () => {
+  it("reads the field's own key", () => {
     const node = blocksUnion();
     const [, title] = branchNamed(node, 'text').fields;
     if (title === undefined) throw new Error('no title field');
-    expect(keyOf(node, title)).toBe('title');
+    expect(keyOf(title)).toBe('title');
+  });
+
+  it('reads a key with a dot, or an empty key, as that whole key', () => {
+    const fields = [
+      {
+        kind: 'string',
+        path: 'blocks[].a.b',
+        key: 'a.b',
+        label: 'A',
+        hidden: false,
+      },
+      { kind: 'string', path: 'blocks[].', key: '', label: '', hidden: false },
+    ] as const;
+    expect(fields.map((field) => keyOf(field))).toStrictEqual(['a.b', '']);
+  });
+
+  it('refuses a node with no key, instead of guessing one from its path', () => {
+    const item = {
+      kind: 'string',
+      path: 'blocks[]',
+      label: 'Blocks',
+      hidden: false,
+    } as const;
+    expect(() => keyOf(item)).toThrow('a field of an object has no key');
   });
 });
 
@@ -306,6 +367,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
           fields: [
             {
               path: 'blocks[].flag',
+              key: 'flag',
               label: 'Flag',
               hidden: false,
               required: true,
@@ -313,6 +375,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
             },
             {
               path: 'blocks[].pick',
+              key: 'pick',
               label: 'Pick',
               hidden: false,
               required: true,
@@ -321,6 +384,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
             },
             {
               path: 'blocks[].items',
+              key: 'items',
               label: 'Items',
               hidden: false,
               required: true,
@@ -353,6 +417,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
           fields: [
             {
               path: 'blocks[].constructor',
+              key: 'constructor',
               label: 'Constructor',
               hidden: false,
               required: true,
@@ -387,6 +452,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
             discriminatorOf(),
             {
               path: 'blocks[].button',
+              key: 'button',
               label: 'Button',
               hidden: false,
               required: true,
@@ -394,6 +460,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
               fields: [
                 {
                   path: 'blocks[].button.label',
+                  key: 'label',
                   label: 'Label',
                   hidden: false,
                   required: true,
@@ -401,6 +468,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
                 },
                 {
                   path: 'blocks[].button.link',
+                  key: 'link',
                   label: 'Link',
                   hidden: false,
                   kind: 'string',
@@ -409,12 +477,14 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
             },
             {
               path: 'blocks[].extra',
+              key: 'extra',
               label: 'Extra',
               hidden: false,
               kind: 'group',
               fields: [
                 {
                   path: 'blocks[].extra.note',
+                  key: 'note',
                   label: 'Note',
                   hidden: false,
                   required: true,
@@ -442,6 +512,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
             discriminatorOf(),
             {
               path: 'blocks[].outer',
+              key: 'outer',
               label: 'Outer',
               hidden: false,
               required: true,
@@ -449,6 +520,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
               fields: [
                 {
                   path: 'blocks[].outer.inner',
+                  key: 'inner',
                   label: 'Inner',
                   hidden: false,
                   required: true,
@@ -456,6 +528,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
                   fields: [
                     {
                       path: 'blocks[].outer.inner.deep',
+                      key: 'deep',
                       label: 'Deep',
                       hidden: false,
                       required: true,
@@ -467,6 +540,7 @@ describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)'
             },
             {
               path: 'blocks[].meta',
+              key: 'meta',
               label: 'Meta',
               hidden: false,
               required: true,
