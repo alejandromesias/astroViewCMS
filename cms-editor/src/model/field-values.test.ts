@@ -28,9 +28,14 @@ describe('isMarkdown and fieldPathOf: where a field sits in the draft', () => {
     expect(fieldPathOf(false, 'title')).toStrictEqual(['title']);
   });
 
-  it('gives the whole document (path empty) the empty path, which is the whole value', () => {
-    expect(fieldPathOf(true, '')).toStrictEqual([]);
-    expect(fieldPathOf(false, '')).toStrictEqual([]);
+  it('gives the whole file (no key) the empty path, which is the whole value', () => {
+    expect(fieldPathOf(true, undefined)).toStrictEqual([]);
+    expect(fieldPathOf(false, undefined)).toStrictEqual([]);
+  });
+
+  it('gives a field with the empty key its own path, apart from the whole file (3.5d)', () => {
+    expect(fieldPathOf(false, '')).toStrictEqual(['']);
+    expect(fieldPathOf(true, '')).toStrictEqual(['data', '']);
   });
 
   it('keeps a key with a dot as one key', () => {
@@ -124,12 +129,25 @@ describe('messagesOf: the 422 messages of a document', () => {
     { key: 'blog/b', path: ['title'], message: 'Other document' },
   ];
 
-  it('maps each field to the first message that names it, and the whole document to empty', () => {
+  it('maps each field to the first message that names it, and the whole document to undefined', () => {
     expect([...messagesOf(errors, 'blog/a')]).toStrictEqual([
       ['title', 'Too short'],
       ['tags', 'Not a string'],
-      ['', 'Whole document'],
+      [undefined, 'Whole document'],
     ]);
+  });
+
+  it('keeps a field with the empty key apart from the whole document (3.5d)', () => {
+    const messages = messagesOf(
+      [
+        { key: 'blog/a', path: [''], message: 'Empty key' },
+        { key: 'blog/a', path: [], message: 'Whole file' },
+      ],
+      'blog/a',
+    );
+    expect(messages.get('')).toBe('Empty key');
+    expect(messages.get(undefined)).toBe('Whole file');
+    expect(messages.size).toBe(2);
   });
 
   it('takes only the errors of the document asked for', () => {

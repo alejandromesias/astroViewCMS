@@ -533,6 +533,7 @@ describe('App', () => {
               kind: 'string',
               publicImage: true,
               path: 'image',
+              key: 'image',
               label: 'Image',
               hidden: false,
             },

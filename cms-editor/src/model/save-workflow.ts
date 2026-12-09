@@ -16,7 +16,7 @@ import {
   renderFailedMessage,
   saveMessages,
 } from '../api/messages.ts';
-import type { DraftStore } from './draft-store.ts';
+import type { DraftEntry, DraftStore } from './draft-store.ts';
 
 export interface SaveWorkflow {
   readonly busy: ReadonlySignal<boolean>;
@@ -33,17 +33,16 @@ export interface SaveWorkflow {
   publish(): Promise<void>;
 }
 
-/** Whether a document still holds the value Save submitted in `changes`. Values are immutable: an edit makes a new value, so
- *  the identity of the value is the document's version when Save submitted it (3.5d). */
+/** Whether a document is still the entry Save submitted. The store replaces a document's entry object on every write, even a
+ *  write that brings back an earlier value, so the entry's identity is the document's version (3.5d). A value is not
+ *  compared: a scalar edited 2 -> 3 -> 2 is equal to its submitted value again, and its late answer must not apply. */
 function stillSubmitted(
   store: DraftStore,
-  changes: readonly { readonly document: string; readonly data: unknown }[],
+  submitted: ReadonlyMap<string, DraftEntry>,
   document: string,
 ): boolean {
-  const change = changes.find((item) => item.document === document);
-  return (
-    change !== undefined && store.entry(document)?.peek().value === change.data
-  );
+  const entry = submitted.get(document);
+  return entry !== undefined && store.entry(document)?.peek() === entry;
 }
 
 export function createSaveWorkflow(deps: {
@@ -147,13 +146,14 @@ export function createSaveWorkflow(deps: {
         const refusals = dirty
           .filter(([document]) => failed.has(document))
           .map(([document]) => renderFailedMessage(document));
-        const changes = dirty
-          .filter(([document]) => !failed.has(document))
-          .map(([document, entry]) => ({
-            document,
-            baseRevision: entry.baseRevision,
-            data: entry.value,
-          }));
+        const sent = dirty.filter(([document]) => !failed.has(document));
+        const changes = sent.map(([document, entry]) => ({
+          document,
+          baseRevision: entry.baseRevision,
+          data: entry.value,
+        }));
+        // The entry object each document is sent with: its version, checked when the answer comes (3.5d).
+        const submitted = new Map(sent);
         if (changes.length === 0) {
           messages.value = refusals;
           return;
@@ -169,7 +169,7 @@ export function createSaveWorkflow(deps: {
                 // A document edited during the request is no longer the value that was refused: its mark would be stale,
                 // and the document stays dirty for the next Save to check (3.5d).
                 .filter((issue) =>
-                  stillSubmitted(deps.store, changes, issue.key),
+                  stillSubmitted(deps.store, submitted, issue.key),
                 )
                 .map((issue) => ({
                   key: issue.key,

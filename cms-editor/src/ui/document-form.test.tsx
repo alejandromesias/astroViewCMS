@@ -747,6 +747,21 @@ describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
     expect(root.textContent).not.toContain('Not this one');
   });
 
+  it('shows a 422 at the field named "" under that field, apart from a 422 at the whole file (3.5d)', async () => {
+    const errors: FieldError[] = [
+      { key: 'keyed/a', path: [''], message: 'Empty key is wrong' },
+      { key: 'keyed/a', path: [], message: 'Whole file is wrong' },
+    ];
+    const { root } = await formOf('keyed/a', errors);
+    expect(root.querySelector('section > p[role="alert"]')?.textContent).toBe(
+      'Whole file is wrong',
+    );
+    const fieldErrors = [...root.querySelectorAll('.error')].map(
+      (element) => element.textContent,
+    );
+    expect(fieldErrors).toStrictEqual(['Empty key is wrong']);
+  });
+
   it('notes a value that does not fit its field, and edits that field as json', async () => {
     const { root } = await formOf('blog/mismatch');
     expect(root.querySelector('.note')?.textContent).toBe(en.valueMismatch);

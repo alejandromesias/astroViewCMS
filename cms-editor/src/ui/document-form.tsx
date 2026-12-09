@@ -92,7 +92,7 @@ export function DocumentForm({
   const markdown = isMarkdown(open.format);
   const { tree } = open;
   // A document with one field of the whole file (path '') is edited as one json field: no body, no other fields.
-  const whole = tree.fields.length === 1 && tree.fields[0]?.path === '';
+  const whole = tree.fields.length === 1 && tree.fields[0]?.key === undefined;
   const disabled = tree.readOnly !== undefined || open.unreadable !== undefined;
   const readOnly =
     tree.readOnly === 'collection'
@@ -102,9 +102,9 @@ export function DocumentForm({
         : undefined;
   const messages = messagesOf(errors, open.key);
   const marks = imageMarksOf(images, open.key);
-  /** The value at a field's path (the whole value for the whole file). Keys are looked up, never walked into. */
-  const valueAt = (nodePath: string): unknown =>
-    nodePath === '' ? value : getPath(dataOf(markdown, value), [nodePath]);
+  /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into (3.5d). */
+  const valueAt = (key: string | undefined): unknown =>
+    key === undefined ? value : getPath(dataOf(markdown, value), [key]);
   /** The value at a path of the draft now: a write reads it, so writes made before a render build on each other. */
   const storedAt = (path: FieldPath) => (): unknown =>
     getPath(session.value.peek(), path);
@@ -112,7 +112,11 @@ export function DocumentForm({
     ? []
     : otherKeysOf(
         dataOf(markdown, value),
-        new Set(tree.fields.map((node) => node.path)),
+        new Set(
+          tree.fields.flatMap((node) =>
+            node.key === undefined ? [] : [node.key],
+          ),
+        ),
       );
 
   return (
@@ -126,7 +130,9 @@ export function DocumentForm({
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
       )}
       {readOnly !== undefined && <p role="note">{readOnly}</p>}
-      {!whole && messages.has('') && <p role="alert">{messages.get('')}</p>}
+      {!whole && messages.has(undefined) && (
+        <p role="alert">{messages.get(undefined)}</p>
+      )}
       <div key={open.key}>
         {tree.fields
           .filter((node) => !node.hidden)
@@ -136,15 +142,15 @@ export function DocumentForm({
               id={idOf(node.path)}
               node={node}
               imageMarks={marks}
-              value={valueAt(node.path)}
-              serverError={messages.get(node.path)}
+              value={valueAt(node.key)}
+              serverError={messages.get(node.key)}
               disabled={disabled}
               previewOrigin={previewOrigin}
               strings={strings}
               onChange={(next) =>
-                session.write(fieldPathOf(markdown, node.path), next)
+                session.write(fieldPathOf(markdown, node.key), next)
               }
-              readStored={storedAt(fieldPathOf(markdown, node.path))}
+              readStored={storedAt(fieldPathOf(markdown, node.key))}
             />
           ))}
         {tree.body !== undefined && !whole && (
@@ -168,7 +174,13 @@ export function DocumentForm({
               <FieldView
                 key={key}
                 id={idOf(key)}
-                node={{ kind: 'json', path: key, label: key, hidden: false }}
+                node={{
+                  kind: 'json',
+                  path: key,
+                  key,
+                  label: key,
+                  hidden: false,
+                }}
                 value={valueAt(key)}
                 serverError={messages.get(key)}
                 disabled={disabled}
@@ -199,7 +211,6 @@ interface FieldViewProps {
   readonly onChange: (value: unknown) => void;
   /** The value this field holds in the draft right now, read at the time of a write. */
   readonly readStored: () => unknown;
-  readonly fieldKey?: string;
   /** The image marks of the document the render read (3.5d); undefined: none. */
   readonly imageMarks?: ImageMarks | undefined;
 }
@@ -220,7 +231,6 @@ function FieldView({
   strings,
   onChange,
   readStored,
-  fieldKey,
   imageMarks,
 }: FieldViewProps) {
   // Row keys are set on the first render; after that only the add, move and remove handlers change them.
@@ -242,7 +252,7 @@ function FieldView({
     document.getElementById(next.id)?.focus();
   });
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
-  const refused = isRefusedKey(fieldKey ?? node.path);
+  const refused = node.key !== undefined && isRefusedKey(node.key);
   // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
   const block = node.kind === 'union' ? branchOf(node, value) : undefined;
   const unfit =
@@ -278,13 +288,12 @@ function FieldView({
         {node.fields
           .filter((child) => !child.hidden)
           .map((child) => {
-            const key = child.path.slice(node.path.length + 1);
+            const key = keyOf(child);
             return (
               <FieldView
                 key={key}
                 id={idOfChild(id, key)}
                 node={child}
-                fieldKey={key}
                 imageMarks={imageMarks}
                 value={getPath(value, [key])}
                 serverError={undefined}
@@ -437,13 +446,12 @@ function FieldView({
         {block.fields
           .filter((child) => !child.hidden)
           .map((child) => {
-            const key = keyOf(node, child);
+            const key = keyOf(child);
             return (
               <FieldView
                 key={key}
                 id={idOfChild(id, key)}
                 node={child}
-                fieldKey={key}
                 imageMarks={imageMarks}
                 value={getPath(value, [key])}
                 serverError={undefined}
