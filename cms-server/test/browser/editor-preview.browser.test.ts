@@ -164,12 +164,25 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
         expect(running.supervisor.status().bundleId).toBe(identity.bundleId);
         await page.getByText('Saved.', { exact: true }).waitFor();
 
-        // Reload: the editor has no drafts now, so the saved values reach the preview through the overlay alone.
-        await page.reload();
-        await showPage(page, previewOrigin);
-        const reloaded = previewFrameOf(page, previewOrigin);
-        await reloaded.getByText(SAVED_NAME).first().waitFor();
-        await reloaded.getByText(SAVED_TITLE).first().waitFor();
+        // The save cleared the drafts stored for this context, so none is left to show.
+        expect(
+          await page.evaluate(() =>
+            Object.keys(localStorage).filter((key) =>
+              key.startsWith('avc:v1:'),
+            ),
+          ),
+        ).toEqual([]);
+
+        // A fresh context has no stored drafts: the saved values reach the preview from the saved content alone.
+        const fresh = await browserOf().newContext();
+        try {
+          const reopened = await openEditor(fresh, cmsOrigin, previewOrigin);
+          const reloaded = previewFrameOf(reopened, previewOrigin);
+          await reloaded.getByText(SAVED_NAME).first().waitFor();
+          await reloaded.getByText(SAVED_TITLE).first().waitFor();
+        } finally {
+          await fresh.close();
+        }
       } finally {
         await context.close();
       }
