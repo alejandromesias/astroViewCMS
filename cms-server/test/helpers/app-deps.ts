@@ -30,15 +30,10 @@ function fakeEditorDist(): EditorDist {
 
 export const PREVIEW_ORIGIN = 'http://preview.localhost:4401';
 
-/** App deps with a stand-in editor page. The real page is bundled at start (src/editor/page.ts). */
+/** App deps with a fake build of the editor (the real reader is src/editor/dist.ts). */
 export function fakeAppDeps(): AppDeps {
   return {
     editor: {
-      page: {
-        html: '<!doctype html><title>Test editor</title>',
-        css: 'body {}',
-        script: 'export {};',
-      },
       dist: fakeEditorDist(),
       siteName: 'Test site',
       previewOrigin: PREVIEW_ORIGIN,

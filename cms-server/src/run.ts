@@ -15,7 +15,6 @@ import { loadConfig } from './config/load.ts';
 import { type CmsConfig, originsShareHost } from './config/schema.ts';
 import { type Env, loadSecrets, type Secrets } from './config/secrets.ts';
 import { type EditorDist, openEditorDist } from './editor/dist.ts';
-import { type EditorPage, loadEditorPage } from './editor/page.ts';
 import { openRepo, type Repo } from './git/ops.ts';
 import {
   type EnsureRepoOptions,
@@ -84,7 +83,6 @@ export interface RunDeps {
   loadConfig: (path: string) => Promise<CmsConfig>;
   loadSecrets: (dir: string, env: Env) => Promise<Secrets>;
   ensureRepo: (options: EnsureRepoOptions) => Promise<RepoState>;
-  loadEditorPage: () => Promise<EditorPage>;
   /** The built editor (cms-editor/dist/). Rejects with the build command when it is missing. */
   openEditorDist: () => Promise<EditorDist>;
   directoryBundleSource: (dir: string) => BundleSource;
@@ -102,7 +100,6 @@ export const realDeps: RunDeps = {
   loadConfig,
   loadSecrets,
   ensureRepo,
-  loadEditorPage,
   openEditorDist: () => openEditorDist(),
   directoryBundleSource,
   sweepLeftovers,
@@ -198,7 +195,6 @@ export async function run(
   const siteDir = join(cmsDir, config.site);
   const secrets = await deps.loadSecrets(siteDir, env);
   const repo = await deps.ensureRepo({ config, cmsDir, log: deps.logger });
-  const editorPage = await deps.loadEditorPage();
   // One set of repo operations per start, so the lock covers every save of this start.
   const openedRepo = openRepo({ config, cmsDir, state: repo });
   const supervisor = deps.createSupervisor({
@@ -353,7 +349,6 @@ export async function run(
   const versions = await readVersions(repo.siteFolder);
   const appDeps: AppDeps = {
     editor: {
-      page: editorPage,
       dist: editorDist,
       siteName: config.site,
       previewOrigin: config.origins.preview,

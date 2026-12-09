@@ -32,13 +32,12 @@ const repo = {} as Repo;
 const WORKING_COPY = 'unused-working-copy';
 
 describe('createApp', () => {
-  it('serves the editor page, its stylesheet and its script', async () => {
+  it('serves the built editor at / and its files under /editor/', async () => {
     const app = createTestApp(fakeAppDeps());
     const page = await app.request('/');
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain('<title>Test editor</title>');
-    expect((await app.request('/editor.css')).status).toBe(200);
-    expect((await app.request('/editor.js')).status).toBe(200);
+    expect(await page.text()).toContain('<title>Editor</title>');
+    expect((await app.request('/editor/main-abc123.js')).status).toBe(200);
   });
 
   it('registers the site and the diagnostics routes only when they are given (3.3b)', async () => {
@@ -235,7 +234,7 @@ const ANA = 'src/content/authors/ana-torres.json';
 describe('createApp: the Host check', () => {
   it.each([
     ['GET', '/'],
-    ['GET', '/editor.js'],
+    ['GET', '/editor/main-abc123.js'],
     ['GET', '/api/schema'],
     ['GET', '/api/documents?key=authors/ana-torres'],
     ['GET', '/api/changes'],

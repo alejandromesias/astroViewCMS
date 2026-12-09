@@ -131,19 +131,16 @@ describe('run() with the real parts', () => {
       };
       expect(collections.map((item) => item.name).sort()).toEqual(schemaNames);
 
+      // The built editor at / (3.5b) is the page at /editor/ (3.0b), then its hashed script, with the cache headers.
       const page = await fetch(`${cmsOrigin}/`);
       expect(page.status).toBe(200);
-      expect(await page.text()).toBe(
-        fs.readFileSync(path.join(CMS_DIR, 'editor', 'index.html'), 'utf8'),
-      );
-
-      // The built editor (3.0b): the page, then its hashed script, with the cache headers.
+      expect(page.headers.get('cache-control')).toBe('no-cache');
       const editor = await fetch(`${cmsOrigin}/editor/`);
       expect(editor.status).toBe(200);
       expect(editor.headers.get('cache-control')).toBe('no-cache');
-      const scriptPath = /src="(\/editor\/[^"]+\.js)"/.exec(
-        await editor.text(),
-      )?.[1];
+      const html = await editor.text();
+      expect(await page.text()).toBe(html);
+      const scriptPath = /src="(\/editor\/[^"]+\.js)"/.exec(html)?.[1];
       expect(scriptPath).toMatch(/^\/editor\/main-[\w-]+\.js$/);
       const script = await fetch(`${cmsOrigin}${scriptPath}`);
       expect(script.status).toBe(200);

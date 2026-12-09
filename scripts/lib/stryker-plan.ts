@@ -31,11 +31,10 @@ const RULES: ReadonlyArray<{ group: string; prefixes: readonly string[] }> = [
     prefixes: ['cms-server/src/codecs/', 'cms-server/src/schema/'],
   },
   { group: 'cms-server', prefixes: ['cms-server/src/'] },
-  // The editor's API, messages, media and status logic (moved to cms-editor/src/api/ by 3.0c) and the test editor
-  // that still imports it (cms-server/editor/, WORKPLAN 2.11e; 3.5b deletes it). Before the SPA rule: first match wins.
+  // The editor's API, messages, media and status logic (moved to cms-editor/src/api/ by 3.0c). Before the SPA rule: first match wins.
   {
     group: 'cms-editor',
-    prefixes: ['cms-editor/src/api/', 'cms-server/editor/'],
+    prefixes: ['cms-editor/src/api/'],
   },
   // The rest of the editor SPA (3.0b).
   { group: 'cms-editor-app', prefixes: ['cms-editor/src/'] },

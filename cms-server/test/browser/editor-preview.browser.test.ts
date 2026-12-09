@@ -1,6 +1,7 @@
-// Browser (WORKPLAN 2.12b, rows R1 and R7). Chromium opens the real editor on cms.localhost; the editor's iframe is the
-// preview on preview.localhost. Two host names, so the preview cookie is the preview's own (PHASE-2-DESIGN 5.7). Node
-// runs the test and drives Chromium with Playwright, the one the workspace already has (preview-render-server's devDependency).
+// Browser (WORKPLAN 2.12b, rows R1 and R7; on cms-editor at / since 3.5b). Chromium opens the editor on cms.localhost;
+// the editor's iframe is the preview on preview.localhost. Two host names, so the preview cookie is the preview's own
+// (PHASE-2-DESIGN 5.7). Node runs the test and drives Chromium with Playwright, the one the workspace already has
+// (preview-render-server's devDependency).
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -38,53 +39,57 @@ function browserOf(): Browser {
   return browser;
 }
 
-/**
- * Waits until the editor reports that the preview of PAGE is open. "Page ready" is set on the iframe's first `ready`, and
- * the priming render replaces it with "Rendered" within milliseconds, so either line counts (a wait for one of them alone
- * can miss it on a quick render, as after a reload).
- */
-async function waitForReady(page: Page): Promise<void> {
-  await page
-    .locator('#status')
-    .filter({ hasText: /Page ready: \/blog\/blog-1|Rendered \/blog\/blog-1 / })
-    .waitFor();
+/** The status line of the footer whose text matches (its `ok` level). */
+function statusLine(page: Page, text: RegExp) {
+  return page.locator('footer p[data-level="ok"]').filter({ hasText: text });
 }
 
-/** Opens the editor on the CMS origin at PAGE. Resolves once the preview has answered `ready`. */
+/**
+ * Waits for the editor's first render, then moves the preview frame to PAGE, as a click inside the frame would: the frame
+ * keeps its preview cookie. Resolves once the editor has rendered PAGE.
+ */
+async function showPage(page: Page, previewOrigin: string): Promise<void> {
+  await statusLine(page, /^Rendered \/ in /).waitFor();
+  await previewFrameOf(page, previewOrigin).evaluate((next) => {
+    location.assign(next);
+  }, PAGE);
+  await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+}
+
+/** Opens the editor on the CMS origin and shows PAGE in its preview. */
 async function openEditor(
   context: BrowserContext,
   cmsOrigin: string,
+  previewOrigin: string,
 ): Promise<Page> {
   const page = await context.newPage();
-  await page.goto(`${cmsOrigin}/?page=${encodeURIComponent(PAGE)}`);
-  await waitForReady(page);
+  await page.goto(`${cmsOrigin}/`);
+  await showPage(page, previewOrigin);
   return page;
 }
 
-/** The editor's iframe, which holds the preview of PAGE. */
+/** The editor's iframe, which holds the preview of the page it shows (PAGE, once showPage has run). */
 function previewFrameOf(page: Page, previewOrigin: string): Frame {
   const frame = page
     .frames()
-    .find((item) => item.url() === `${previewOrigin}${PAGE}`);
-  if (frame === undefined) throw new Error(`no preview frame at ${PAGE}`);
+    .find((item) => item.url().startsWith(previewOrigin));
+  if (frame === undefined) throw new Error('no preview frame');
   return frame;
 }
 
-/** Types into a document's form: its JSON value, with `change` merged over the value the form holds now. */
-async function editValue(
-  page: Page,
-  key: string,
-  change: Record<string, unknown>,
-): Promise<void> {
-  const field = page.locator(
-    `section.document[data-key="${key}"] textarea[data-field="value"]`,
-  );
-  await field.waitFor();
-  const current = JSON.parse(await field.inputValue()) as Record<
-    string,
-    unknown
-  >;
-  await field.fill(JSON.stringify({ ...current, ...change }));
+/** Opens a document of the page from the side panel, as the editor's list does. */
+async function openDocument(page: Page, key: string): Promise<void> {
+  await page.locator('aside li', { hasText: key }).getByRole('button').click();
+  await page.getByRole('heading', { name: `Editing ${key}` }).waitFor();
+}
+
+/** The control (input, text area or select) of the open document's form field whose label starts with `label`. */
+function fieldOf(page: Page, label: RegExp) {
+  return page
+    .locator('section.form .field')
+    .filter({ has: page.locator('.label', { hasText: label }) })
+    .locator('input, textarea, select')
+    .first();
 }
 
 describe('the editor on the CMS origin drives the preview on its own origin', () => {
@@ -92,7 +97,7 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
     await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
-        const page = await openEditor(context, cmsOrigin);
+        const page = await openEditor(context, cmsOrigin, previewOrigin);
         const frame = previewFrameOf(page, previewOrigin);
 
         // The iframe's own request to the node's config route succeeds: the cookie came with the iframe's token exchange.
@@ -112,7 +117,8 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
         await top.close();
 
         // A draft typed into the form changes the preview, with no save.
-        await editValue(page, AUTHOR, { name: DRAFT_NAME });
+        await openDocument(page, AUTHOR);
+        await fieldOf(page, /^Name/).fill(DRAFT_NAME);
         await frame.getByText(DRAFT_NAME).first().waitFor();
       } finally {
         await context.close();
@@ -129,9 +135,11 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
     await withRig(BUNDLE, async ({ running, cmsOrigin, previewOrigin }) => {
       const context = await browserOf().newContext();
       try {
-        const page = await openEditor(context, cmsOrigin);
-        await editValue(page, AUTHOR, { name: SAVED_NAME });
-        await editValue(page, POST, { title: SAVED_TITLE });
+        const page = await openEditor(context, cmsOrigin, previewOrigin);
+        await openDocument(page, AUTHOR);
+        await fieldOf(page, /^Name/).fill(SAVED_NAME);
+        await openDocument(page, POST);
+        await fieldOf(page, /^Title/).fill(SAVED_TITLE);
         const frame = previewFrameOf(page, previewOrigin);
         await frame.getByText(SAVED_NAME).first().waitFor();
         await frame.getByText(SAVED_TITLE).first().waitFor();
@@ -142,7 +150,7 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
             response.request().method() === 'PUT' &&
             response.url() === `${cmsOrigin}/api/changes`,
         );
-        await page.locator('#save').click();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
         const saved = await put;
         expect(saved.status()).toBe(200);
         expect(await saved.json()).toStrictEqual({
@@ -154,13 +162,27 @@ describe('the editor on the CMS origin drives the preview on its own origin', ()
           rebuild: false,
         });
         expect(running.supervisor.status().bundleId).toBe(identity.bundleId);
+        await page.getByText('Saved.', { exact: true }).waitFor();
 
-        // Reload: the editor has no drafts now, so the saved values reach the preview through the overlay alone.
-        await page.reload();
-        await waitForReady(page);
-        const reloaded = previewFrameOf(page, previewOrigin);
-        await reloaded.getByText(SAVED_NAME).first().waitFor();
-        await reloaded.getByText(SAVED_TITLE).first().waitFor();
+        // The save cleared the drafts stored for this context, so none is left to show.
+        expect(
+          await page.evaluate(() =>
+            Object.keys(localStorage).filter((key) =>
+              key.startsWith('avc:v1:'),
+            ),
+          ),
+        ).toEqual([]);
+
+        // A fresh context has no stored drafts: the saved values reach the preview from the saved content alone.
+        const fresh = await browserOf().newContext();
+        try {
+          const reopened = await openEditor(fresh, cmsOrigin, previewOrigin);
+          const reloaded = previewFrameOf(reopened, previewOrigin);
+          await reloaded.getByText(SAVED_NAME).first().waitFor();
+          await reloaded.getByText(SAVED_TITLE).first().waitFor();
+        } finally {
+          await fresh.close();
+        }
       } finally {
         await context.close();
       }
