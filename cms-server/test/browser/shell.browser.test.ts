@@ -68,10 +68,10 @@ describe('the shell at /editor/ on the CMS origin', () => {
         ]);
 
         // A link of the sample's menu, clicked inside the frame: the bridge announces the new page and its render lists its documents.
-        await frameOf(page, previewOrigin)
-          .locator('a[href="/blog"]')
-          .first()
-          .click();
+        // The sample header folds its menu below the md breakpoint, which the frame is at: open the menu, then click the link.
+        const frame = frameOf(page, previewOrigin);
+        await frame.locator('#show-button').click();
+        await frame.locator('a[href="/blog"]:visible').first().click();
         await statusLine(page, /^Rendered \/blog in /).waitFor();
         expect(await listedDocuments(page)).toStrictEqual([
           'authors/ana-torres',
