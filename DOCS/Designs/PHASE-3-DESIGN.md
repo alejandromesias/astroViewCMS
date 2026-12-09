@@ -203,6 +203,7 @@ This is what lets done-when item 2 be a test and not a hope.
 - The render route already validates every draft and answers `422` with field paths. With a 120 ms debounce that is live validation, so the MVP adds **no client-side schema validator**. The editor checks only `required`, so an empty required field is marked before the round trip.
 - A `422` maps each path to its field (`messages.ts`), opens the group that holds it, and puts the preview in a visible "showing the last valid version" state until a render succeeds.
 - A save's `422` uses the same mapping, so an error looks the same wherever it comes from.
+- **Field paths are segment arrays end to end** (3.5d, Architect ruling). The walker and the form read and route by each field's raw key. A display string such as `site.base_url` or `tags[]` is for display only and is never parsed back. A `422` carries its path as a segment array. Any new path (3.4e included) follows the same rule.
 
 ### 5.6 Preview fidelity (changes in the bridge)
 
