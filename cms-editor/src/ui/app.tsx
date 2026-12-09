@@ -10,6 +10,7 @@ import type { SaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell } from '../shell/shell.ts';
 import type { Strings } from '../strings/strings.ts';
 import { DocumentForm } from './document-form.tsx';
+import type { FieldServices } from './fields/field-props.ts';
 import { Frame } from './frame.tsx';
 import { SidePanel } from './side-panel.tsx';
 import { StatusBar } from './status-bar.tsx';
@@ -17,6 +18,8 @@ import { StatusBar } from './status-bar.tsx';
 export interface AppProps {
   readonly shell: Shell;
   readonly session: DocumentSession;
+  /** The requests the form's widgets make (WORKPLAN 3.4d). */
+  readonly services: FieldServices;
   readonly strings: Strings;
   readonly siteName: ReadonlySignal<string>;
   readonly workflow?: SaveWorkflow;
@@ -27,6 +30,7 @@ export interface AppProps {
 export function App({
   shell,
   session,
+  services,
   strings,
   siteName,
   workflow,
@@ -167,6 +171,7 @@ export function App({
         errors={view.draftErrors}
         images={shell.imageState.value}
         previewOrigin={originOf(view.frameSrc)}
+        services={services}
         strings={strings}
       />
       <StatusBar view={view} />

@@ -96,4 +96,8 @@ export const en: Strings = {
   lastValidVersion:
     'Showing the last valid version: the draft does not fit its schema. The fields that do not fit are marked.',
   thumbnailOf: (path) => `Thumbnail of ${path}`,
+  clearImage: 'Clear image',
+  uploadingImage: 'Uploading the image…',
+  imageUploadFailed: (text) => `The image was not uploaded: ${text}`,
+  choicesFailed: (text) => `The choices could not be loaded: ${text}`,
 };

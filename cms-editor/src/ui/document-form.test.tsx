@@ -11,6 +11,19 @@ import { createDraftStore } from '../model/draft-store.ts';
 import type { ImageState } from '../model/image-marks.ts';
 import { en } from '../strings/en.ts';
 import { DocumentForm } from './document-form.tsx';
+import type { FieldServices } from './fields/field-props.ts';
+
+/** The requests of the form's widgets, each answered with a network failure: no test here makes one. */
+function servicesStub(): FieldServices {
+  const failure = {
+    ok: false as const,
+    failure: { kind: 'network' as const, status: 0, text: 'no server' },
+  };
+  return {
+    uploadImage: () => Promise.resolve(failure),
+    listCollection: () => Promise.resolve(failure),
+  };
+}
 
 const SCHEMA = {
   type: 'object',
@@ -425,6 +438,7 @@ async function formOf(
       session={session}
       errors={errors}
       previewOrigin={origin ?? undefined}
+      services={servicesStub()}
       strings={en}
     />,
     root,
@@ -783,6 +797,7 @@ describe('DocumentForm: messages (PHASE-3-DESIGN 5.5)', () => {
         session={session}
         errors={[]}
         previewOrigin={undefined}
+        services={servicesStub()}
         strings={en}
       />,
       root,
@@ -834,6 +849,7 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
         session={session}
         errors={[]}
         previewOrigin={PREVIEW}
+        services={servicesStub()}
         strings={en}
       />,
       root,
@@ -858,6 +874,7 @@ describe('DocumentForm: the widgets, their states and their ids (3.4a review)', 
         session={session}
         errors={[]}
         previewOrigin={PREVIEW}
+        services={servicesStub()}
         strings={en}
       />,
       root,
@@ -1324,6 +1341,7 @@ describe('DocumentForm: groups and lists, their notes, ids and rows (3.4b review
         session={session}
         errors={[]}
         previewOrigin={PREVIEW}
+        services={servicesStub()}
         strings={en}
       />,
       root,
@@ -1479,6 +1497,7 @@ describe('DocumentForm: the remaining 3.4b survivors (3.4b review 2)', () => {
         session={session}
         errors={[]}
         previewOrigin={PREVIEW}
+        services={servicesStub()}
         strings={en}
       />,
       root,
@@ -1644,6 +1663,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
         session={refusing}
         errors={[]}
         previewOrigin={undefined}
+        services={servicesStub()}
         strings={en}
       />,
       refused,
@@ -1877,6 +1897,7 @@ describe('DocumentForm: image marks of a render (3.5d)', () => {
         errors={[]}
         images={images}
         previewOrigin={undefined}
+        services={servicesStub()}
         strings={en}
       />,
       root,

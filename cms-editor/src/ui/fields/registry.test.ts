@@ -18,11 +18,11 @@ describe('widgetOf: the widget of each field kind (PHASE-3-DESIGN 5.2, WORKPLAN 
     ['a boolean', { ...base, kind: 'boolean' }, 'checkbox'],
     ['a date', { ...base, kind: 'date' }, 'date'],
     ['a date-time', { ...base, kind: 'date', dateTime: true }, 'date'],
-    ['an image (for now json)', { ...base, kind: 'image' }, 'json'],
+    ['an image', { ...base, kind: 'image' }, 'image'],
     [
-      'a reference (for now json)',
+      'a reference',
       { ...base, kind: 'reference', collection: 'authors' },
-      'json',
+      'reference',
     ],
     [
       'a union (for now json)',

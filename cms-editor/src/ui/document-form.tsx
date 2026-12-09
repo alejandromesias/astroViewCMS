@@ -27,8 +27,9 @@ import {
   isRefusedKey,
   setPath,
 } from '../model/paths.ts';
+import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { Strings } from '../strings/strings.ts';
-import type { FieldProps } from './fields/field-props.ts';
+import type { FieldProps, FieldServices } from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
 import {
@@ -46,6 +47,8 @@ export interface DocumentFormProps {
   readonly images?: ImageState;
   /** The origin of the preview, where a public image's thumbnail is read from. */
   readonly previewOrigin: string | undefined;
+  /** The requests the widgets make: an image upload, and a reference's choices (WORKPLAN 3.4d). */
+  readonly services: FieldServices;
   readonly strings: Strings;
 }
 
@@ -74,6 +77,7 @@ export function DocumentForm({
   errors,
   images = NO_IMAGE_STATE,
   previewOrigin,
+  services,
   strings,
 }: DocumentFormProps) {
   const open = session.current.value;
@@ -146,6 +150,7 @@ export function DocumentForm({
               serverError={messages.get(node.key)}
               disabled={disabled}
               previewOrigin={previewOrigin}
+              services={services}
               strings={strings}
               onChange={(next) =>
                 session.write(fieldPathOf(markdown, node.key), next)
@@ -162,6 +167,7 @@ export function DocumentForm({
             serverError={undefined}
             disabled={disabled}
             previewOrigin={previewOrigin}
+            services={services}
             strings={strings}
             onChange={(next) => session.write(['body'], next)}
             readStored={storedAt(['body'])}
@@ -185,6 +191,7 @@ export function DocumentForm({
                 serverError={messages.get(key)}
                 disabled={disabled}
                 previewOrigin={previewOrigin}
+                services={services}
                 strings={strings}
                 onChange={(next) =>
                   session.write(fieldPathOf(markdown, key), next)
@@ -213,6 +220,7 @@ interface FieldViewProps {
   readonly readStored: () => unknown;
   /** The image marks of the document the render read (3.5d); undefined: none. */
   readonly imageMarks?: ImageMarks | undefined;
+  readonly services: FieldServices;
 }
 
 /** The items of a list value: a value that is not an array has none. */
@@ -232,6 +240,7 @@ function FieldView({
   onChange,
   readStored,
   imageMarks,
+  services,
 }: FieldViewProps) {
   // Row keys are set on the first render; after that only the add, move and remove handlers change them.
   const rowKeys = useRef<number[] | undefined>(undefined);
@@ -299,6 +308,7 @@ function FieldView({
                 serverError={undefined}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
+                services={services}
                 strings={strings}
                 onChange={(next) =>
                   onChange(setPath(readStored(), [key], next))
@@ -349,6 +359,7 @@ function FieldView({
               serverError={undefined}
               disabled={blocked}
               previewOrigin={previewOrigin}
+              services={services}
               strings={strings}
               onChange={(next) =>
                 onChange(
@@ -457,6 +468,7 @@ function FieldView({
                 serverError={undefined}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
+                services={services}
                 strings={strings}
                 onChange={(next) =>
                   onChange(setPath(readStored(), [key], next))
@@ -481,7 +493,9 @@ function FieldView({
     error,
     options: node.kind === 'enum' ? node.options : NO_OPTIONS,
     dateTime: node.kind === 'date' && node.dateTime === true,
-    thumbnail: thumbnailOf(node, value, previewOrigin),
+    collection: node.kind === 'reference' ? node.collection : undefined,
+    thumbnail: thumbnailAddressOf(node, value, previewOrigin),
+    services,
     strings,
     onChange: refused ? () => undefined : onChange,
   };
@@ -509,21 +523,4 @@ function noteText(
     case undefined:
       return undefined;
   }
-}
-
-/** The address of a public image's thumbnail: the preview's file, for a value that is a path on the site. */
-function thumbnailOf(
-  node: FieldNode,
-  value: unknown,
-  previewOrigin: string | undefined,
-): string | undefined {
-  if (
-    node.kind !== 'string' ||
-    node.publicImage !== true ||
-    previewOrigin === undefined ||
-    typeof value !== 'string' ||
-    !value.startsWith('/')
-  )
-    return undefined;
-  return `${previewOrigin}${value}`;
 }
