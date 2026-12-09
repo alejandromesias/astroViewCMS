@@ -39,7 +39,7 @@
     "audit": "osv-scanner scan source -L package-lock.json --config osv-scanner.toml",
     "knip": "knip",
     "coverage": "vitest run --coverage",
-    "depcruise": "depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src cms-server/editor cms-editor/src --config .dependency-cruiser.cjs",
+    "depcruise": "depcruise preview-render-server/src preview-protocol/src preview-contract/src cms-contract/src cms-server/src cms-editor/src --config .dependency-cruiser.cjs",
     "lint": "biome lint",
     "format:check": "biome format",
     "graph": "node scripts/graph.ts",

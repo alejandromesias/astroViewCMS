@@ -17,35 +17,20 @@ const CSP = [
 ].join('; ');
 
 describe('editor routes', () => {
-  it('serves the page at / with its type and security headers', async () => {
-    const deps = fakeAppDeps();
-    const response = await createTestApp(deps).request('/');
+  it('serves the built editor at / with no-cache and its type and security headers', async () => {
+    const response = await createTestApp(fakeAppDeps()).request('/');
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe(
       'text/html; charset=utf-8',
     );
+    expect(response.headers.get('cache-control')).toBe('no-cache');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(response.headers.get('content-security-policy')).toBe(CSP);
-    expect(await response.text()).toBe(deps.editor.page.html);
+    expect(await response.text()).toBe(
+      '<!doctype html><title>Editor</title><div id="app" data-site="Test site"></div>',
+    );
   });
-
-  it.each([
-    ['/editor.css', 'text/css; charset=utf-8', 'css'],
-    ['/editor.js', 'text/javascript; charset=utf-8', 'script'],
-  ] as const)(
-    'serves %s with its type and the same headers',
-    async (path, type, field) => {
-      const deps = fakeAppDeps();
-      const response = await createTestApp(deps).request(path);
-      expect(response.status).toBe(200);
-      expect(response.headers.get('content-type')).toBe(type);
-      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-      expect(response.headers.get('content-security-policy')).toBe(CSP);
-      expect(await response.text()).toBe(deps.editor.page[field]);
-    },
-  );
 
   describe('the built editor under /editor/', () => {
     it('serves the page with no-cache and the same security headers as /', async () => {

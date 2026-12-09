@@ -54,27 +54,6 @@ module.exports = {
       },
     },
     {
-      name: 'editor-imports-only-the-contract',
-      comment:
-        'The test editor imports cms-contract (the API shapes) and preview-protocol (the postMessage protocol), and no other CMS or preview module.',
-      severity: 'error',
-      from: {
-        path: '^cms-server/editor/',
-        pathNot: TESTS,
-      },
-      to: {
-        path: [
-          '^preview-render-server/',
-          '^preview-contract/',
-          '^cms-server/src/',
-          '^cms-editor/',
-          '^sample-site/',
-        ],
-        // 3.0c: the test editor imports the moved logic by relative path. 3.5b deletes the editor and this exception.
-        pathNot: '^cms-editor/src/api/',
-      },
-    },
-    {
       name: 'cms-editor-imports-only-the-allowed',
       comment:
         'The editor SPA (PHASE-3-DESIGN 5.1) imports its own files, cms-contract, preview-protocol, preact and @preact/signals, ' +

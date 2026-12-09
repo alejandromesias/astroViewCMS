@@ -25,7 +25,6 @@ import { type BundleSource, directoryBundleSource } from './bundle/source.ts';
 import { type CmsConfig, parseConfig } from './config/schema.ts';
 import type { Env, Secrets } from './config/secrets.ts';
 import type { EditorDist } from './editor/dist.ts';
-import type { EditorPage } from './editor/page.ts';
 import type { Repo } from './git/ops.ts';
 import type { EnsureRepoOptions, RepoState } from './git/repo.ts';
 import type { AppDeps } from './http/app.ts';
@@ -53,11 +52,6 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 const USAGE = 'Usage: node src/main.ts [config-file] [--bundle <folder>]';
 const CMS_ORIGIN = 'http://127.0.0.1:4400';
 const PREVIEW_ORIGIN = 'http://127.0.0.1:4401';
-const PAGE: EditorPage = {
-  html: '<!doctype html><title>Editor</title>',
-  css: 'body {}',
-  script: 'export {};',
-};
 /** A stand-in for the built editor; the real reader is tested in editor/dist.test.ts. */
 const DIST: EditorDist = {
   html: (siteName) => Promise.resolve(`<div data-site="${siteName}"></div>`),
@@ -155,7 +149,6 @@ function harness(
           )
         : Promise.reject(options.repoError),
     ),
-    loadEditorPage: vi.fn(() => Promise.resolve(PAGE)),
     openEditorDist: vi.fn(() => Promise.resolve(DIST)),
     directoryBundleSource: vi.fn(
       (_dir: string) =>
@@ -308,7 +301,6 @@ describe('run', () => {
       expect(h.deps.startServer).toHaveBeenCalledWith(
         {
           editor: {
-            page: PAGE,
             dist: DIST,
             siteName: 'sample-site',
             previewOrigin: PREVIEW_ORIGIN,
@@ -624,8 +616,7 @@ describe('run', () => {
     try {
       const page = await fetchLocal(`${base}/`);
       expect(page.status).toBe(200);
-      expect(await page.text()).toBe(PAGE.html);
-      expect((await fetchLocal(`${base}/editor.css`)).status).toBe(200);
+      expect(await page.text()).toBe('<div data-site="sample-site"></div>');
       const status = await fetchLocal(`${base}/api/status`);
       expect(status.status).toBe(200);
       // The bundle key is null, and the preview status is beside it (2.9c): the builder is on.

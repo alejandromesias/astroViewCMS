@@ -46,8 +46,8 @@
       "project": ["src/**", "scripts/**"]
     },
     "cms-server": {
-      "entry": ["src/**/*.test.ts", "test/**/*.test.ts", "editor/editor.ts", "editor/**/*.test.ts"],
-      "project": ["src/**", "test/**", "editor/**"],
+      "entry": ["src/**/*.test.ts", "test/**/*.test.ts"],
+      "project": ["src/**", "test/**"],
       "ignore": ["test/fixtures/**"]
     }
   }

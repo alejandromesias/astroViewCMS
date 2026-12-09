@@ -1,4 +1,4 @@
-// The CMS API as the test editor calls it (PHASE-2-DESIGN 5.9): one function per route the editor uses. Each answer is
+// The CMS API as the editor calls it (PHASE-2-DESIGN 5.9): one function per route the editor uses. Each answer is
 // read with its cms-contract schema. A failed answer keeps its error code when the code is in cms-contract's table, and
 // otherwise its status and text. `fetch` is passed in, and the module names no DOM type, so the tests call it with fakes.
 import {
