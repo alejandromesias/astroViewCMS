@@ -51,7 +51,7 @@ function securityHeaders(previewOrigin: string): Record<string, string> {
       "script-src 'self'",
       "style-src 'self'",
       "connect-src 'self'",
-      "img-src 'self'",
+      `img-src 'self' ${previewOrigin}`,
       `frame-src ${previewOrigin}`,
       "frame-ancestors 'none'",
     ].join('; '),

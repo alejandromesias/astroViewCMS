@@ -11,7 +11,7 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self'",
   "connect-src 'self'",
-  "img-src 'self'",
+  `img-src 'self' ${PREVIEW_ORIGIN}`,
   `frame-src ${PREVIEW_ORIGIN}`,
   "frame-ancestors 'none'",
 ].join('; ');

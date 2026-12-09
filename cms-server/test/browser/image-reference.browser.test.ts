@@ -173,4 +173,47 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
       }
     });
   }, 180_000);
+
+  it("shows the thumbnail of a site path from the preview origin: the editor's img-src allows it and the preview cookie is sent", async () => {
+    await withRig(BUNDLE, async ({ cmsOrigin, previewOrigin }) => {
+      const context: BrowserContext = await browserOf().newContext();
+      try {
+        const page = await context.newPage();
+        const statuses = new Map<string, number>();
+        page.on('response', (response) => {
+          if (response.url().startsWith(previewOrigin))
+            statuses.set(response.url(), response.status());
+        });
+        await page.goto(`${cmsOrigin}/editor/`);
+        await statusLine(page, /^Rendered \/ in /).waitFor();
+        await goTo(page, previewOrigin, '/blog/blog-1');
+        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        await page
+          .locator('aside li', { hasText: POST })
+          .getByRole('button')
+          .click();
+        await page.getByRole('heading', { name: `Editing ${POST}` }).waitFor();
+
+        // blog-1's image is the site path /images/blog-1.jpg: the thumbnail is that file on the preview origin.
+        const thumbnail = fieldOf(page, /^Image/).locator('img.thumbnail');
+        const source = `${previewOrigin}/images/blog-1.jpg`;
+        await browserExpect(thumbnail).toHaveAttribute('src', source, {
+          timeout: 30_000,
+        });
+        await page.waitForFunction(
+          () => {
+            const image = document.querySelector<HTMLImageElement>(
+              'section.form .field img.thumbnail',
+            );
+            return image?.complete === true && image.naturalWidth > 0;
+          },
+          undefined,
+          { timeout: 30_000 },
+        );
+        expect(statuses.get(source)).toBe(200);
+      } finally {
+        await context.close();
+      }
+    });
+  }, 180_000);
 });
