@@ -1,8 +1,9 @@
 // The field registry (PHASE-3-DESIGN 5.2): the widget of each field node, by its kind. The table is the one place that
 // names a widget; the form renders whatever this returns. A kind the editor does not build yet (an image, a reference, a
 // union with no block for its value) is a json field for now. Container widgets are rendered recursively by the form.
+
+import type { FieldNode } from 'cms-contract';
 import type { ComponentType } from 'preact';
-import type { FieldNode } from '../../model/field-tree.ts';
 import type { FieldProps } from './field-props.ts';
 import { JsonField } from './json-field.tsx';
 import {

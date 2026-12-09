@@ -1,8 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { CollectionSchemaJson, DocumentRecord } from 'preview-contract';
 import { describe, expect, it } from 'vitest';
 import { type FieldNode, type FieldTree, fieldTree } from './field-tree.ts';
+
+/** A document as the field tree takes it (its format and flags), so the tests need no other package's types. */
+type DocumentRecord = Parameters<typeof fieldTree>[0]['document'] & {
+  readonly key: string;
+};
+
+/** A collection entry in schema.json, as far as these tests read it. */
+type CollectionEntry = { readonly schema?: Obj };
 
 type Obj = Record<string, unknown>;
 
@@ -10,7 +17,7 @@ type Obj = Record<string, unknown>;
  *  cms-server never imports the editor, and the editor reads the sample's files only. */
 const FIXTURE = path.resolve(
   import.meta.dirname,
-  '../../../cms-server/test/fixtures/bundle',
+  '../../cms-server/test/fixtures/bundle',
 );
 
 /** The tree of one field `x` of an object schema, in a json document. */
@@ -834,18 +841,18 @@ describe('the sample bundle', () => {
     ) as DocumentRecord[];
     const schemas = JSON.parse(
       await readFile(path.join(FIXTURE, 'schema.json'), 'utf8'),
-    ) as Record<string, CollectionSchemaJson>;
+    ) as Record<string, unknown>;
     const dataDocuments: string[] = [];
     const missing: string[] = [];
     const kinds = new Set<string>();
     for (const doc of documents) {
       if (doc.editable === false) continue;
       const collection = doc.key.split('/')[0] ?? '';
-      const entry: CollectionSchemaJson | undefined = Object.hasOwn(
+      const entry: CollectionEntry | undefined = Object.hasOwn(
         schemas,
         collection,
       )
-        ? schemas[collection]
+        ? (schemas[collection] as CollectionEntry)
         : undefined;
       const tree = fieldTree({ document: doc, entry });
       if (entry?.schema === undefined) {
@@ -890,7 +897,7 @@ describe('the sample bundle', () => {
     ) as DocumentRecord[];
     const schemas = JSON.parse(
       await readFile(path.join(FIXTURE, 'schema.json'), 'utf8'),
-    ) as Record<string, CollectionSchemaJson>;
+    ) as Record<string, unknown>;
     const withoutBody: string[] = [];
     const previewed: string[] = [];
     const bodiesOfOthers: string[] = [];
@@ -919,7 +926,7 @@ describe('the sample bundle', () => {
   it('reads the ui hints and the cms markers of the sample into their nodes', async () => {
     const schemas = JSON.parse(
       await readFile(path.join(FIXTURE, 'schema.json'), 'utf8'),
-    ) as Record<string, CollectionSchemaJson>;
+    ) as Record<string, unknown>;
     const blog = fieldTree({ document: { format: 'md' }, entry: schemas.blog });
     expect(at(blog, 'description')).toStrictEqual({
       kind: 'text',

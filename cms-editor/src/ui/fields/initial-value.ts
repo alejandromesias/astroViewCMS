@@ -1,5 +1,5 @@
 // The value a new row or a new block starts from, by the kind of its node (WORKPLAN 3.4b, 3.4c). Pure.
-import type { FieldNode } from '../../model/field-tree.ts';
+import type { FieldNode } from 'cms-contract';
 
 /** The value a new row of this node starts from: empty for text and dates, zero, false, the first option of an enum. */
 export function initialValue(node: FieldNode): unknown {

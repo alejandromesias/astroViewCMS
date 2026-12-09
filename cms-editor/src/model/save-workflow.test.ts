@@ -117,6 +117,30 @@ describe('save workflow', () => {
     expect(workflow.messages.value).toEqual([{ level: 'ok', text: 'Saved.' }]);
     expect(store.dirtyKeys()).toEqual([]);
   });
+  it('tells the form which documents a save was accepted for, and not a refused one (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    const onAccepted = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) =>
+        init === undefined
+          ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+          : Response.json({
+              revisions: { 'landing/product': 'r2' },
+              warnings: [],
+              rebuild: false,
+            }),
+      ),
+      onAccepted,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    await workflow.save();
+    expect(onAccepted).toHaveBeenCalledWith(['landing/product']);
+  });
   it('hands the fields a 422 names to the form, and keeps the save message (3.5d)', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });

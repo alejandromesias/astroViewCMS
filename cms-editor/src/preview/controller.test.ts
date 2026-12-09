@@ -94,44 +94,6 @@ describe('createPreviewController', () => {
     expect(post).toHaveBeenCalledTimes(2);
   });
 
-  it('does not send the same envelope twice, so a save that leaves the drafts as they are renders nothing new (3.5d)', () => {
-    const { timer, post, controller } = setup();
-    controller.setEnvelope({
-      documents: { 'blog/a': { title: 'A' } },
-      media: {},
-    });
-    timer.fire();
-    controller.setEnvelope({
-      documents: { 'blog/a': { title: 'A' } },
-      media: {},
-    });
-    timer.fire();
-    expect(post).toHaveBeenCalledOnce();
-    controller.setEnvelope({
-      documents: { 'blog/a': { title: 'B' } },
-      media: {},
-    });
-    timer.fire();
-    expect(post).toHaveBeenCalledTimes(2);
-    expect(post.mock.calls[1]![0]).toMatchObject({ draftId: 2 });
-  });
-
-  it('sends an identical envelope again after a ready, to the new page (3.5d)', () => {
-    const { timer, post, controller } = setup();
-    controller.setEnvelope({
-      documents: { 'blog/a': { title: 'A' } },
-      media: {},
-    });
-    timer.fire();
-    controller.handle({ type: 'preview:ready', path: '/blog', protocol: 2 });
-    controller.setEnvelope({
-      documents: { 'blog/a': { title: 'A' } },
-      media: {},
-    });
-    timer.fire();
-    expect(post).toHaveBeenCalledTimes(2);
-  });
-
   it('sends nothing to a page whose protocol does not match, and says so', () => {
     const { timer, post, controller } = setup();
     controller.setEnvelope({ documents: {}, media: {} });

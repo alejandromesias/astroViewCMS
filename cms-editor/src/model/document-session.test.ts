@@ -92,6 +92,22 @@ function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
   return { session, store, changed };
 }
 
+describe('createDocumentSession.write (3.5d)', () => {
+  it('reports the key of the open document to edited, on each write', async () => {
+    const store = createDraftStore();
+    const edited = vi.fn();
+    const session = createDocumentSession({
+      fetchImpl: fakeFetch(),
+      store,
+      changed: vi.fn(),
+      edited,
+    });
+    await session.open('blog/a');
+    session.write([], { title: 'Edited' });
+    expect(edited).toHaveBeenCalledWith('blog/a');
+  });
+});
+
 describe('createDocumentSession.open', () => {
   it('flags a restored document on open and clears only its own warning when resolved', async () => {
     const { session } = sessionWith(fakeFetch());

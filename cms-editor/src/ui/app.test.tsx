@@ -35,6 +35,8 @@ function shellWith(view: ShellView) {
     imageState: signal(NO_IMAGE_STATE),
     renderFailed: signal<readonly string[]>([]),
     saveRefused: vi.fn(),
+    saveAccepted: vi.fn(),
+    documentEdited: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),

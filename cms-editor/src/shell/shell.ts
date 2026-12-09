@@ -102,6 +102,10 @@ export interface Shell {
   readonly renderFailed: ReadonlySignal<readonly string[]>;
   /** The save's 422 names fields: they are marked on the form, as a refused draft's are (5.5). */
   saveRefused(errors: readonly FieldError[]): void;
+  /** A Save was accepted for these documents: their refusal, if any, is gone (3.5d). */
+  saveAccepted(documents: readonly string[]): void;
+  /** A field of this document was edited: its Save refusal stands no longer, until it is saved again (3.5d). */
+  documentEdited(key: string): void;
   /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
   noteOpened(key: string): void;
   /** Starts the reads and the listener. Returns the function that stops them. */
@@ -152,6 +156,15 @@ export function createShell(deps: ShellDeps): Shell {
   const update = (patch: Partial<ShellView>): void => {
     view.value = { ...view.value, ...patch };
   };
+  /** The field errors of the page's newest render that refused its draft (422). A clean render clears them. */
+  let renderErrors: readonly FieldError[] = [];
+  /** The field errors of each document a Save refused (3.5d). They stay until that document is edited or saved again. */
+  const saveErrors = new Map<string, readonly FieldError[]>();
+  /** The field errors the form marks: the render's refusal and every Save refusal that stands. */
+  const errorsShown = (): readonly FieldError[] => [
+    ...renderErrors,
+    ...[...saveErrors.values()].flat(),
+  ];
 
   /** The origin the frame's messages come from: the one the preview URL named. */
   let previewOrigin: string | undefined;
@@ -217,6 +230,7 @@ export function createShell(deps: ShellDeps): Shell {
           return;
         }
         readsOfPage = event.documents;
+        renderErrors = [];
         imageState.value = event.limits.some(isImagePlaceholderLimit)
           ? {
               kind: 'placeholder',
@@ -227,7 +241,7 @@ export function createShell(deps: ShellDeps): Shell {
         update({
           documents: event.documents,
           lastValid: false,
-          draftErrors: [],
+          draftErrors: errorsShown(),
           placeholder: event.limits.some(isImagePlaceholderLimit)
             ? strings.imagePlaceholder
             : undefined,
@@ -244,10 +258,11 @@ export function createShell(deps: ShellDeps): Shell {
           event.status === 422
             ? NO_IMAGE_STATE
             : { kind: 'error', documents: failedDocumentsOfPage(), srcs: [] };
+        if (event.status === 422) renderErrors = event.errors ?? [];
         update({
           // A refused draft: the frame keeps the last valid version, and the form marks the fields it names (5.5).
           ...(event.status === 422
-            ? { lastValid: true, draftErrors: event.errors ?? [] }
+            ? { lastValid: true, draftErrors: errorsShown() }
             : {}),
           message: {
             level: 'error',
@@ -355,7 +370,19 @@ export function createShell(deps: ShellDeps): Shell {
         imageState.value = { ...state, documents: [...state.documents, key] };
     },
     saveRefused(errors) {
-      update({ draftErrors: errors });
+      for (const key of new Set(errors.map((error) => error.key)))
+        saveErrors.set(
+          key,
+          errors.filter((error) => error.key === key),
+        );
+      update({ draftErrors: errorsShown() });
+    },
+    saveAccepted(documents) {
+      for (const key of documents) saveErrors.delete(key);
+      update({ draftErrors: errorsShown() });
+    },
+    documentEdited(key) {
+      if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
     },
     start() {
       win.addEventListener('message', onMessage);

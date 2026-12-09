@@ -1,5 +1,5 @@
+import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import type { FieldNode } from '../../model/field-tree.ts';
 import {
   branchOf,
   firstEmptyRequiredOf,

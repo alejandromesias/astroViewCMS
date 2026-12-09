@@ -623,6 +623,86 @@ describe('the shell and the frame', () => {
     expect(h.shell.imageState.value.kind).toBe('none');
   });
 
+  describe('the marks of a Save refusal (3.5d)', () => {
+    const saveError = (key: string, path: (string | number)[]) => ({
+      key,
+      path,
+      message: `${key} ${path.join('.')} is missing`,
+    });
+    const started = async () => {
+      const h = harness({ status: statusBody('ready') });
+      h.shell.start();
+      await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+      return h;
+    };
+    const rendered = (h: Awaited<ReturnType<typeof started>>) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:rendered',
+          path: '/',
+          documents: ['blog/a'],
+          limits: [],
+          renderMs: 4,
+        },
+      });
+
+    it('stays through a clean render, and goes when its document is edited', async () => {
+      const h = await started();
+      rendered(h);
+      const refused = saveError('blog/a', ['blocks', 0, 'image']);
+      h.shell.saveRefused([refused]);
+      rendered(h);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([refused]);
+      h.shell.documentEdited('blog/b');
+      expect(h.shell.view.value.draftErrors).toStrictEqual([refused]);
+      h.shell.documentEdited('blog/a');
+      expect(h.shell.view.value.draftErrors).toStrictEqual([]);
+    });
+
+    it('goes when a Save of its document is accepted', async () => {
+      const h = await started();
+      h.shell.saveRefused([saveError('blog/a', ['image'])]);
+      h.shell.saveAccepted(['blog/a']);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([]);
+    });
+
+    it('a later refusal replaces the marks of its documents only', async () => {
+      const h = await started();
+      const a = saveError('blog/a', ['image']);
+      const b = saveError('blog/b', ['image']);
+      h.shell.saveRefused([a, b]);
+      const newA = saveError('blog/a', ['title']);
+      h.shell.saveRefused([newA]);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([newA, b]);
+    });
+
+    it('a render refusal and a Save refusal are marked together, and a clean render clears only the render one', async () => {
+      const h = await started();
+      const renderRefusal = saveError('blog/a', ['title']);
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: {
+          type: 'preview:error',
+          path: '/',
+          status: 422,
+          message: 'A draft does not fit its schema',
+          errors: [renderRefusal],
+        },
+      });
+      const saveRefusal = saveError('blog/a', ['image']);
+      h.shell.saveRefused([saveRefusal]);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([
+        renderRefusal,
+        saveRefusal,
+      ]);
+      rendered(h);
+      expect(h.shell.view.value.draftErrors).toStrictEqual([saveRefusal]);
+    });
+  });
+
   it('a ready for the same page keeps its render failure until the page answers again; another page clears it (3.5d)', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

@@ -42,6 +42,8 @@ export function createSaveWorkflow(deps: {
   readonly renderFailed?: ReadonlySignal<readonly string[]>;
   /** Marks the fields a save refused with a 422 (5.5). */
   readonly onInvalid?: (errors: readonly FieldError[]) => void;
+  /** The documents a save was accepted for: their marks from a refused save are gone (3.5d). */
+  readonly onAccepted?: (documents: readonly string[]) => void;
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
@@ -167,6 +169,7 @@ export function createSaveWorkflow(deps: {
           deps.store.saved(change.document, revision, change.data);
           deps.persist(change.document);
         }
+        deps.onAccepted?.(changes.map((change) => change.document));
         changed();
         await deps.refresh();
         await refreshChanges();

@@ -2,7 +2,7 @@
 // "image missing, placeholder shown". The render names no document or field for a placeholder, so the editor decides here:
 // a field is marked only when its value is a placeholder's `src` exactly, or when it is empty and the render used an empty
 // `src`, and only for an image field (kind `image`, or a public-image string). A plain string is never marked.
-import type { FieldNode } from './field-tree.ts';
+import type { FieldNode } from 'cms-contract';
 
 /** What the page's last render says about its images, and so what Save refuses (3.5d). */
 export interface ImageState {

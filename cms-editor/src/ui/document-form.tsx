@@ -2,10 +2,10 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 
+import type { FieldNode } from 'cms-contract';
 import { useEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
-import type { FieldNode } from '../model/field-tree.ts';
 import {
   dataOf,
   fieldPathOf,

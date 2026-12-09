@@ -1,5 +1,5 @@
+import type { FieldNode } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import type { FieldNode } from './field-tree.ts';
 import {
   type ImageMarks,
   type ImageState,

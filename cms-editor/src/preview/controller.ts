@@ -76,25 +76,17 @@ export function createPreviewController(
   /** The id of the newest draft sent: a counter for this editor session (3.5d). Undefined after a ready, until the next send. */
   let draftCounter = 0;
   let latest: number | undefined;
-  /** The documents and media last sent, as JSON, until the next ready. An identical send is not repeated: its render would
-   *  answer a draft the save already refused, and a render clears the refusal's field errors (3.5d). */
-  let sent: string | undefined;
 
   function send(): void {
     cancelSend = undefined;
     if (mismatched) return;
-    const documents = { ...envelope.documents };
-    const media = { ...envelope.media };
-    const body = JSON.stringify({ documents, media });
-    if (body === sent) return;
-    sent = body;
     const draftId = ++draftCounter;
     latest = draftId;
     post({
       type: 'preview:draft',
       protocol: PROTOCOL_VERSION,
-      documents,
-      media,
+      documents: { ...envelope.documents },
+      media: { ...envelope.media },
       draftId,
     });
   }
@@ -122,7 +114,6 @@ export function createPreviewController(
         // The page (re)loaded: its answers to the old drafts are not current (3.5d), and it gets the overlay again, so its
         // first render learns its documents.
         latest = undefined;
-        sent = undefined;
         if (mismatch !== null) return { kind: 'mismatch', path: data.path };
         sendLater();
         return { kind: 'ready', path: data.path };
