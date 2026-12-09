@@ -258,6 +258,13 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **If it cannot be fixed before 3.9a,** the alpha notes give the scope found in step (1).
 - Starts after 3.5d merges.
 
+#### 3.5f Typing latency: keystroke to patched preview at p95 250 ms or less — before 3.9a · `[build]`
+
+- *(Architect ruling, on the typing-lag test.)* The budget stays at 250 ms p95 (PHASE-3-DESIGN 8). The browser suite records the lag and gates only the mode. `npm run measure:typing` runs five undisturbed runs on `landing/long`.
+- Profile the work beyond the 120 ms editor pause (about 95 to 180 ms on 44 blocks). Check first: a full-body morph instead of a region morph; the form re-rendering every field on each keystroke; the overlay serialized whole on each edit.
+- **Done when:** `npm run measure:typing` shows p95 at most 250 ms over five runs. Then the 250 ms assertion returns to the measurement script, not the full suite.
+- If it cannot reach 250 ms, the option of budgeting only the work (excluding the pause) goes to the user first.
+
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
@@ -289,6 +296,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 - Delete `cms-server/editor/` (`editor.ts`, `index.html`, `editor.css`, their tests); serve `cms-editor` at `/`; port `test/browser/editor-preview.browser.test.ts` (R1 and R7) to the new editor so the phase 2 rows stay proven.
 - **Done when:** `npm run check -- --e2e` is green, the R1 and R7 browser tests pass on the new editor, and no file of the test editor remains.
+- **Result (2026-12-09): done.** PR #130, merged as `3e56eef` (branch head `f3850df`). Builder: Claude Haiku 5.5 (xhigh). Reviewer cleared after one fix round (R1 proof, tsconfig); Codex on `f3850df`: zero findings. Verification: the targeted set (fast gates, 158 Vitest, start e2e 3/3, R1 and R7 2/2) and the full CMS browser suite at 13/15. The two failures also fail on `main`: the shell locator (fixed in PR #131) and the typing-lag p95 (moved out of the gate, see 3.5f). Open: the `cms-server/editor/` references in these DOCS files, to refresh in a later docs pass.
 
 #### 3.8b `demo`, `site:deps`, the quick start, Report a problem — after 3.8a, 3.5b, D27, D33 · `[build]`
 

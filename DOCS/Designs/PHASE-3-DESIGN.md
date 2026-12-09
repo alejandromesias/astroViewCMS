@@ -371,6 +371,8 @@ A git tag and a GitHub release with notes: what works, what is cut and why (the 
 
 Memory is commit charge (`PrivateMemorySize64` on Windows); rss is printed for information only.
 
+Typing lag is measured by `measure:typing` over five undisturbed runs. The browser suite records it and gates only the mode; the p95 gate returns with the performance task (WORKPLAN 3.5f).
+
 ## 9. The tester's first run
 
 Grounded in what failed in the phase 2 runs.
