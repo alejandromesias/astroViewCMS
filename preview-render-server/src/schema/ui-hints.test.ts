@@ -1,7 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { UiHint } from '../types.ts';
 import type { CollectionSchema } from './json-schema.ts';
 import { applyUiHints } from './ui-hints.ts';
+
+/** The messages of the warnings a call gives: one per hint that names no field, which is then not applied (3.5d). */
+const warned = (
+  collections: Readonly<Record<string, CollectionSchema>>,
+  hints: Readonly<Record<string, UiHint>>,
+): string[] => {
+  const warn = vi.fn();
+  applyUiHints(collections, hints, warn);
+  return warn.mock.calls.map(([message]) => message as string);
+};
+
+/** The warning for a hint key that names no field. */
+const unmatched = (key: string) =>
+  `ui hint "${key}" matches no field, so it is not applied`;
 
 /** A blog collection with a title and a description, built per test. */
 const blogOf = (): Record<string, CollectionSchema> => ({
@@ -41,6 +55,7 @@ const landingOf = (): Record<string, CollectionSchema> => ({
                 },
               },
             ],
+            cmsDiscriminator: 'type',
           },
         },
       },
@@ -152,6 +167,7 @@ describe('applyUiHints', () => {
                     },
                   },
                 ],
+                cmsDiscriminator: 'type',
               },
             },
           },
@@ -193,11 +209,17 @@ describe('applyUiHints', () => {
     ['a key with an empty path', 'blog.'],
     ['a path with an empty segment', 'blog..title'],
     ['a [] with no name before it', 'blog.[]'],
-  ])('fails the build for a hint that names %s', (_name, key) => {
-    expect(() => applyUiHints(blogOf(), { [key]: { label: 'x' } })).toThrow(
-      new Error(`ui hint "${key}" matches no field`),
-    );
-  });
+  ])(
+    'warns with the key, and applies nothing, for a hint that names %s',
+    (_name, key) => {
+      expect(warned(blogOf(), { [key]: { label: 'x' } })).toStrictEqual([
+        unmatched(key),
+      ]);
+      expect(
+        applyUiHints(blogOf(), { [key]: { label: 'x' } }, () => {}),
+      ).toStrictEqual(blogOf());
+    },
+  );
 
   it.each([
     ['constructor', 'blog.constructor'],
@@ -207,18 +229,18 @@ describe('applyUiHints', () => {
     ['a collection named constructor', 'constructor.title'],
     ['a collection named __proto__', '__proto__.title'],
   ])('does not match %s through the prototype', (_name, key) => {
-    expect(() => applyUiHints(blogOf(), { [key]: { label: 'x' } })).toThrow(
-      new Error(`ui hint "${key}" matches no field`),
-    );
+    expect(warned(blogOf(), { [key]: { label: 'x' } })).toStrictEqual([
+      unmatched(key),
+    ]);
   });
 
-  it('fails for a collection that has no schema (a loader alone)', () => {
-    expect(() =>
-      applyUiHints(
+  it('warns for a collection that has no schema (a loader alone)', () => {
+    expect(
+      warned(
         { blog: { loader: { kind: 'glob', pattern: '*.md' } } },
         { 'blog.title': { label: 'x' } },
       ),
-    ).toThrow(new Error('ui hint "blog.title" matches no field'));
+    ).toStrictEqual([unmatched('blog.title')]);
   });
 
   it('names the export error, not "matches no field", when the collection schema did not export', () => {
@@ -234,7 +256,7 @@ describe('applyUiHints', () => {
     );
   });
 
-  it('does not follow a $ref to a field below it, so a path through one fails the build', () => {
+  it('does not follow a $ref to a field below it, so a path through one warns', () => {
     const schemas: Record<string, CollectionSchema> = {
       blog: {
         schema: {
@@ -249,9 +271,9 @@ describe('applyUiHints', () => {
         },
       },
     };
-    expect(() =>
-      applyUiHints(schemas, { 'blog.author.name': { label: 'x' } }),
-    ).toThrow(new Error('ui hint "blog.author.name" matches no field'));
+    expect(
+      warned(schemas, { 'blog.author.name': { label: 'x' } }),
+    ).toStrictEqual([unmatched('blog.author.name')]);
   });
 
   it('copies a hint onto a $ref field itself', () => {
@@ -296,27 +318,8 @@ describe('applyUiHints', () => {
       },
     };
     expect(
-      applyUiHints(schemas, { 'blog.author.name': { label: 'Name' } }),
-    ).toStrictEqual({
-      blog: {
-        schema: {
-          type: 'object',
-          properties: {
-            author: {
-              anyOf: [
-                {
-                  type: 'object',
-                  properties: {
-                    name: { type: 'string', ui: { label: 'Name' } },
-                  },
-                },
-                { type: 'object', properties: { url: { type: 'string' } } },
-              ],
-            },
-          },
-        },
-      },
-    });
+      warned(schemas, { 'blog.author.name': { label: 'Name' } }),
+    ).toStrictEqual([unmatched('blog.author.name')]);
   });
 
   it('leaves a union branch that is not an object as it is', () => {
@@ -333,6 +336,7 @@ describe('applyUiHints', () => {
                   null,
                   { type: 'object', properties: { title: { type: 'string' } } },
                 ],
+                cmsDiscriminator: 'type',
               },
             },
           },
@@ -359,6 +363,7 @@ describe('applyUiHints', () => {
                     },
                   },
                 ],
+                cmsDiscriminator: 'type',
               },
             },
           },
@@ -378,9 +383,9 @@ describe('applyUiHints', () => {
         },
       },
     };
-    expect(() =>
-      applyUiHints(schemas, { 'landing.tags[].label': { label: 'x' } }),
-    ).toThrow(new Error('ui hint "landing.tags[].label" matches no field'));
+    expect(
+      warned(schemas, { 'landing.tags[].label': { label: 'x' } }),
+    ).toStrictEqual([unmatched('landing.tags[].label')]);
   });
 
   it.each([
@@ -393,9 +398,9 @@ describe('applyUiHints', () => {
       const schemas: Record<string, CollectionSchema> = {
         blog: { schema: { type: 'object', properties: { title: value } } },
       };
-      expect(() =>
-        applyUiHints(schemas, { 'blog.title': { label: 'x' } }),
-      ).toThrow(new Error('ui hint "blog.title" matches no field'));
+      expect(warned(schemas, { 'blog.title': { label: 'x' } })).toStrictEqual([
+        unmatched('blog.title'),
+      ]);
     },
   );
 
@@ -410,9 +415,9 @@ describe('applyUiHints', () => {
         },
       },
     };
-    expect(() =>
-      applyUiHints(schemas, { 'landing.tags[]': { label: 'x' } }),
-    ).toThrow(new Error('ui hint "landing.tags[]" matches no field'));
+    expect(warned(schemas, { 'landing.tags[]': { label: 'x' } })).toStrictEqual(
+      [unmatched('landing.tags[]')],
+    );
   });
 
   it('does not match a key with an empty collection to a collection named ""', () => {
@@ -421,9 +426,9 @@ describe('applyUiHints', () => {
         schema: { type: 'object', properties: { title: { type: 'string' } } },
       },
     };
-    expect(() => applyUiHints(schemas, { '.title': { label: 'x' } })).toThrow(
-      new Error('ui hint ".title" matches no field'),
-    );
+    expect(warned(schemas, { '.title': { label: 'x' } })).toStrictEqual([
+      unmatched('.title'),
+    ]);
   });
 
   it('does not match an empty path to a property named ""', () => {
@@ -432,8 +437,77 @@ describe('applyUiHints', () => {
         schema: { type: 'object', properties: { '': { type: 'string' } } },
       },
     };
-    expect(() => applyUiHints(schemas, { 'blog.': { label: 'x' } })).toThrow(
-      new Error('ui hint "blog." matches no field'),
-    );
+    expect(warned(schemas, { 'blog.': { label: 'x' } })).toStrictEqual([
+      unmatched('blog.'),
+    ]);
+  });
+
+  it('does not apply a hint inside a union without a cmsDiscriminator, and warns with its key', () => {
+    const schemas: Record<string, CollectionSchema> = {
+      landing: {
+        schema: {
+          type: 'object',
+          properties: {
+            blocks: {
+              type: 'array',
+              items: {
+                oneOf: [
+                  {
+                    type: 'object',
+                    properties: { title: { type: 'string' } },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+    const hints = { 'landing.blocks[].title': { label: 'Heading' } };
+    expect(warned(schemas, hints)).toStrictEqual([
+      unmatched('landing.blocks[].title'),
+    ]);
+    expect(applyUiHints(schemas, hints, () => {})).toStrictEqual(schemas);
+  });
+
+  it('applies a hint through a nullable object: the field tree reads its one schema', () => {
+    const schemas: Record<string, CollectionSchema> = {
+      blog: {
+        schema: {
+          type: 'object',
+          properties: {
+            author: {
+              anyOf: [
+                {
+                  type: 'object',
+                  properties: { name: { type: 'string' } },
+                },
+                { type: 'null' },
+              ],
+            },
+          },
+        },
+      },
+    };
+    expect(
+      applyUiHints(schemas, { 'blog.author.name': { label: 'Writer' } }, () => {
+        throw new Error('no warning expected');
+      }),
+    ).toMatchObject({
+      blog: {
+        schema: {
+          properties: {
+            author: {
+              anyOf: [
+                {
+                  properties: { name: { ui: { label: 'Writer' } } },
+                },
+                { type: 'null' },
+              ],
+            },
+          },
+        },
+      },
+    });
   });
 });

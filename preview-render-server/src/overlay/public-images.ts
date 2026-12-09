@@ -1,104 +1,98 @@
-// The public-image check of a save (3.5d): a string field the site marks as a public image (`ui.widget: 'public-image'` in
-// its schema) must name a file under the site's public/ folder. An empty value and a missing file are errors. Other fields
-// are not checked here: an image() field is checked by the parse, and a plain string is not an image. The walk follows the
-// schema of one collection, so it only reads keys the schema names (content keys are hostile: own keys only).
+// The empty-image check of a save (3.5d): an image() field and a field the site marks as a public image (`ui.widget:
+// 'public-image'`) must not be empty. The walk reads the editor's field tree (cms-contract), so the save and the form see the
+// same fields: a nullable image is its base kind (null passes), a union is followed only through its cmsDiscriminator, and any
+// other shape is json and is not checked. The parse also refuses an empty image() ("image not found"); content-api drops that
+// issue where this walk reports the same field. Keys come from content: the walk reads only the keys the tree names.
+import { type FieldNode, fieldTree } from 'cms-contract';
 
-/** One public-image field of a document that fails: its path in the document's data, and what is wrong. */
-export interface PublicImageError {
+/** A public-image field of a document that is empty: its path in the document's data, and the message the save gives. */
+export interface EmptyPublicImage {
   readonly path: (string | number)[];
   readonly message: string;
 }
 
 type Obj = Readonly<Record<string, unknown>>;
 
-/** The only `$ref` form that is followed: a name in the root's `$defs`. */
-const DEFS = '#/$defs/';
-
-/** The errors of one document's data, checked with the schema of its collection. `exists` says whether a site path names a
- *  file under public/. A missing schema checks nothing. */
-export function publicImageErrors(
+/** The public-image fields of one document's data that are empty. `entry` is the collection's entry in schema.json, and
+ *  `format` the document's format (a Markdown or MDX draft's data is its frontmatter, given here as `data`). */
+export function emptyPublicImages(
   data: unknown,
-  schema: unknown,
-  exists: (file: string) => boolean,
-): PublicImageError[] {
-  const root: Obj = isObject(schema) ? schema : {};
-  const errors: PublicImageError[] = [];
+  entry: unknown,
+  format: 'json' | 'md' | 'mdx',
+): EmptyPublicImage[] {
+  const errors: EmptyPublicImage[] = [];
   const visit = (
+    node: FieldNode,
     value: unknown,
-    node: unknown,
     path: (string | number)[],
+    where: string,
+    field: string,
   ): void => {
-    if (!isObject(node)) return;
-    const target = resolve(node, root);
-    if (target === undefined) return;
-    if (isPublicImage(target)) {
-      if (typeof value !== 'string') return;
-      const message = problemOf(value, exists);
-      if (message !== undefined) errors.push({ path, message });
-      return;
+    if (value === '' && isImageField(node))
+      errors.push({ path, message: `${where}${field} is missing` });
+    switch (node.kind) {
+      case 'group':
+        if (isObject(value)) visitChildren(node.fields, value, path, where);
+        return;
+      case 'list':
+        if (Array.isArray(value))
+          for (const [index, item] of value.entries())
+            visit(
+              node.item,
+              item,
+              [...path, index],
+              where,
+              `image ${index + 1}`,
+            );
+        return;
+      case 'union': {
+        if (!isObject(value)) return;
+        const type = value[node.discriminator];
+        const branch = node.branches.find((item) => item.type === type);
+        if (branch !== undefined)
+          visitChildren(branch.fields, value, path, blockLabelOf(path, type));
+        return;
+      }
+      default:
+        return;
     }
-    const branch = branchOf(target, value);
-    if (branch !== undefined) {
-      visit(value, branch, path);
-      return;
-    }
-    if (isObject(target.properties) && isObject(value)) {
-      for (const key of Object.keys(target.properties))
-        if (Object.hasOwn(value, key))
-          visit(value[key], target.properties[key], [...path, key]);
-      return;
-    }
-    if (isObject(target.items) && Array.isArray(value))
-      for (const [index, item] of value.entries())
-        visit(item, target.items, [...path, index]);
   };
-  visit(data, schema, []);
+  const visitChildren = (
+    children: readonly FieldNode[],
+    value: Obj,
+    path: (string | number)[],
+    where: string,
+  ): void => {
+    for (const child of children) {
+      const key = keyOf(child);
+      if (Object.hasOwn(value, key))
+        visit(child, value[key], [...path, key], where, key);
+    }
+  };
+  const tree = fieldTree({ document: { format }, entry, value: data });
+  if (isObject(data)) visitChildren(tree.fields, data, [], '');
   return errors;
 }
 
-/** The message of a public-image value that fails, or undefined when it names a file. */
-function problemOf(
-  value: string,
-  exists: (file: string) => boolean,
-): string | undefined {
-  if (value === '') return 'choose an image';
-  return exists(value) ? undefined : 'the image is not in the public folder';
+/** A field that must not be empty: an image(), or a string the site marks as a public image. */
+function isImageField(node: FieldNode): boolean {
+  return (
+    node.kind === 'image' ||
+    (node.kind === 'string' && node.publicImage === true)
+  );
 }
 
-function isPublicImage(node: Obj): boolean {
-  return isObject(node.ui) && node.ui.widget === 'public-image';
+/** The label a union block gets in a list: `Block 3 (cta): `. Empty for a union that is not a list item. */
+function blockLabelOf(path: (string | number)[], type: unknown): string {
+  const index = path.at(-1);
+  if (typeof index !== 'number') return '';
+  return `Block ${index + 1} (${String(type)}): `;
 }
 
-/** The schema a `$ref` to a root `$defs` name stands for, with the node's own keys over its target's. */
-function resolve(node: Obj, root: Obj): Obj | undefined {
-  const { $ref: ref, ...own } = node;
-  if (ref === undefined) return node;
-  if (typeof ref !== 'string' || !ref.startsWith(DEFS)) return undefined;
-  const name = ref.slice(DEFS.length);
-  const defs = root.$defs;
-  if (!isObject(defs) || !Object.hasOwn(defs, name)) return undefined;
-  const target = defs[name];
-  return isObject(target) ? { ...target, ...own } : undefined;
-}
-
-/** The branch of a discriminated union that the value's discriminator picks (a `cmsDiscriminator` with a string constant
- *  per branch). Undefined for any other node. */
-function branchOf(node: Obj, value: unknown): Obj | undefined {
-  const discriminator = node.cmsDiscriminator;
-  const branches = node.oneOf ?? node.anyOf;
-  if (
-    typeof discriminator !== 'string' ||
-    !Array.isArray(branches) ||
-    !isObject(value)
-  )
-    return undefined;
-  for (const branch of branches) {
-    if (!isObject(branch) || !isObject(branch.properties)) continue;
-    const property = branch.properties[discriminator];
-    if (isObject(property) && property.const === value[discriminator])
-      return branch;
-  }
-  return undefined;
+/** The key of a field from its tree path: the last name, after a dot or a `[]`. */
+function keyOf(node: FieldNode): string {
+  const match = /(?:\[\]\.|\.)([^.[\]]+)$/.exec(node.path);
+  return match?.[1] ?? node.path;
 }
 
 function isObject(value: unknown): value is Obj {

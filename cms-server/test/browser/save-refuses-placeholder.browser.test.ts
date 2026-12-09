@@ -137,12 +137,12 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await browserExpect(
           page
             .getByRole('group', { name: /^Blocks/ })
-            .locator('p.error', { hasText: 'choose an image' }),
+            .locator('p.error', { hasText: 'Block 7 (cta): image is missing' }),
         ).toBeVisible();
         await browserExpect(
-          page
-            .getByRole('alert')
-            .filter({ hasText: 'blocks.6.image: choose an image' }),
+          page.getByRole('alert').filter({
+            hasText: 'blocks.6.image: Block 7 (cta): image is missing',
+          }),
         ).toBeVisible();
         await browserExpect(
           page.getByText('Saved.', { exact: true }),
@@ -208,7 +208,7 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
     });
   }, 240_000);
 
-  it('a placeholder that names no image field shows the page notice, and marks no field (3.5d)', async () => {
+  it('a new empty image in a services block is a public image: the page notice shows, and the form marks the item (3.5d)', async () => {
     await withRig(inject('bundleDir'), async ({ cmsOrigin, previewOrigin }) => {
       const context: BrowserContext = await browserOf().newContext();
       try {
@@ -226,8 +226,8 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
         await page.goto(`${cmsOrigin}/editor/`);
         await openPage(page, previewOrigin, HOME);
 
-        // The services block renders each image with Astro's Image. A new, empty image in its first item is a plain string in
-        // a list: its placeholder has no image field to mark, so the form marks none (3.5d).
+        // The services block renders each image with Astro's Image. Its `images` are public paths (the sample's hint on
+        // items[].images[]), so a new, empty one is marked beside it, as the cta image is (3.5d).
         const services = page
           .getByRole('group', { name: /^Blocks/ })
           .locator('legend')
@@ -239,8 +239,8 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
           .click();
         await browserExpect(placeholderLine(page)).toBeVisible();
         await browserExpect(
-          page.locator('section.form p.note', { hasText: PLACEHOLDER }),
-        ).toHaveCount(0);
+          images.locator('p.note', { hasText: PLACEHOLDER }),
+        ).toHaveCount(1);
 
         expect(pageErrors).toEqual([]);
       } finally {

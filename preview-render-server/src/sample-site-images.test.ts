@@ -1,71 +1,70 @@
-// The `landing.blocks[].image` hint of the sample site marks each block image as a public image (3.5d, sample-site.config.ts).
-// Every such value must be a path under the site's public folder, banner included, so the hint's check of the publish build
-// and the form's image marks read the same files. A block type that used Astro's image() under this key would need its own hint.
+// The public-image hints of the sample site (3.5d, sample-site.config.ts) must name fields of its content config. A hint that
+// names no field is a warning in the build, not a failure, so this test is what keeps the sample's hints honest: it builds the
+// sample's schema.json the way the integration does and checks that each public-image hint is applied.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import sample from '../sites/sample-site.config.ts';
+import previewRenderServer from './integration.ts';
+import type { ResolvedSiteConfig } from './types.ts';
 
 const SITE = path.resolve(import.meta.dirname, '../../sample-site');
-const LANDING = path.join(SITE, 'src/content/landing');
-const PUBLIC = path.join(SITE, 'public');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sample-site-images-'));
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-/** Whether an image value names a file inside public/: the path, normalised, stays under public/, and is a file. */
-function isPublicFile(image: string): boolean {
-  if (!image.startsWith('/')) return false;
-  const target = path.resolve(PUBLIC, `.${image}`);
-  return (
-    target.startsWith(`${PUBLIC}${path.sep}`) &&
-    fs.existsSync(target) &&
-    fs.statSync(target).isFile()
+/** The messages of the warnings the build gives for the sample, and the schema.json it writes. */
+async function buildSample(): Promise<{
+  warnings: string[];
+  schema: Record<string, unknown>;
+}> {
+  const target: ResolvedSiteConfig = {
+    ...sample,
+    root: SITE,
+    outDir: path.join(tmp, 'site'),
+    regionsDir: path.join(tmp, 'regions'),
+    manifestDir: path.join(tmp, 'manifest'),
+  };
+  const warn = vi.fn();
+  const hooks = previewRenderServer(target).hooks as unknown as Record<
+    string,
+    (options: object) => unknown
+  >;
+  await hooks['astro:config:setup']!({
+    injectRoute: vi.fn(),
+    injectScript: vi.fn(),
+    updateConfig: vi.fn(),
+    logger: { warn },
+  });
+  await hooks['astro:build:done']!({ logger: { warn } });
+  const schema: unknown = JSON.parse(
+    fs.readFileSync(path.join(target.manifestDir, 'schema.json'), 'utf8'),
   );
+  return {
+    warnings: warn.mock.calls.map(([message]) => String(message)),
+    schema: schema as Record<string, unknown>,
+  };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+describe('the public-image hints of the sample site (3.5d)', () => {
+  it('every public-image hint names a field of its collection, so the build applies it', async () => {
+    const { warnings } = await buildSample();
+    const hinted = Object.entries(sample.uiHints)
+      .filter(([, hint]) => 'widget' in hint && hint.widget === 'public-image')
+      .map(([key]) => key);
+    expect(hinted).toContain('landing.blocks[].items[].images[]');
+    expect(
+      warnings.filter((message) => message.includes('matches no field')),
+    ).toStrictEqual([]);
+  });
 
-/** The block type and `image` value of every landing block that has a string image, in every landing document. */
-function blockImages(): { type: string; image: string }[] {
-  return fs
-    .readdirSync(LANDING)
-    .filter((file) => file.endsWith('.json'))
-    .flatMap((file) => {
-      const doc: unknown = JSON.parse(
-        fs.readFileSync(path.join(LANDING, file), 'utf8'),
-      );
-      const blocks =
-        isRecord(doc) && Array.isArray(doc.blocks) ? doc.blocks : [];
-      return blocks.flatMap((block: unknown) =>
-        isRecord(block) &&
-        typeof block.type === 'string' &&
-        typeof block.image === 'string'
-          ? [{ type: block.type, image: block.image }]
-          : [],
-      );
+  it('the blog image hint is on the blog schema field', async () => {
+    const { schema } = await buildSample();
+    const blog = schema.blog as {
+      schema: { properties: Record<string, unknown> };
+    };
+    expect(blog.schema.properties.image).toMatchObject({
+      ui: { widget: 'public-image' },
     });
-}
-
-describe('the landing block images of the sample site (3.5d)', () => {
-  it('checks the banner images too, not only the cta and workflow ones', () => {
-    const types = blockImages().map((entry) => entry.type);
-    expect(types).toContain('banner');
-    expect(types).toContain('cta');
-    expect(types).toContain('workflow');
-  });
-
-  it('gives every block image a file under public/', () => {
-    const outside = blockImages()
-      .filter(({ image }) => !isPublicFile(image))
-      .map(({ type, image }) => `${type}: ${image}`);
-    expect(outside).toEqual([]);
-  });
-
-  it('refuses a path that leaves public/ after normalising, and a folder', () => {
-    expect(isPublicFile('/images/banner.png')).toBe(true);
-    expect(isPublicFile('/images/../../src/content/landing/long.json')).toBe(
-      false,
-    );
-    expect(isPublicFile('/images')).toBe(false);
-    expect(isPublicFile('images/banner.png')).toBe(false);
   });
 });

@@ -623,6 +623,78 @@ describe('the shell and the frame', () => {
     expect(h.shell.imageState.value.kind).toBe('none');
   });
 
+  it('a ready for the same page keeps its render failure until the page answers again; another page clears it (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const ready = (path: string) =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: { type: 'preview:ready', path, protocol: 2 },
+      });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    h.shell.noteOpened('blog/x');
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:error', path: '/', status: 500, message: 'x' },
+    });
+    expect(h.shell.renderFailed.value).toEqual(['blog/a', 'blog/x']);
+    ready('/');
+    expect(h.shell.renderFailed.value).toEqual(['blog/a', 'blog/x']);
+    ready('/other');
+    expect(h.shell.renderFailed.value).toEqual([]);
+  });
+
+  it('a repeated render error before a success keeps the page documents refused, and a success clears them (3.5d)', async () => {
+    const h = harness({ status: statusBody('ready') });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    const error = () =>
+      h.deliver({
+        source: h.frame,
+        origin: ORIGIN,
+        data: { type: 'preview:error', path: '/', status: 500, message: 'x' },
+      });
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    error();
+    error();
+    expect(h.shell.renderFailed.value).toEqual(['blog/a']);
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: {
+        type: 'preview:rendered',
+        path: '/',
+        documents: ['blog/a'],
+        limits: [],
+        renderMs: 4,
+      },
+    });
+    expect(h.shell.renderFailed.value).toEqual([]);
+  });
+
   it('ignores a message from another window, another origin, or before any URL', async () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.start();

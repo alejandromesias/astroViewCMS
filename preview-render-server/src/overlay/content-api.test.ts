@@ -143,14 +143,11 @@ const images = {
   },
 };
 
-/** A bundle with no public-image schema: the save's public-image check finds nothing (3.5d). */
-const noPublicFiles = { schemaOf: () => undefined, exists: () => true };
 const api = createContentApi({
   real,
   collections,
   images,
   hooks,
-  publicFiles: noPublicFiles,
   emptyContent: () => 'empty-content',
 });
 
@@ -589,7 +586,6 @@ describe('image placeholders in a render (3.4f)', () => {
       collections,
       images: {},
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'empty-content',
     });
     const { context, result } = parseAvatar('', true, bare);
@@ -676,7 +672,6 @@ describe('render()', () => {
       collections,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'empty-content',
     });
     const { value } = await run(
@@ -693,7 +688,6 @@ describe('render()', () => {
       collections,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'empty',
       renderMarkdown: async (e) => ({ Content: `md:${e.body}` }),
     });
@@ -822,7 +816,6 @@ describe('the file that holds a new draft', () => {
     collections: extra,
     images,
     hooks,
-    publicFiles: noPublicFiles,
     emptyContent: () => 'empty-content',
   });
   const entry = async (key: string, raw: unknown = {}) =>
@@ -854,7 +847,6 @@ describe('the file that holds a new draft', () => {
       collections: undefined,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'empty-content',
     });
     const { value } = await run({ 'x/y': { any: 1 } }, () =>
@@ -892,7 +884,6 @@ describe('the file that holds a new draft', () => {
       collections: extra,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'e',
     });
     const { value } = await run({ 'mark/up': { data: {}, body: 'Z' } }, () =>
@@ -918,7 +909,6 @@ describe('the file that holds a new draft', () => {
       collections: extra,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'e',
     });
     expect(
@@ -952,7 +942,6 @@ describe('the built entry shape', () => {
       },
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'e',
     });
     const { value } = await run({ 'blog/x': undefined }, () =>
@@ -975,7 +964,6 @@ describe('schema issues', () => {
       },
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'e',
     });
   const failure = (schema: z.ZodType, raw: unknown) => {
@@ -1065,7 +1053,6 @@ describe('schema issues', () => {
       collections,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'e',
     });
     const doc = { data: { title: 'T', author: 'ana' }, body: '' };
@@ -1137,7 +1124,6 @@ describe('getEntry and render pass-through', () => {
     collections,
     images,
     hooks,
-    publicFiles: noPublicFiles,
     emptyContent: () => 'e',
   });
 
@@ -1184,7 +1170,6 @@ describe('render() of drafts, in full', () => {
       collections,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'empty-content',
     });
     const { value } = await run(
@@ -1247,7 +1232,6 @@ describe('validate details', () => {
       collections: undefined,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'e',
     });
     expect(await validateWith(bare, { 'nowhere/x': {} })).toEqual([]);
@@ -1262,12 +1246,181 @@ describe('validate details', () => {
       collections,
       images,
       hooks,
-      publicFiles: noPublicFiles,
       emptyContent: () => 'e',
     });
     await expect(validateWith(broken, { 'authors/ana': {} })).rejects.toThrow(
       'disk gone',
     );
+  });
+});
+
+describe('validate: empty images in a save (3.5d)', () => {
+  // The schema.json entries the walk reads: a cms image, public-image strings, a discriminated and an ordinary union.
+  const entries: Record<string, unknown> = {
+    authors: {
+      schema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          avatar: { type: 'string', cms: 'image' },
+        },
+      },
+    },
+    blog: {
+      schema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          cover: { type: 'string', cms: 'image' },
+        },
+      },
+    },
+    testimonials: {
+      schema: {
+        type: 'object',
+        properties: {
+          quote: { type: 'string' },
+          blocks: {
+            type: 'array',
+            items: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    type: { const: 'cta' },
+                    image: {
+                      anyOf: [
+                        { type: 'string', ui: { widget: 'public-image' } },
+                        { type: 'null' },
+                      ],
+                    },
+                  },
+                  required: ['type'],
+                },
+              ],
+              cmsDiscriminator: 'type',
+            },
+          },
+          loose: {
+            type: 'array',
+            items: {
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    type: { const: 'cta' },
+                    image: { type: 'string', ui: { widget: 'public-image' } },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  };
+  const withSchemas = createContentApi({
+    real,
+    collections,
+    images,
+    hooks,
+    emptyContent: () => 'e',
+    schemaOf: (collection) => entries[collection],
+  });
+  const validateWith = (
+    target: typeof api,
+    documents: Record<string, unknown>,
+  ) => {
+    const context = createOverlayContext({ documents });
+    return runWithOverlay(context, () => target.validate(context));
+  };
+
+  it('a block image is refused at its field, and the block is named; a set image passes', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'testimonials/t1': {
+          quote: 'q',
+          blocks: [
+            { type: 'cta', image: 'banner.png' },
+            { type: 'cta', image: '' },
+          ],
+        },
+      }),
+    ).toEqual([
+      {
+        key: 'testimonials/t1',
+        path: ['blocks', 1, 'image'],
+        message: 'Block 2 (cta): image is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('a nullable image: null passes and "" is refused', async () => {
+    const errors = await validateWith(withSchemas, {
+      'testimonials/t1': { quote: 'q', blocks: [{ type: 'cta', image: null }] },
+      'testimonials/t2': { quote: 'q', blocks: [{ type: 'cta', image: '' }] },
+    });
+    expect(errors).toEqual([
+      {
+        key: 'testimonials/t2',
+        path: ['blocks', 0, 'image'],
+        message: 'Block 1 (cta): image is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('a union without cmsDiscriminator is not checked', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'testimonials/t1': {
+          quote: 'q',
+          loose: [{ type: 'cta', image: '' }],
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it('a Markdown post checks its frontmatter image, not its body', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'blog/new': { data: { title: 'T', cover: '' }, body: '' },
+      }),
+    ).toEqual([
+      {
+        key: 'blog/new',
+        path: ['cover'],
+        message: 'cover is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('an empty image() is reported once, by the walk, not again as "image not found"', async () => {
+    expect(
+      await validateWith(withSchemas, {
+        'authors/ana': { name: 'A', avatar: '' },
+      }),
+    ).toEqual([
+      {
+        key: 'authors/ana',
+        path: ['avatar'],
+        message: 'avatar is missing',
+        kind: 'invalid',
+      },
+    ]);
+  });
+
+  it('without a schema entry the walk checks nothing, and the parse still refuses an empty image()', async () => {
+    const errors = await validateWith(api, {
+      'authors/ana': { name: 'A', avatar: '' },
+    });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({
+      path: ['avatar'],
+      message: expect.stringContaining('image not found'),
+    });
   });
 });
 
@@ -1285,102 +1438,4 @@ describe('images in drafts: refs that are names of Object.prototype', () => {
       });
     },
   );
-});
-
-describe("a save's public-image check (3.5d)", () => {
-  /** The authors' `name` is marked as a public image by the bundle's schema. */
-  const marked = {
-    type: 'object',
-    properties: { name: { type: 'string', ui: { widget: 'public-image' } } },
-  };
-  const publicApi = (
-    exists: (file: string) => boolean,
-    schemaOf: () => unknown = () => marked,
-  ) =>
-    createContentApi({
-      real,
-      collections,
-      images,
-      hooks,
-      emptyContent: () => 'empty-content',
-      publicFiles: { schemaOf, exists },
-    });
-  /** Validates an author whose `name` is this public image, with a valid avatar. */
-  const validateName = async (
-    name: string,
-    contentApi = publicApi((file) => file === '/images/ok.png'),
-  ) => {
-    const context = createOverlayContext({
-      documents: {
-        'authors/ana': { name, avatar: '../../assets/authors/ana.png' },
-      },
-    });
-    return runWithOverlay(context, () => contentApi.validate(context));
-  };
-
-  it('an empty public image is an error at its field, under its key', async () => {
-    expect(await validateName('')).toStrictEqual([
-      {
-        key: 'authors/ana',
-        path: ['name'],
-        message: 'choose an image',
-        kind: 'invalid',
-      },
-    ]);
-  });
-
-  it('a public image that names no file is an error at its field', async () => {
-    expect(await validateName('/images/missing.png')).toStrictEqual([
-      {
-        key: 'authors/ana',
-        path: ['name'],
-        message: 'the image is not in the public folder',
-        kind: 'invalid',
-      },
-    ]);
-  });
-
-  it('a public image that names a file passes', async () => {
-    expect(await validateName('/images/ok.png')).toStrictEqual([]);
-  });
-
-  it('a path that leaves public/ is not a file there, so it fails', async () => {
-    expect(
-      await validateName(
-        '/images/../../src/content/authors/ana.json',
-        publicApi(() => false),
-      ),
-    ).toStrictEqual([
-      {
-        key: 'authors/ana',
-        path: ['name'],
-        message: 'the image is not in the public folder',
-        kind: 'invalid',
-      },
-    ]);
-  });
-
-  it('a string the schema does not mark is not checked, even when empty', async () => {
-    expect(
-      await validateName(
-        '',
-        publicApi(
-          () => false,
-          () => undefined,
-        ),
-      ),
-    ).toStrictEqual([]);
-  });
-
-  it('an image() field is still checked by the parse, as before', async () => {
-    const context = createOverlayContext({
-      documents: { 'authors/ana': { name: 'A', avatar: '' } },
-    });
-    const errors = await runWithOverlay(context, () =>
-      publicApi(() => true).validate(context),
-    );
-    expect(errors).toMatchObject([
-      { key: 'authors/ana', path: ['avatar'], message: 'image not found: ' },
-    ]);
-  });
 });

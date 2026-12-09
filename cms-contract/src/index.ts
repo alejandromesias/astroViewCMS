@@ -4,5 +4,6 @@
 export * from './answers.ts';
 export * from './display-name.ts';
 export * from './errors.ts';
+export * from './field-tree.ts';
 export * from './requests.ts';
 export * from './shapes.ts';

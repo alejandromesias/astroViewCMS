@@ -16,8 +16,7 @@ import { DraftError } from './errors.ts';
 import { DATA_PREFIX, entryKey, splitKey } from './keys.ts';
 import { mediaMetadata } from './media.ts';
 import { addPlaceholder, placeholderOf } from './placeholder.ts';
-import type { PublicFiles } from './public-files.ts';
-import { publicImageErrors } from './public-images.ts';
+import { emptyPublicImages } from './public-images.ts';
 
 /** Marks entries built from a draft; `render()` needs to tell them apart. */
 export const DRAFT = Symbol.for('preview-render-server.draft');
@@ -56,14 +55,38 @@ export interface ContentApiDeps {
   renderMarkdown?: (entry: Loose) => Promise<Loose>;
   /** What a draft MDX body renders when there is nothing saved to show. */
   emptyContent: () => Loose;
-  /** The public files and public-image schemas a save checks against (3.5d). */
-  publicFiles: PublicFiles;
+  /** The collection's schema entry in schema.json (its uiHints included), for a save's public-image check (3.5d). Undefined: no such check. */
+  schemaOf?: (collection: string) => unknown;
 }
 
 const BODY_EXTENSIONS = new Set(['md', 'mdx', 'markdown']);
 
+/** The object the schema parse reads for a document: a Markdown or MDX draft's frontmatter, otherwise the document (3.5d). */
+function parsedDataOf(file: string, raw: Loose): Loose {
+  return BODY_EXTENSIONS.has(extensionOf(file)) ? (raw?.data ?? {}) : raw;
+}
+
+/** Whether two issue paths name the same field (3.5d). */
+function samePath(
+  a: readonly (string | number)[],
+  b: readonly (string | number)[],
+): boolean {
+  return a.length === b.length && a.every((part, index) => part === b[index]);
+}
+
+/** The document's format, as the editor's field tree reads it. */
+function formatOf(file: string): 'json' | 'md' | 'mdx' {
+  const extension = extensionOf(file);
+  if (extension === 'mdx') return 'mdx';
+  return BODY_EXTENSIONS.has(extension) ? 'md' : 'json';
+}
+
+function extensionOf(file: string): string {
+  return posix.extname(file).slice(1).toLowerCase();
+}
+
 export function createContentApi(deps: ContentApiDeps) {
-  const { real, collections, images, hooks, publicFiles } = deps;
+  const { real, collections, images, hooks } = deps;
   const placeholder = placeholderOf(images);
   // The image service reads the bundle's placeholder for an empty `src` (3.4f); this API has the bundle's images.
   setBundlePlaceholder(placeholder);
@@ -166,7 +189,7 @@ export function createContentApi(deps: ContentApiDeps) {
     const file = holdingFile(collection, id, built);
     const extension = posix.extname(file).slice(1).toLowerCase();
     const hasBody = BODY_EXTENSIONS.has(extension);
-    let rawData = hasBody ? (raw?.data ?? {}) : raw;
+    let rawData = parsedDataOf(file, raw);
     const body: string | undefined = hasBody
       ? String(raw?.body ?? '')
       : undefined;
@@ -321,6 +344,29 @@ export function createContentApi(deps: ContentApiDeps) {
     };
   }
 
+  /** The empty public-image fields of one draft, from the data the parse reads (3.5d). */
+  function publicImageErrorsOf(
+    key: string,
+    collection: string,
+    id: string,
+    raw: Loose,
+    built: Loose,
+  ): ValidationError[] {
+    const entry = deps.schemaOf?.(collection);
+    if (entry === undefined) return [];
+    const file = holdingFile(collection, id, built);
+    return emptyPublicImages(
+      parsedDataOf(file, raw),
+      entry,
+      formatOf(file),
+    ).map((issue) => ({
+      key,
+      path: issue.path,
+      message: issue.message,
+      kind: 'invalid' as const,
+    }));
+  }
+
   /** Parses every content document of the overlay with the site's schema and
    *  returns what fails, one item per field. Renders nothing (D3). */
   async function validate(context: OverlayContext): Promise<ValidationError[]> {
@@ -345,29 +391,32 @@ export function createContentApi(deps: ContentApiDeps) {
           kind: 'invalid',
         });
       } else {
+        let emptyImages: ValidationError[] = [];
         try {
-          await buildEntry(
-            context,
+          const built = await real.getEntry(split.collection, split.id);
+          // The walk reads the data the parse reads, and runs before it (3.5d).
+          emptyImages = publicImageErrorsOf(
+            key,
             split.collection,
             split.id,
             raw,
-            await real.getEntry(split.collection, split.id),
+            built,
           );
-          // A field the site marks as a public image names a file under public/ (3.5d).
-          for (const error of publicImageErrors(
-            raw,
-            publicFiles.schemaOf(split.collection),
-            publicFiles.exists,
-          ))
-            errors.push({
-              key,
-              path: error.path,
-              message: error.message,
-              kind: 'invalid',
-            });
+          errors.push(...emptyImages);
+          await buildEntry(context, split.collection, split.id, raw, built);
         } catch (error) {
           if (error instanceof DraftError)
-            errors.push(...error.issues.map((issue) => ({ key, ...issue })));
+            errors.push(
+              // The parse's "image not found" for an empty image() is the walk's message for the same field (3.5d).
+              ...error.issues
+                .filter(
+                  (issue) =>
+                    !emptyImages.some((empty) =>
+                      samePath(empty.path, issue.path),
+                    ),
+                )
+                .map((issue) => ({ key, ...issue })),
+            );
           else throw error;
         }
       }

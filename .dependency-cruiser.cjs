@@ -134,9 +134,6 @@ module.exports = {
           `${SRC}overlay/plugins\\.ts$`,
           // reads the client/ folder to serve static files (createReadStream, statSync); traversal-guarded
           `${SRC}serve/static\\.ts$`,
-          // reads the bundle's manifest/schema.json and checks for files under client/ at a save's validate (3.5d); read only,
-          // and the path is contained in client/ before any statSync
-          `${SRC}overlay/public-files\\.ts$`,
         ],
       },
       to: { path: ['^node:fs(/promises)?$', '^fs(/promises)?$'] },

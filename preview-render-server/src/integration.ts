@@ -83,6 +83,7 @@ export default function previewRenderServer(
         injectRoute,
         injectScript,
         updateConfig,
+        logger,
       }) => {
         // Server-rendered routes (the built server answers them on demand).
         // Keeps the site's renderers in the server bundle (see the page).
@@ -193,8 +194,12 @@ export default function previewRenderServer(
           );
           schemaManifest = shapeSchemas(collections, site.readOnlyCollections);
         }
-        // The UI hints (WORKPLAN 2.14c) go onto the field nodes they name. A hint that names no field throws here, so the build fails.
-        schemaManifest = applyUiHints(schemaManifest ?? {}, site.uiHints ?? {});
+        // The UI hints (WORKPLAN 2.14c) go onto the field nodes they name. A hint that names no field is a warning with its key (3.5d).
+        schemaManifest = applyUiHints(
+          schemaManifest ?? {},
+          site.uiHints ?? {},
+          (message) => logger.warn(message),
+        );
       },
       // Clears the output of the previous build.
       'astro:build:start': () => {

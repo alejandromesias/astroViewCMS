@@ -188,11 +188,15 @@ export function createShell(deps: ShellDeps): Shell {
       case 'ready':
         answered = true;
         watch.answered();
+        // A ready for the page the frame is on keeps its render failure and documents until its new answer arrives (3.5d);
+        // a ready for another page starts it fresh.
+        if (event.path !== path) {
+          readsOfPage = [];
+          openedFromPage.clear();
+          imageState.value = NO_IMAGE_STATE;
+        }
         // The page the user navigated to inside the frame: a reload asks for this one.
         path = event.path;
-        readsOfPage = [];
-        openedFromPage.clear();
-        imageState.value = NO_IMAGE_STATE;
         // Each page answers the overlay again (PHASE-3-DESIGN 5.4 and the page flow): fetch it fresh, not the cached copy.
         void refreshOverlay();
         update({

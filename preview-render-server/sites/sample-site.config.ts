@@ -31,6 +31,8 @@ export default {
     // The image of the cta and workflow blocks (3.5d). The same path is the banner block's image, which is a public path too.
     // If a block type ever uses Astro's image() under this key, the hint must become per-block.
     'landing.blocks[].image': { widget: 'public-image' },
+    // The images of a services block are public paths too: each item of the `images` list (3.5d). `[]` marks the list items.
+    'landing.blocks[].items[].images[]': { widget: 'public-image' },
     'landing.blocks[].title': { label: 'Heading' },
   },
 
