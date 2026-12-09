@@ -239,7 +239,15 @@ function shape(
 ): FieldNode {
   const inner = nullableInner(target, ctx.root);
   if (inner === undefined) return shapeOfType(target, base, at, ctx, refs);
-  return { ...shapeOfType(inner, base, at, ctx, refs), nullable: true };
+  // The hints of a nullable field sit on its wrapper (applyUiHints puts them there, 3.5d). The inner schema takes them, as
+  // uiOf reads them, so its kind sees the same widget: a hinted image is a public image whether or not it is nullable.
+  const hinted = isObject(target.ui)
+    ? {
+        ...inner,
+        ui: { ...(isObject(inner.ui) ? inner.ui : {}), ...target.ui },
+      }
+    : inner;
+  return { ...shapeOfType(hinted, base, at, ctx, refs), nullable: true };
 }
 
 /** The node of a schema node that is not nullable, by its shape. Any shape the table does not name is json. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { applyUiHints } from '../schema/ui-hints.ts';
 import { emptyPublicImages } from './public-images.ts';
 
 const PUBLIC_IMAGE = { type: 'string', ui: { widget: 'public-image' } };
@@ -226,5 +227,35 @@ describe('emptyPublicImages reads each field by its own key (3.5d)', () => {
     ).toStrictEqual([
       { path: ['a.b', 'c.image'], message: 'c.image is missing' },
     ]);
+  });
+});
+
+describe('emptyPublicImages on a hinted nullable image, through applyUiHints (3.5d)', () => {
+  // The production shape: applyUiHints puts the widget on the nullable wrapper, not on the non-null branch.
+  const nullable = applyUiHints(
+    {
+      landing: entry({
+        image: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+      }),
+    },
+    { 'landing.image': { widget: 'public-image' } },
+    () => {
+      throw new Error('the hint names no field');
+    },
+  ).landing;
+
+  it('refuses an empty string at the field path', () => {
+    expect(emptyPublicImages({ image: '' }, nullable, 'json')).toStrictEqual([
+      { path: ['image'], message: 'image is missing' },
+    ]);
+  });
+
+  it('passes null, and a set image', () => {
+    expect(emptyPublicImages({ image: null }, nullable, 'json')).toStrictEqual(
+      [],
+    );
+    expect(
+      emptyPublicImages({ image: 'a.png' }, nullable, 'json'),
+    ).toStrictEqual([]);
   });
 });

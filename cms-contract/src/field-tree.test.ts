@@ -1328,3 +1328,53 @@ describe('fieldTree: the raw key of each field (3.5d)', () => {
     });
   });
 });
+
+describe('fieldTree: a hint on a nullable wrapper (3.5d)', () => {
+  it('keeps the widget of the inner schema when the wrapper holds other hints', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            image: {
+              anyOf: [
+                { type: 'string', ui: { widget: 'public-image' } },
+                { type: 'null' },
+              ],
+              ui: { label: 'Picture' },
+            },
+          },
+        },
+      },
+    });
+    expect(tree.fields[0]).toMatchObject({
+      kind: 'string',
+      label: 'Picture',
+      nullable: true,
+      publicImage: true,
+    });
+  });
+
+  it('gives a nullable public image, when the hint sits on the wrapper as applyUiHints puts it', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            image: {
+              anyOf: [{ type: 'string' }, { type: 'null' }],
+              ui: { widget: 'public-image' },
+            },
+          },
+        },
+      },
+    });
+    expect(tree.fields[0]).toMatchObject({
+      kind: 'string',
+      nullable: true,
+      publicImage: true,
+    });
+  });
+});
