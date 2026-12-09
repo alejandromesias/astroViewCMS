@@ -422,7 +422,12 @@ function resolve(node: Obj, root: Obj): Obj | undefined {
   const defs: unknown = root.$defs;
   if (!isObject(defs) || !Object.hasOwn(defs, name)) return undefined;
   const target: unknown = defs[name];
-  return isObject(target) ? { ...target, ...own } : undefined;
+  if (!isObject(target)) return undefined;
+  // The referencing node's keywords win, but its ui merges with the target's: a widget in $defs survives a node that sets
+  // only other hints (3.5d). The node's keys win on conflict.
+  if (isObject(own.ui) && isObject(target.ui))
+    return { ...target, ...own, ui: { ...target.ui, ...own.ui } };
+  return { ...target, ...own };
 }
 
 /** The one JSON type a node names, ignoring `null` (a nullable field). Undefined when there is none or several. */

@@ -1378,3 +1378,51 @@ describe('fieldTree: a hint on a nullable wrapper (3.5d)', () => {
     });
   });
 });
+
+describe('fieldTree: the ui of a $ref merges with the target in $defs (3.5d)', () => {
+  it("keeps the target's widget when the referencing node sets only a label", () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            image: { $ref: '#/$defs/img', ui: { label: 'Picture' } },
+          },
+          $defs: {
+            img: { type: 'string', ui: { widget: 'public-image' } },
+          },
+        },
+      },
+    });
+    expect(tree.fields[0]).toMatchObject({
+      kind: 'string',
+      label: 'Picture',
+      publicImage: true,
+    });
+  });
+
+  it("lets the referencing node's own widget override the target's", () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            image: {
+              $ref: '#/$defs/img',
+              ui: { widget: 'public-image' },
+            },
+          },
+          $defs: {
+            img: { type: 'string', ui: { widget: 'textarea' } },
+          },
+        },
+      },
+    });
+    expect(tree.fields[0]).toMatchObject({
+      kind: 'string',
+      publicImage: true,
+    });
+  });
+});
