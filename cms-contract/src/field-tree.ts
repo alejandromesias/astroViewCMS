@@ -26,11 +26,21 @@ interface UnionBranch {
   readonly fields: readonly FieldNode[];
 }
 
+/** One step of a path into a document's value: a key of an object, or the index of a list item (3.5d). Keys are the
+ *  schema's own names, which may hold dots or brackets; a path is never re-read from its dotted text. */
+export type FieldSegment = string | number;
+
+/** A path into a document's value, from the root (3.5d). */
+export type FieldSegments = readonly FieldSegment[];
+
 interface FieldBase {
   /** The dotted path (`site.base_url`, `blocks[].title`). `[]` marks a list item, and `''` the whole file. */
   readonly path: string;
   readonly label: string;
   readonly hidden: boolean;
+  /** The field's own name in its object, as the schema holds it (`hero.image` for a key with a dot). Absent for the whole
+   *  document and for a list item: their value is not read by name (3.5d). */
+  readonly key?: string;
   readonly note?: FieldNote;
   /** The field may hold null: its schema is nullable (an `anyOf` of one schema and null), and clearing it writes null. */
   readonly nullable?: true;
@@ -166,6 +176,8 @@ function bodyOf(
 /** Where a node sits: its path and label, its value when the caller has one (undefined when there is none), and whether
  *  the schema requires it. */
 interface Slot {
+  /** The field's own name, for a field of an object (its key); absent for a list item (3.5d). */
+  readonly key?: string;
   readonly path: string;
   readonly label: string;
   readonly at: unknown;
@@ -181,7 +193,11 @@ function buildNode(
 ): FieldNode {
   const built = nodeOf(node, slot, ctx, refs);
   const fitted = fits(built, slot.at) ? built : valueMismatch(built);
-  return slot.required ? { ...fitted, required: true } : fitted;
+  return {
+    ...fitted,
+    ...(slot.required ? { required: true } : {}),
+    ...(slot.key === undefined ? {} : { key: slot.key }),
+  };
 }
 
 /** The node of a schema node at a slot, before the value is checked. */
@@ -381,6 +397,7 @@ function fieldsOf(
         label: readableLabel(key),
         at: isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined,
         required: required.includes(key),
+        key,
       },
       ctx,
       refs,

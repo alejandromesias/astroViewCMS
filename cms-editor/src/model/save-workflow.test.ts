@@ -141,6 +141,91 @@ describe('save workflow', () => {
     await workflow.save();
     expect(onAccepted).toHaveBeenCalledWith(['landing/product']);
   });
+  it('a 422 that arrives after its document was edited marks nothing on the corrected document (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    let answer: ((response: Response) => void) | undefined;
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+    );
+    const onInvalid = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      onInvalid,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const saving = workflow.save();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    store.set('landing/product', [], 3);
+    answer?.(
+      Response.json(
+        {
+          error: 'invalid',
+          errors: [
+            {
+              key: 'landing/product',
+              path: ['blocks', 2, 'image'],
+              message: 'Block 3 (cta): image is missing',
+            },
+          ],
+        },
+        { status: 422 },
+      ),
+    );
+    await saving;
+    expect(onInvalid.mock.calls.flatMap(([errors]) => errors)).toStrictEqual(
+      [],
+    );
+    expect(store.entry('landing/product')?.peek()).toMatchObject({
+      dirty: true,
+      value: 3,
+    });
+  });
+
+  it('a save accepted after an edit keeps the edit dirty, on the revision the save made (3.5d)', async () => {
+    const store = createDraftStore();
+    store.open('landing/product', { revision: 'r1', value: 1 });
+    store.set('landing/product', [], 2);
+    let answer: ((response: Response) => void) | undefined;
+    const fetchImpl = vi.fn<FetchLike>(async (_url, init) =>
+      init === undefined
+        ? Response.json({ documents: [], createdRecords: [], fileErrors: [] })
+        : new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+    );
+    const workflow = createSaveWorkflow({
+      store,
+      ready: signal(true),
+      fetchImpl,
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const saving = workflow.save();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    store.set('landing/product', [], 3);
+    answer?.(
+      Response.json({
+        revisions: { 'landing/product': 'r2' },
+        warnings: [],
+        rebuild: false,
+      }),
+    );
+    await saving;
+    expect(store.entry('landing/product')?.peek()).toMatchObject({
+      baseRevision: 'r2',
+      dirty: true,
+      value: 3,
+    });
+  });
   it('hands the fields a 422 names to the form, and keeps the save message (3.5d)', async () => {
     const store = createDraftStore();
     store.open('landing/product', { revision: 'r1', value: 1 });

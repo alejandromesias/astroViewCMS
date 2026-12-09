@@ -1,9 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { fieldTree } from './field-tree.ts';
+import { type FieldNode, fieldTree } from './field-tree.ts';
+
+/** A node without its raw key, all the way down. These tests state a node's shape; the key has its own tests (3.5d). */
+function unkeyed(node: FieldNode): FieldNode {
+  const { key: _key, ...rest } = node;
+  switch (node.kind) {
+    case 'group':
+      return { ...rest, fields: node.fields.map(unkeyed) } as FieldNode;
+    case 'list':
+      return { ...rest, item: unkeyed(node.item) } as FieldNode;
+    case 'union':
+      return {
+        ...rest,
+        branches: node.branches.map((branch) => ({
+          ...branch,
+          fields: branch.fields.map(unkeyed),
+        })),
+      } as FieldNode;
+    default:
+      return rest as FieldNode;
+  }
+}
 
 /** The fields of an object schema, in a json document. */
 function fieldsOf(schema: unknown) {
-  return fieldTree({ document: { format: 'json' }, entry: { schema } }).fields;
+  return fieldTree({
+    document: { format: 'json' },
+    entry: { schema },
+  }).fields.map(unkeyed);
 }
 
 describe('fieldTree: the shapes the 3.4a mutation run reached (PHASE-3-DESIGN 5.2, 5.3)', () => {
@@ -84,7 +108,7 @@ describe('fieldTree: the shapes the 3.4a mutation run reached (PHASE-3-DESIGN 5.
       },
       value: { raw: null, empty: { a: 1 } },
     });
-    expect(tree.fields).toStrictEqual([
+    expect(tree.fields.map(unkeyed)).toStrictEqual([
       { kind: 'json', path: 'raw', label: 'Raw', hidden: false },
       { kind: 'json', path: 'empty', label: 'Empty', hidden: false },
     ]);

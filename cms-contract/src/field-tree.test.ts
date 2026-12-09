@@ -28,12 +28,36 @@ function nodeOf(field: unknown): FieldNode {
   });
   const node = tree.fields[0];
   if (node === undefined) throw new Error('the tree has no field x');
-  return node;
+  return unkeyed(node);
 }
 
 /** The fields of an object schema, in a json document. */
 function fieldsOf(schema: unknown): readonly FieldNode[] {
-  return fieldTree({ document: { format: 'json' }, entry: { schema } }).fields;
+  return fieldTree({
+    document: { format: 'json' },
+    entry: { schema },
+  }).fields.map(unkeyed);
+}
+
+/** A node without its raw key, all the way down. These tests state a node's shape; the key has its own tests (3.5d). */
+function unkeyed(node: FieldNode): FieldNode {
+  const { key: _key, ...rest } = node;
+  switch (node.kind) {
+    case 'group':
+      return { ...rest, fields: node.fields.map(unkeyed) } as FieldNode;
+    case 'list':
+      return { ...rest, item: unkeyed(node.item) } as FieldNode;
+    case 'union':
+      return {
+        ...rest,
+        branches: node.branches.map((branch) => ({
+          ...branch,
+          fields: branch.fields.map(unkeyed),
+        })),
+      } as FieldNode;
+    default:
+      return rest as FieldNode;
+  }
 }
 
 /** A field and every node below it, depth first. */
@@ -56,7 +80,8 @@ function childrenOf(node: FieldNode): FieldNode[] {
 
 /** The node at a path, in the whole tree. */
 function at(tree: FieldTree, nodePath: string): FieldNode | undefined {
-  return allNodes(tree.fields).find((node) => node.path === nodePath);
+  const node = allNodes(tree.fields).find((item) => item.path === nodePath);
+  return node === undefined ? undefined : unkeyed(node);
 }
 
 function isObj(value: unknown): value is Obj {
@@ -348,7 +373,9 @@ describe('fieldTree: the shape of each node', () => {
       },
     };
     expect(
-      fieldTree({ document: { format: 'json' }, entry: { schema } }).fields,
+      fieldTree({ document: { format: 'json' }, entry: { schema } }).fields.map(
+        unkeyed,
+      ),
     ).toStrictEqual([
       {
         kind: 'list',
@@ -826,7 +853,7 @@ describe('fieldTree: read-only documents', () => {
       document: { format: 'json' },
       entry: { schema: titleSchema(), readOnly: false },
     });
-    expect(tree).toStrictEqual({
+    expect({ ...tree, fields: tree.fields.map(unkeyed) }).toStrictEqual({
       fields: [
         { kind: 'string', path: 'title', label: 'Title', hidden: false },
       ],
@@ -1018,7 +1045,7 @@ describe('fieldTree: nullable fields (PHASE-3-DESIGN 5.2)', () => {
         },
       },
     });
-    expect(tree.fields[0]).toStrictEqual({
+    expect(tree.fields.map(unkeyed)[0]).toStrictEqual({
       kind: 'string',
       nullable: true,
       path: 'x',
@@ -1157,7 +1184,7 @@ describe('fieldTree: values that do not fit their node (PHASE-3-DESIGN 5.3)', ()
       document: { format: 'json' },
       entry: { schema: { type: 'object', properties: { x: field } } },
       value: { x: value },
-    }).fields[0];
+    }).fields.map(unkeyed)[0];
     expect(node?.kind).toBe((nodeOf(field) as { kind: string }).kind);
     expect(node).not.toHaveProperty('note');
   });
@@ -1175,7 +1202,7 @@ describe('fieldTree: values that do not fit their node (PHASE-3-DESIGN 5.3)', ()
       document: { format: 'json' },
       entry: { schema: { type: 'object', properties: { x: field } } },
       value: { x: value },
-    }).fields[0];
+    }).fields.map(unkeyed)[0];
     expect(node).toStrictEqual({
       kind: 'json',
       path: 'x',
@@ -1199,7 +1226,7 @@ describe('fieldTree: values that do not fit their node (PHASE-3-DESIGN 5.3)', ()
       },
       value: { x: 3 },
     });
-    expect(tree.fields[0]).toStrictEqual({
+    expect(tree.fields.map(unkeyed)[0]).toStrictEqual({
       kind: 'json',
       path: 'x',
       label: 'Name',
@@ -1248,5 +1275,56 @@ describe('fieldTree: values that do not fit their node (PHASE-3-DESIGN 5.3)', ()
     expect(tree.fields).toStrictEqual([
       { kind: 'json', path: '', label: 'Document', hidden: false },
     ]);
+  });
+});
+
+describe('fieldTree: the raw key of each field (3.5d)', () => {
+  it('names each field by its own key, dots and brackets included, and a list item by no key', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: {
+            'a.b': { type: 'string' },
+            'c[0]': {
+              type: 'object',
+              properties: { 'd.e': { type: 'string' } },
+            },
+            l: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+    });
+    expect(tree.fields.map((node) => node.key)).toStrictEqual([
+      'a.b',
+      'c[0]',
+      'l',
+    ]);
+    const [, group, list] = tree.fields;
+    expect(
+      group?.kind === 'group' ? group.fields.map((node) => node.key) : [],
+    ).toStrictEqual(['d.e']);
+    expect(
+      list?.kind === 'list' ? list.item.key : 'a list item',
+    ).toBeUndefined();
+  });
+
+  it('keeps the key of a field whose value does not fit its node', () => {
+    const tree = fieldTree({
+      document: { format: 'json' },
+      entry: {
+        schema: {
+          type: 'object',
+          properties: { 'a.b': { type: 'string' } },
+        },
+      },
+      value: { 'a.b': 3 },
+    });
+    expect(tree.fields[0]).toMatchObject({
+      kind: 'json',
+      key: 'a.b',
+      note: 'value-mismatch',
+    });
   });
 });

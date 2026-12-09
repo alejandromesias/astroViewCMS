@@ -3,11 +3,11 @@
 // same fields: a nullable image is its base kind (null passes), a union is followed only through its cmsDiscriminator, and any
 // other shape is json and is not checked. The parse also refuses an empty image() ("image not found"); content-api drops that
 // issue where this walk reports the same field. Keys come from content: the walk reads only the keys the tree names.
-import { type FieldNode, fieldTree } from 'cms-contract';
+import { type FieldNode, type FieldSegment, fieldTree } from 'cms-contract';
 
 /** A public-image field of a document that is empty: its path in the document's data, and the message the save gives. */
 export interface EmptyPublicImage {
-  readonly path: (string | number)[];
+  readonly path: FieldSegment[];
   readonly message: string;
 }
 
@@ -64,8 +64,9 @@ export function emptyPublicImages(
     where: string,
   ): void => {
     for (const child of children) {
-      const key = keyOf(child);
-      if (Object.hasOwn(value, key))
+      // The field's own key, never a name read back from its dotted path: a key may hold dots or brackets (3.5d).
+      const key = child.key;
+      if (key !== undefined && Object.hasOwn(value, key))
         visit(child, value[key], [...path, key], where, key);
     }
   };
@@ -87,12 +88,6 @@ function blockLabelOf(path: (string | number)[], type: unknown): string {
   const index = path.at(-1);
   if (typeof index !== 'number') return '';
   return `Block ${index + 1} (${String(type)}): `;
-}
-
-/** The key of a field from its tree path: the last name, after a dot or a `[]`. */
-function keyOf(node: FieldNode): string {
-  const match = /(?:\[\]\.|\.)([^.[\]]+)$/.exec(node.path);
-  return match?.[1] ?? node.path;
 }
 
 function isObject(value: unknown): value is Obj {

@@ -180,3 +180,51 @@ describe('emptyPublicImages (3.5d)', () => {
     expect(emptyPublicImages(null, landing, 'json')).toStrictEqual([]);
   });
 });
+
+describe('emptyPublicImages reads each field by its own key (3.5d)', () => {
+  it('a literal key with a dot is read as that whole key, not as its last part', () => {
+    const page = entry({ 'hero.image': PUBLIC_IMAGE });
+    expect(emptyPublicImages({ 'hero.image': '' }, page, 'json')).toStrictEqual(
+      [{ path: ['hero.image'], message: 'hero.image is missing' }],
+    );
+  });
+
+  it('another value with the same last part is not marked', () => {
+    const page = entry({ 'x.image': PUBLIC_IMAGE });
+    expect(
+      emptyPublicImages({ 'x.image': 'a.png', image: '' }, page, 'json'),
+    ).toStrictEqual([]);
+  });
+
+  it('keys that hold brackets are read as those keys', () => {
+    const page = entry({ 'a[]': PUBLIC_IMAGE, 'b[0]': PUBLIC_IMAGE });
+    expect(
+      emptyPublicImages({ 'a[]': '', 'b[0]': '' }, page, 'json'),
+    ).toStrictEqual([
+      { path: ['a[]'], message: 'a[] is missing' },
+      { path: ['b[0]'], message: 'b[0] is missing' },
+    ]);
+  });
+
+  it('a nested key with brackets is looked up by its own name', () => {
+    const page = entry({
+      'seo[x]': { type: 'object', properties: { image: PUBLIC_IMAGE } },
+    });
+    expect(
+      emptyPublicImages({ 'seo[x]': { image: '' } }, page, 'json'),
+    ).toStrictEqual([
+      { path: ['seo[x]', 'image'], message: 'image is missing' },
+    ]);
+  });
+
+  it('a hinted field under dotted keys is checked, and not skipped', () => {
+    const page = entry({
+      'a.b': { type: 'object', properties: { 'c.image': PUBLIC_IMAGE } },
+    });
+    expect(
+      emptyPublicImages({ 'a.b': { 'c.image': '' } }, page, 'json'),
+    ).toStrictEqual([
+      { path: ['a.b', 'c.image'], message: 'c.image is missing' },
+    ]);
+  });
+});

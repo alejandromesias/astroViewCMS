@@ -163,6 +163,7 @@ describe('createDocumentSession.open', () => {
       {
         kind: 'string',
         path: 'title',
+        key: 'title',
         label: 'Title',
         hidden: false,
       },
@@ -255,6 +256,7 @@ describe('createDocumentSession.open', () => {
       {
         kind: 'json',
         path: 'title',
+        key: 'title',
         label: 'Title',
         hidden: false,
         note: 'value-mismatch',

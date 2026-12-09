@@ -33,6 +33,19 @@ export interface SaveWorkflow {
   publish(): Promise<void>;
 }
 
+/** Whether a document still holds the value Save submitted in `changes`. Values are immutable: an edit makes a new value, so
+ *  the identity of the value is the document's version when Save submitted it (3.5d). */
+function stillSubmitted(
+  store: DraftStore,
+  changes: readonly { readonly document: string; readonly data: unknown }[],
+  document: string,
+): boolean {
+  const change = changes.find((item) => item.document === document);
+  return (
+    change !== undefined && store.entry(document)?.peek().value === change.data
+  );
+}
+
 export function createSaveWorkflow(deps: {
   readonly fetchImpl: FetchLike;
   readonly store: DraftStore;
@@ -152,11 +165,17 @@ export function createSaveWorkflow(deps: {
               addConflict(conflict);
           if (answer.failure.code === 'invalid')
             deps.onInvalid?.(
-              answer.failure.body.errors.map((issue) => ({
-                key: issue.key,
-                path: [...issue.path],
-                message: issue.message,
-              })),
+              answer.failure.body.errors
+                // A document edited during the request is no longer the value that was refused: its mark would be stale,
+                // and the document stays dirty for the next Save to check (3.5d).
+                .filter((issue) =>
+                  stillSubmitted(deps.store, changes, issue.key),
+                )
+                .map((issue) => ({
+                  key: issue.key,
+                  path: [...issue.path],
+                  message: issue.message,
+                })),
             );
           messages.value = [...refusals, ...failureMessages(answer.failure)];
           return;
