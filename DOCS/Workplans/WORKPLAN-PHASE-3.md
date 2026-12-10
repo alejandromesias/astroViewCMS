@@ -293,6 +293,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 - *(From the Reviewer's low-severity note on PR 135, 2026-12-10.)* `signatureOf` in `cms-editor/src/model/field-errors.ts` joins one `path=message` line per error. A multiline message with a line shaped like a path entry can produce the same signature as two separate errors, so a new 422 may not reopen a collapsed group. Encode the signature as JSON of the `[path, message]` pairs so the boundaries survive.
 - **Done when:** a form test with a message containing a newline and a path-shaped line shows that a second, different 422 reopens a collapsed group; the test fails on the 3.4e head (`3e0da39`); `signatureOf` has a unit test for the two-error case.
+- **Result (2026-12-10): done.** PR #136, merged as `e4615c3` (branch head `95d1d88`). `signatureOf` is JSON of the `[path, message]` pairs and is `''` when there is no message, so the non-empty guard holds. The form test fails before the change (`expected false to be true`) and passes after it. Reviewer cleared on `95d1d88`. Builder: Claude Haiku 5.5 (xhigh).
 
 #### 3.5a Save, publish, changeset, conflicts, restored drafts — after 3.4a · `[build]`
 
