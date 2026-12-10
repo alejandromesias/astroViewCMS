@@ -418,6 +418,7 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 | Sessions and one admin account | One middleware sets the `actor` (the 2.14j seam, built in 3.3b); the editor's `api.ts` handles a `401` in one place |
 | A session cookie safe from site code | The origins rule and the `Origin` check of 2.14e; the same-site cookie spike (2.14e item 4) runs in phase 4 before this row is built |
 | A site with its own dependencies | D23; `site:deps` is a helper, and no new phase 3 code assumes the workspace's packages beyond D23 option A |
+| Untrusted uploaders or site authors | SVG uploads stay refused while the css-what advisories are waived (WORKPLAN H3): `svgo` runs only on SVG files the site author ships, at build time. Accepting SVG uploads, or letting untrusted users add site source, re-opens the waiver |
 | Surviving a container restart | All state under `.cms/<site>/` and the browser; the backup ref (U5) is built in phase 4 |
 | Configuration from the environment | `GET /api/site` is the editor's only source of settings |
 | Bundles that move between machines | Phase 3 adds only the bridge changes and the protocol bump |

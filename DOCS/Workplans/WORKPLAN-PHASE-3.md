@@ -266,6 +266,13 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - If it cannot reach 250 ms, the option of budgeting only the work (excluding the pause) goes to the user first.
 - **Groundwork done (2026-12-09):** PR #132, merged as `f1670f0`: the browser test records the lag and gates only the mode and the 20 samples; `npm run measure:typing` (needs `npm run build -w cms-editor` first) runs five sequential runs and reports median and p95, report-only. First numbers on this machine, `shared`: median 241 to 306 ms, p95 301 to 563 ms; every run above 250 ms. `QUALITY-TOOLING.md` does not list `measure:typing` yet.
 
+#### 3.5g css-what override: try css-what 8 and drop the waivers — before 3.9a · `[build]`
+
+- *(Architect ruling, 2026-12-10.)* The three css-what 7.0.0 advisories are waived in `osv-scanner.toml` (PR 134). Try the fix: add `overrides: { "css-what": "^8.1.0" }`.
+- Run the sample-site build, plus a page that uses an SVG component (add a tiny one to the sample if it has none), and the e2e suite.
+- **Done when:** if green, the three waivers are removed in the same PR and `npm run audit` passes; if svgo breaks, the waivers stay and the PR records why.
+- Also: the one open Dependabot alert on `main` is the minimatch one (GHSA-c859-jr93-m5j4), already waived (H3); dismiss it with that reason.
+
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
@@ -405,7 +412,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 | Item | What | Where in phase 3 |
 |---|---|---|
-| H3 | osv-scanner minimatch waivers, to 2027-03-01 | **Revisit by 2027-02-15**, or when Stryker accepts minimatch 11; an expired entry fails `npm run audit` |
+| H3 | osv-scanner waivers, to 2027-03-01: minimatch (Stryker) and, from 2026-12-10, three css-what 7.0.0 advisories (astro -> svgo; PR 134) | **Revisit by 2027-02-15**, or when Stryker accepts minimatch 11, or svgo/astro accept css-what 8 (task 3.5g tries the override); an expired entry fails `npm run audit`. *(Policy, Architect 2026-12-10.)* An advisory waiver states the exposure path, why it is not reachable, and the condition that re-opens it. |
 | H5 | `run.test.ts` first-start flake | watch; a task if it repeats |
 | H6 | second rebuild under `auto` after a publish | watch; a task if it repeats |
 | H8 | `syncNow on a real clone (a)` times out locally | watch |
