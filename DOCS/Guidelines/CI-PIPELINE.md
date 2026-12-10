@@ -123,7 +123,7 @@ the whole repo use `mutation-full` (section 4), which runs on `main`.
    | `cms-git` | the rest of `cms-server/src/git/` | `stryker.cms-git.config.mjs` |
    | `cms-codecs` | `cms-server/src/codecs/`, `cms-server/src/schema/` | `stryker.cms-codecs.config.mjs` |
    | `cms-server` | the rest of `cms-server/src/` (`http/`, `config/`, `bundle/`, the top-level files, and any new folder) | `stryker.cms-server.config.mjs` |
-   | `cms-editor` | `cms-server/editor/` (the browser editor, 2.11e) | `stryker.cms-editor.config.mjs` |
+   | `cms-editor` | `cms-editor/src/api/` (the browser editor's logic, 2.11e, 3.0c) | `stryker.cms-editor.config.mjs` |
 
    The `cms-server/src/` code is split into seven groups: six by folder or file, plus the rest. It was split by
    folder in 2.1s, because the single `cms-server` group had grown from 30 to 60 minutes in three days and
