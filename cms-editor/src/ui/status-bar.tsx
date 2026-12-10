@@ -3,8 +3,8 @@
 import type { ShellMessage, ShellView } from '../shell/shell.ts';
 
 /** The route that answers the diagnostics file (cms-server, 3.3b) and the name the browser saves it under (3.8b). */
-export const DIAGNOSTICS_PATH = '/api/diagnostics';
-export const DIAGNOSTICS_FILE = 'avc-diagnostics.json';
+const DIAGNOSTICS_PATH = '/api/diagnostics';
+const DIAGNOSTICS_FILE = 'avc-diagnostics.json';
 
 export interface StatusBarProps {
   readonly view: ShellView;
