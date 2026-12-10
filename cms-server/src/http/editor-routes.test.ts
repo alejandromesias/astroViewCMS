@@ -5,16 +5,22 @@ import {
   fakeAppDeps,
   PREVIEW_ORIGIN,
 } from '../../test/helpers/app-deps.ts';
+import { editorRoutes } from './editor-routes.ts';
 
-const CSP = [
-  "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "connect-src 'self'",
-  `img-src 'self' ${PREVIEW_ORIGIN}`,
-  `frame-src ${PREVIEW_ORIGIN}`,
-  "frame-ancestors 'none'",
-].join('; ');
+/** The Content-Security-Policy of the editor for a preview origin (editor-routes.ts). */
+function cspFor(previewOrigin: string): string {
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "connect-src 'self'",
+    `img-src 'self' ${previewOrigin}`,
+    `frame-src ${previewOrigin}`,
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+const CSP = cspFor(PREVIEW_ORIGIN);
 
 describe('editor routes', () => {
   it('serves the built editor at / with no-cache and its type and security headers', async () => {
@@ -31,6 +37,36 @@ describe('editor routes', () => {
       '<!doctype html><title>Editor</title><div id="app" data-site="Test site"></div>',
     );
   });
+
+  it.each([
+    'http://localhost:4401',
+    'https://preview.example.com',
+    'http://[::1]:4401',
+  ])(
+    'names the plain origin %s in the CSP, and no wildcard',
+    async (previewOrigin) => {
+      const deps = fakeAppDeps();
+      const response = await createTestApp({
+        ...deps,
+        editor: { ...deps.editor, previewOrigin },
+      }).request('/');
+      const csp = response.headers.get('content-security-policy');
+      expect(csp).toBe(cspFor(previewOrigin));
+      expect(csp).not.toContain('*');
+    },
+  );
+
+  it.each(['https://*.example.com', 'https://*', 'https://exa*mple.com'])(
+    'refuses to build the editor with the origin %s, because it would reach the CSP',
+    (previewOrigin) => {
+      const deps = fakeAppDeps();
+      expect(() => editorRoutes({ ...deps.editor, previewOrigin })).toThrow(
+        new Error(
+          `the preview origin must be a plain origin (scheme, host and port): ${previewOrigin}`,
+        ),
+      );
+    },
+  );
 
   describe('the built editor under /editor/', () => {
     it('serves the page with no-cache and the same security headers as /', async () => {

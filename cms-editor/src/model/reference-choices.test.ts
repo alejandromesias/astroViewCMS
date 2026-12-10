@@ -1,6 +1,6 @@
 import type { DocumentListItem } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
-import { choicesOf } from './reference-choices.ts';
+import { choicesOf, referenceIdOf } from './reference-choices.ts';
 
 /** A list item of the answer of GET /api/documents?collection=. */
 function item(key: string, title: string, error?: true): DocumentListItem {
@@ -64,5 +64,22 @@ describe('choicesOf: the choices of a reference (WORKPLAN 3.4d)', () => {
 
   it('gives no choices for a collection with no documents', () => {
     expect(choicesOf('authors', [])).toEqual([]);
+  });
+});
+
+describe('referenceIdOf: the id a reference value holds (WORKPLAN 3.4d review)', () => {
+  it.each<[string, unknown, string | undefined]>([
+    ['a string', 'ana-torres', 'ana-torres'],
+    ['an empty string', '', ''],
+    ['an object with a string id', { id: 'lena-fischer' }, 'lena-fischer'],
+    ['an object with a number id', { id: 1 }, undefined],
+    ['an object with no id', { name: 'Lena' }, undefined],
+    ['an object whose id is inherited', Object.create({ id: 'x' }), undefined],
+    ['an array', ['ana'], undefined],
+    ['null', null, undefined],
+    ['undefined', undefined, undefined],
+    ['a number', 5, undefined],
+  ])('gives %s its id', (_name, value, id) => {
+    expect(referenceIdOf(value)).toBe(id);
   });
 });

@@ -1,17 +1,25 @@
 // The reference widget (PHASE-3-DESIGN 5.2, WORKPLAN 3.4d): a select of the documents of the field's collection, each shown by its
-// display name. A reference holds the document's id. A value that is not among the choices (a document that is gone, or the
-// choices not read yet) is still shown, by its id, so the select never shows a choice the draft does not hold.
+// display name. A reference holds the document's id, as a string or as `{ id }`. A value that is not among the choices (a document
+// that is gone, or the choices not read yet) is still shown, by its id, so the select never shows a choice the draft does not hold.
+// The choices belong to one collection: a list of another collection, or a failed read, is never shown.
 import { useEffect, useState } from 'preact/hooks';
 import {
   choicesOf,
   type ReferenceChoice,
+  referenceIdOf,
 } from '../../model/reference-choices.ts';
 import { FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
 
+/** The last read of the choices: the collection it was for, and its choices or its failure. */
+interface ChoicesState {
+  readonly collection: string;
+  readonly choices: readonly ReferenceChoice[];
+  readonly failure: string | undefined;
+}
+
 export function ReferenceField(props: FieldProps) {
-  const [choices, setChoices] = useState<readonly ReferenceChoice[]>([]);
-  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const [loaded, setLoaded] = useState<ChoicesState | undefined>(undefined);
   const { collection, services, strings } = props;
   useEffect(() => {
     if (collection === undefined) return;
@@ -19,19 +27,31 @@ export function ReferenceField(props: FieldProps) {
     let current = true;
     void services.listCollection(collection).then((answer) => {
       if (!current) return;
-      if (answer.ok) {
-        setChoices(choicesOf(collection, answer.body.documents));
-        setFailure(undefined);
-      } else setFailure(strings.choicesFailed(answer.failure.text));
+      setLoaded(
+        answer.ok
+          ? {
+              collection,
+              choices: choicesOf(collection, answer.body.documents),
+              failure: undefined,
+            }
+          : {
+              collection,
+              choices: [],
+              failure: strings.choicesFailed(answer.failure.text),
+            },
+      );
     });
     return () => {
       current = false;
     };
   }, [collection, services, strings]);
-  const text = typeof props.value === 'string' ? props.value : '';
+  // The last read counts only for the collection the field shows now.
+  const shown = loaded?.collection === collection ? loaded : undefined;
+  const choices = shown?.choices ?? [];
+  const text = referenceIdOf(props.value) ?? '';
   const listed = choices.some((choice) => choice.id === text);
   return (
-    <FieldFrame {...props} error={failure ?? props.error}>
+    <FieldFrame {...props} error={shown?.failure ?? props.error}>
       <select
         id={props.id}
         value={text}

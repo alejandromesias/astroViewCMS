@@ -3,7 +3,7 @@
 // marks the fields it names; an empty required field is marked before any round trip.
 
 import type { FieldNode } from 'cms-contract';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
 import {
@@ -260,6 +260,16 @@ function FieldView({
     focusNext.current = undefined;
     document.getElementById(next.id)?.focus();
   });
+  // The field is mounted until its document is closed or its row is removed. A write a widget makes after that (an upload that
+  // completes late) is dropped, so it never reaches the document or the row that is open now (3.4d review).
+  const mounted = useRef(true);
+  // A layout effect: its cleanup is set up at the first commit, so an unmount before the first paint is seen too.
+  useLayoutEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = node.key !== undefined && isRefusedKey(node.key);
   // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
@@ -335,6 +345,9 @@ function FieldView({
       rowKeys.current = [...keysOfStored(rows.length), nextRowKey.current++];
       onChange([...rows, row]);
     };
+    // The place of a row now, found by its key. A row that was removed has none (-1), so a write made for it is dropped.
+    const placeOf = (key: number | undefined): number =>
+      key === undefined ? -1 : (rowKeys.current?.indexOf(key) ?? -1);
     // The rows of a union are added by block type: one button for each branch (WORKPLAN 3.4c).
     const unionItem = node.item.kind === 'union' ? node.item : undefined;
     return (
@@ -349,74 +362,83 @@ function FieldView({
             {error}
           </p>
         )}
-        {items.map((item, index) => (
-          <div key={rowKeys.current?.[index]}>
-            <FieldView
-              id={idOfRow(id, index)}
-              node={node.item}
-              imageMarks={imageMarks}
-              value={item}
-              serverError={undefined}
-              disabled={blocked}
-              previewOrigin={previewOrigin}
-              services={services}
-              strings={strings}
-              onChange={(next) =>
-                onChange(
-                  arrayOf(readStored()).map((entry, i) =>
-                    i === index ? next : entry,
-                  ),
-                )
-              }
-              readStored={() => arrayOf(readStored())[index]}
-            />
-            <button
-              type="button"
-              disabled={index === 0}
-              aria-label={strings.moveUpItem(index + 1)}
-              onClick={() => {
-                const rows = arrayOf(readStored());
-                rowKeys.current = moveItem(
-                  keysOfStored(rows.length),
-                  index,
-                  index - 1,
-                );
-                onChange(moveItem(rows, index, index - 1));
-              }}
-            >
-              {strings.moveUp}
-            </button>
-            <button
-              type="button"
-              disabled={index === items.length - 1}
-              aria-label={strings.moveDownItem(index + 1)}
-              onClick={() => {
-                const rows = arrayOf(readStored());
-                rowKeys.current = moveItem(
-                  keysOfStored(rows.length),
-                  index,
-                  index + 1,
-                );
-                onChange(moveItem(rows, index, index + 1));
-              }}
-            >
-              {strings.moveDown}
-            </button>
-            <button
-              type="button"
-              aria-label={strings.removeItemAt(index + 1)}
-              onClick={() => {
-                const rows = arrayOf(readStored());
-                rowKeys.current = keysOfStored(rows.length).filter(
-                  (_, i) => i !== index,
-                );
-                onChange(rows.filter((_, i) => i !== index));
-              }}
-            >
-              {strings.removeItem}
-            </button>
-          </div>
-        ))}
+        {items.map((item, index) => {
+          // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
+          const rowKey = rowKeys.current?.[index];
+          return (
+            <div key={rowKey}>
+              <FieldView
+                id={idOfRow(id, index)}
+                node={node.item}
+                imageMarks={imageMarks}
+                value={item}
+                serverError={undefined}
+                disabled={blocked}
+                previewOrigin={previewOrigin}
+                services={services}
+                strings={strings}
+                onChange={(next) => {
+                  const at = placeOf(rowKey);
+                  if (at !== -1)
+                    onChange(
+                      arrayOf(readStored()).map((entry, i) =>
+                        i === at ? next : entry,
+                      ),
+                    );
+                }}
+                readStored={() => {
+                  const at = placeOf(rowKey);
+                  return at === -1 ? undefined : arrayOf(readStored())[at];
+                }}
+              />
+              <button
+                type="button"
+                disabled={index === 0}
+                aria-label={strings.moveUpItem(index + 1)}
+                onClick={() => {
+                  const rows = arrayOf(readStored());
+                  rowKeys.current = moveItem(
+                    keysOfStored(rows.length),
+                    index,
+                    index - 1,
+                  );
+                  onChange(moveItem(rows, index, index - 1));
+                }}
+              >
+                {strings.moveUp}
+              </button>
+              <button
+                type="button"
+                disabled={index === items.length - 1}
+                aria-label={strings.moveDownItem(index + 1)}
+                onClick={() => {
+                  const rows = arrayOf(readStored());
+                  rowKeys.current = moveItem(
+                    keysOfStored(rows.length),
+                    index,
+                    index + 1,
+                  );
+                  onChange(moveItem(rows, index, index + 1));
+                }}
+              >
+                {strings.moveDown}
+              </button>
+              <button
+                type="button"
+                aria-label={strings.removeItemAt(index + 1)}
+                onClick={() => {
+                  const rows = arrayOf(readStored());
+                  rowKeys.current = keysOfStored(rows.length).filter(
+                    (_, i) => i !== index,
+                  );
+                  onChange(rows.filter((_, i) => i !== index));
+                }}
+              >
+                {strings.removeItem}
+              </button>
+            </div>
+          );
+        })}
         {unionItem === undefined ? (
           <button type="button" onClick={() => addRow(initialValue(node.item))}>
             {strings.addItem}
@@ -497,7 +519,11 @@ function FieldView({
     thumbnail: thumbnailAddressOf(node, value, previewOrigin),
     services,
     strings,
-    onChange: refused ? () => undefined : onChange,
+    onChange: refused
+      ? () => undefined
+      : (next: unknown) => {
+          if (mounted.current) onChange(next);
+        },
   };
   return <Widget {...props} />;
 }

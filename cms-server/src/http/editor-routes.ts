@@ -1,4 +1,5 @@
 import { type Context, Hono } from 'hono';
+import { isPlainOrigin } from '../config/schema.ts';
 import type { EditorDist } from '../editor/dist.ts';
 
 export interface EditorRouteDeps {
@@ -13,6 +14,11 @@ export interface EditorRouteDeps {
 // The built editor at `/` (3.5b) and under `/editor/` (3.0b). The page may frame the preview origin and nothing else, and
 // nothing may frame it.
 export function editorRoutes(deps: EditorRouteDeps): Hono {
+  // The origin is written into the CSP, so a value that is not a plain origin (a wildcard host) is refused before it is.
+  if (!isPlainOrigin(deps.previewOrigin))
+    throw new Error(
+      `the preview origin must be a plain origin (scheme, host and port): ${deps.previewOrigin}`,
+    );
   const routes = new Hono();
   const headers = securityHeaders(deps.previewOrigin);
   for (const path of ['/', '/editor', '/editor/*'])

@@ -9,6 +9,20 @@ export interface ReferenceChoice {
   readonly name: string;
 }
 
+/** The id a reference value holds: the string itself, or the `id` of an object (`{ id }`), as the server reads it
+ *  (cms-server references/reference-index.ts). Any other value holds no id. A key is read as an own property only. */
+export function referenceIdOf(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !Object.hasOwn(value, 'id')
+  )
+    return undefined;
+  const id: unknown = (value as { readonly id?: unknown }).id;
+  return typeof id === 'string' ? id : undefined;
+}
+
 /** The choices of a collection from its list. A document that the editor cannot read (its `error`) is not a choice. */
 export function choicesOf(
   collection: string,

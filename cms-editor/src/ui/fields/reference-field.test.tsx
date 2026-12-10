@@ -209,4 +209,82 @@ describe('ReferenceField: the reference widget (PHASE-3-DESIGN 5.2, WORKPLAN 3.4
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(selectOf(root).labels).toEqual(['']);
   });
+
+  it('shows the id of a reference held as an object, and its name once listed', async () => {
+    const root = mount(
+      propsOf({
+        value: { id: 'lena-fischer' },
+        services: servicesWith(listing),
+      }),
+    );
+    expect(selectOf(root).labels).toEqual(['lena-fischer']);
+    expect(selectOf(root).select.value).toBe('lena-fischer');
+    await vi.waitFor(() =>
+      expect(selectOf(root).labels).toEqual(['Ana Torres', 'Lena Fischer']),
+    );
+    expect(selectOf(root).select.value).toBe('lena-fischer');
+  });
+
+  it('shows no choice for a value that holds no id', async () => {
+    const root = mount(
+      propsOf({ value: { name: 'Lena' }, services: servicesWith(listing) }),
+    );
+    expect(selectOf(root).labels).toEqual(['']);
+    await vi.waitFor(() =>
+      expect(selectOf(root).labels).toEqual(['', 'Ana Torres', 'Lena Fischer']),
+    );
+  });
+
+  it('shows no choice of the earlier collection once the field names another one', async () => {
+    const list = (collection: string) =>
+      collection === 'authors'
+        ? listing()
+        : new Promise<ApiResult<DocumentListBody>>(() => undefined);
+    const root = document.createElement('div');
+    render(
+      <ReferenceField {...propsOf({ services: servicesWith(list) })} />,
+      root,
+    );
+    await vi.waitFor(() =>
+      expect(selectOf(root).labels).toEqual(['', 'Ana Torres', 'Lena Fischer']),
+    );
+    render(
+      <ReferenceField
+        {...propsOf({ collection: 'blog', services: servicesWith(list) })}
+      />,
+      root,
+    );
+    // The blog's list is still on its way: the authors are not offered for it.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(selectOf(root).labels).toEqual(['']);
+  });
+
+  it('shows no choice of the earlier list after a failed read, and the reason', async () => {
+    const root = document.createElement('div');
+    render(
+      <ReferenceField {...propsOf({ services: servicesWith(listing) })} />,
+      root,
+    );
+    await vi.waitFor(() => expect(selectOf(root).labels).toHaveLength(3));
+    render(
+      <ReferenceField
+        {...propsOf({
+          value: 'ana-torres',
+          services: servicesWith(() =>
+            Promise.resolve<ApiResult<DocumentListBody>>({
+              ok: false,
+              failure: { kind: 'network', status: 0, text: 'offline' },
+            }),
+          ),
+        })}
+      />,
+      root,
+    );
+    await vi.waitFor(() =>
+      expect(root.querySelector('p.error')?.textContent).toBe(
+        'The choices could not be loaded: offline',
+      ),
+    );
+    expect(selectOf(root).labels).toEqual(['ana-torres']);
+  });
 });
