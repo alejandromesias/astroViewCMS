@@ -277,6 +277,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - Run the sample-site build, plus a page that uses an SVG component (add a tiny one to the sample if it has none), and the e2e suite.
 - **Done when:** if green, the three waivers are removed in the same PR and `npm run audit` passes; if svgo breaks, the waivers stay and the PR records why.
 - Also: the one open Dependabot alert on `main` is the minimatch one (GHSA-c859-jr93-m5j4), already waived (H3); dismiss it with that reason.
+- **Result (2026-12-10): done.** PR 141, merged as `0f8a6b4` (head `fe5a5f2`). The `css-what` override (`^8.1.0`) is in; the three waivers are removed and `npm run audit` passes. svgo only runs when `experimental.svgOptimizer` is set, which no config here sets, so a plain build does not exercise it. It was checked once with a temporary `svgoOptimizer()` on the sample site (green, class rule inlined, so the css-what path ran); that setting is not in the repo. The Reviewer also tested css-select ESM/CJS and svgo `inlineStyles` on 8.1.0. Dependabot alert #3 (minimatch) is dismissed, and no alert is open. Builder: DeepSeek V4.1 Flash 1017 (low), a trial: it did not test svgo itself, and its sample SVG showed on the home page; both were corrected by the Lead before review.
 
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
