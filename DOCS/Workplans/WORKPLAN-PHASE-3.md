@@ -343,6 +343,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - Write the release notes (`DOCS/Releases/v0.1.0-alpha.1.md`): what works, what is cut and why, browsers and systems, known issues, how to report, and the license (Apache 2.0, D34).
 - The release notes list as known issues: the reload mode deferred, with the widget caveat of PHASE-3-DESIGN 5.6; `fresh` mode's budget in seconds; date-times shown in the local zone (3.4a); the Report-a-problem privacy note.
 - Before the release: Dependabot alert #3 (minimatch) is ignored (2026-12-07, user); re-check the alert list.
+- **Scope decided 2026-12-10 (user), option 2, known-limits alpha.** Required before the alpha: 3.8b (the checkpoint is the quick start), and the file-existence check if it is small (its scope is still to be confirmed with the user). Shipped as listed known issues, each with a task from 3.10a if reported: 3.5f typing latency (p95 301 to 563 ms measured on the dev machine against the 250 ms budget; the user may still choose to budget only the work), the first-render failure that hides a page from the side panel, and the `rebuild.ts:50` dotted-path split. The AstroWind check stays in the gate.
 - After the user's go-ahead: close wave 17 (`mutation-full`, tag `wave-17-closed`), tag `v0.1.0-alpha.1` on the same commit and make the GitHub release.
 - **Done when:** the user confirms, the release exists, and each problem the user saw is a task (3.10a onward) or a later entry.
 
