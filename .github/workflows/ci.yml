@@ -109,6 +109,13 @@ jobs:
       - name: browser suite
         shell: bash
         run: npm run test:browser -w preview-render-server 2>&1 | tee e2e-output/browser.log
+      # cms-server's browser suite (the editor: save refusals, render errors, nested errors). It ran only on developer machines before this step.
+      # The cms-server browser tests launch CHROME_PATH, or a Windows Chrome path when it is unset. On this runner, point them at the Chromium installed above.
+      - name: Point the cms-server browser suite at Playwright's Chromium
+        run: echo "CHROME_PATH=$(cd cms-server && node -e "process.stdout.write(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
+      - name: cms-server browser suite
+        shell: bash
+        run: npm run test:browser -w cms-server 2>&1 | tee e2e-output/cms-server-browser.log
       - name: Upload the test output of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
