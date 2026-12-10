@@ -63,6 +63,19 @@ export function messageOf(
   return undefined;
 }
 
+/** Every message under a tree with its path, one per line. It changes when a result names other fields or says other things,
+ *  so a field can tell a new 422 from the one it showed before (3.4e). Empty when the tree has no message. */
+export function signatureOf(tree: ErrorTree | undefined): string {
+  const lines: string[] = [];
+  const walk = (node: ErrorTree, path: readonly FieldSegment[]): void => {
+    if (node.message !== undefined)
+      lines.push(`${JSON.stringify(path)}=${node.message}`);
+    for (const [segment, child] of node.within) walk(child, [...path, segment]);
+  };
+  if (tree !== undefined) walk(tree, []);
+  return lines.join('\n');
+}
+
 /** The first message of a node, or of anything under it. */
 function firstMessageOf(tree: ErrorTree): string | undefined {
   if (tree.message !== undefined) return tree.message;

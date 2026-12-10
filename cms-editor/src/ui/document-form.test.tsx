@@ -822,6 +822,26 @@ describe('DocumentForm: 422 messages on nested fields and row handlers (WORKPLAN
     ).toBe('Name taken');
   });
 
+  it('opens a collapsed group for a new 422 with the same text on another field, and keeps it closed on an unrelated render', async () => {
+    const shown = (path: FieldError['path']) => (
+      <DocumentForm
+        session={session}
+        errors={[{ key: 'shapes/a', path, message: 'Invalid input' }]}
+        previewOrigin={PREVIEW}
+        services={servicesStub()}
+        strings={en}
+      />
+    );
+    const { root, session } = await formOf('shapes/a', [
+      { key: 'shapes/a', path: ['settings', 'name'], message: 'Invalid input' },
+    ]);
+    groupOf(root, 'Settings').open = false;
+    render(shown(['settings', 'name']), root);
+    expect(groupOf(root, 'Settings').open).toBe(false);
+    render(shown(['settings', 'first name']), root);
+    expect(groupOf(root, 'Settings').open).toBe(true);
+  });
+
   it('gives the rows of a list that another write replaced keys of their own, so a new row takes writes', async () => {
     const { root, session } = await formOf('shapes/a');
     session.write(['entries'], ['x', 'y', 'z', 'w']);
@@ -1277,7 +1297,7 @@ function listOf(root: HTMLElement, label: string): HTMLFieldSetElement {
 }
 
 /** The details of the group whose summary starts with this label. */
-function groupOf(root: HTMLElement, label: string): HTMLElement {
+function groupOf(root: HTMLElement, label: string): HTMLDetailsElement {
   const group = [...root.querySelectorAll('details')].find((item) =>
     item.querySelector('summary')?.textContent?.startsWith(label),
   );

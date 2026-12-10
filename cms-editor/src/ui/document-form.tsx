@@ -10,6 +10,7 @@ import {
   type ErrorTree,
   errorTreeOf,
   messageOf,
+  signatureOf,
 } from '../model/field-errors.ts';
 import {
   dataOf,
@@ -313,13 +314,13 @@ function FieldView({
         : undefined));
   // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e).
   const groupEl = useRef<HTMLDetailsElement>(null);
-  // `messageOf` with no shown segments finds a message anywhere inside the group, including the children that show it.
-  const nestedMessage =
-    node.kind === 'group' ? messageOf(messages, []) : undefined;
+  // The group reopens when the 422 under it changes (a new path or message), not on every render: the signature of its
+  // messages is the same across unrelated renders, so a collapse the user made is kept.
+  const nestedResult = node.kind === 'group' ? signatureOf(messages) : '';
   useLayoutEffect(() => {
-    if (nestedMessage !== undefined && groupEl.current !== null)
+    if (nestedResult !== '' && groupEl.current !== null)
       groupEl.current.open = true;
-  }, [nestedMessage]);
+  }, [nestedResult]);
   if (node.kind === 'group') {
     return (
       <details open ref={groupEl}>
