@@ -34,7 +34,7 @@ body:
       value: |
         **Issues in this repository are public.** Anyone can read what you write here and what you attach.
 
-        Before you attach the diagnostics file, open it and read it. It names your operating system, the versions in use, the address of your site's remote without its password, and the first line of each error. Remove anything you do not want to share, then attach it.
+        Before you attach the diagnostics file, open it and read it. It names your operating system, the versions in use, the address of your site's remote without its user name, password or query string, and the first line of each error. An error line is free text: it is scrubbed of the secrets and paths the CMS knows, but it can still name a file, a page or a value from your site. Remove anything you do not want to share, then attach it.
   - type: textarea
     id: diagnostics
     attributes:

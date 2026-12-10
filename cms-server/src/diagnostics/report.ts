@@ -59,6 +59,18 @@ export async function diagnosticsOf(
     siteFolder: input.siteFolder,
     homeFolder: homedir(),
   });
+  const shownRemote = remoteForReport(input.remote);
+  /**
+   * An error as the report shows it. The remote's own URL, wherever the text echoes it, becomes the remote as the report
+   * shows it (so a query value of any length goes, however short). Then the text is scrubbed, and only then cut to its
+   * first line: a secret that spans the line cut would otherwise leave its first part.
+   */
+  const lineOf = (text: string): string =>
+    firstLineOf(
+      scrub(
+        input.remote === '' ? text : text.replaceAll(input.remote, shownRemote),
+      ),
+    );
   const [status, bundle] = await Promise.all([
     input.status.snapshot(),
     bundleOf(input.bundle),
@@ -68,7 +80,7 @@ export async function diagnosticsOf(
     site: input.site,
     versions: input.versions,
     os,
-    remote: hideLocalPath(scrub(remoteForReport(input.remote))),
+    remote: hideLocalPath(scrub(shownRemote)),
     bundle,
     build: {
       builder: status.builder,
@@ -81,21 +93,17 @@ export async function diagnosticsOf(
     renderMode: status.renderMode,
     renderSpares: status.renderSpares,
     errors: {
-      build: nullableOf(status.build.error, (text) => scrub(firstLineOf(text))),
-      sync: nullableOf(status.syncError, (text) => scrub(firstLineOf(text))),
-      publish: nullableOf(status.publish.error, (text) =>
-        scrub(firstLineOf(text)),
-      ),
-      swap: nullableOf(status.errors.swap, (text) => scrub(firstLineOf(text))),
-      protocolMismatch: nullableOf(status.errors.protocolMismatch, (text) =>
-        scrub(firstLineOf(text)),
-      ),
+      build: nullableOf(status.build.error, lineOf),
+      sync: nullableOf(status.syncError, lineOf),
+      publish: nullableOf(status.publish.error, lineOf),
+      swap: nullableOf(status.errors.swap, lineOf),
+      protocolMismatch: nullableOf(status.errors.protocolMismatch, lineOf),
       upstreamBuildFailed:
         upstream === null
           ? null
           : {
               sha: upstream.sha,
-              firstError: scrub(firstLineOf(upstream.firstError)),
+              firstError: lineOf(upstream.firstError),
             },
     },
   };

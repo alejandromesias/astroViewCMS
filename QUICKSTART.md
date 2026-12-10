@@ -61,7 +61,8 @@ Your own site works only if the workspace has its packages. This is the first st
 - **Packages.** Run `npm run site:deps -- <site folder>`. It reads the site's `package.json` and installs, in one command, the packages the workspace lacks. The folder is relative to the repo root. `npm ci` removes what it installed, so run it again after an `npm ci`.
 - **Check.** `npm run doctor` checks that the site's packages resolve, once the CMS has cloned the site.
 - **Compatibility.** Not every site works. The list of what a site must satisfy is RUN-CMS-SERVER.md, section 7. A site that imports a package the workspace lacks fails its first build, and the log names the import.
-- **Render isolation.** Each preview render runs in its own child process, so a site's code does not run in the CMS process. The mode (`fresh`, `shared` or `auto`) is chosen per site; the status bar shows the mode in use. See PHASE-3-DESIGN, section 6.
+- **Same site.** The editor and the preview must be on the same site: `cms.localhost` and `preview.localhost` as the demo uses, or two subdomains of one domain. The preview cookie and the image thumbnails are sent across the two origins, and a setup that puts them on different sites breaks both.
+- **Render isolation.** A site's code never runs in the CMS process: preview rendering runs in a separate process. In `fresh` mode each render gets a new child process; in `shared` mode one child is reused between renders; `auto` picks between them. The mode is chosen per site, and the status bar shows the mode in use. See PHASE-3-DESIGN, section 6.
 
 ## 6. Known issues
 

@@ -10,8 +10,21 @@ import { resolvesFrom } from './doctor.ts';
 
 const REPO = resolve(import.meta.dirname, '..');
 const USAGE = 'Usage: npm run site:deps -- <site folder>';
-/** Specs that name a path or a link on this machine. npm would resolve them from the repo root, not from the site. */
-const LOCAL_SPEC = /^(file|link|workspace):/;
+/** Specs that name a path or a link on this machine: a `file:`, `link:` or `workspace:` prefix, or a path (`./x`, `../x`, `/x`, `~/x`, `C:\x`, `\\host\x`). */
+const LOCAL_SPEC =
+  /^(?:(?:file|link|workspace):|\.{1,2}(?:[\\/]|$)|[\\/~]|[a-z]:[\\/]|\\\\)/i;
+const URL_SPEC = /^[a-z][a-z0-9+.-]*:\/\//i;
+const TARBALL_SPEC = /\.(?:tgz|tar\.gz|tar)$/i;
+
+/**
+ * True when npm would resolve the spec from the repo root, not from the site: a local path or link, or a tarball file
+ * (a `.tgz` with no URL scheme). Remote git and HTTP(S) specs are not local.
+ */
+export function isLocalSpec(spec: string): boolean {
+  return (
+    LOCAL_SPEC.test(spec) || (TARBALL_SPEC.test(spec) && !URL_SPEC.test(spec))
+  );
+}
 
 /** A package a site names: its name, and the version range (or other spec) the site gives it. */
 export interface SitePackage {
@@ -130,7 +143,7 @@ export function runSiteDeps(
     deps.print(messageOf(error));
     return 1;
   }
-  const local = packages.filter((pkg) => LOCAL_SPEC.test(pkg.spec));
+  const local = packages.filter((pkg) => isLocalSpec(pkg.spec));
   if (local.length > 0) {
     deps.print(
       `These packages name a local path, which npm would resolve from the repo root: ${listOf(local)}. Install them by hand.`,
@@ -160,22 +173,30 @@ export function runSiteDeps(
   return 0;
 }
 
-/** Runs npm the way `npm run` started it: its CLI file under this Node. Without that variable, npm is run by name. */
-function npmOf(args: string[]): number {
-  const npmCli = process.env.npm_execpath;
-  const result =
-    npmCli === undefined
-      ? spawnSync('npm', args, {
-          cwd: REPO,
-          stdio: 'inherit',
-          shell: process.platform === 'win32',
-        })
-      : spawnSync(process.execPath, [npmCli, ...args], {
-          cwd: REPO,
-          stdio: 'inherit',
-          windowsHide: true,
-        });
-  return result.status ?? 1;
+/**
+ * Runs npm the way `npm run` started it: its CLI file under this Node, with the arguments as an argv array (no shell, so
+ * a spec from a site's package.json is never read by one). Without `npm_execpath` (the command was run with Node
+ * directly) the CLI cannot be located, so it says to use `npm run` and returns 1.
+ */
+export function npmOf(
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  run: typeof spawnSync = spawnSync,
+): number {
+  const npmCli = env.npm_execpath;
+  if (npmCli === undefined) {
+    console.log(
+      `Run this command through npm: ${USAGE.replace('Usage: ', '')}`,
+    );
+    return 1;
+  }
+  return (
+    run(process.execPath, [npmCli, ...args], {
+      cwd: REPO,
+      stdio: 'inherit',
+      windowsHide: true,
+    }).status ?? 1
+  );
 }
 
 export const realSiteDepsDeps: SiteDepsDeps = {

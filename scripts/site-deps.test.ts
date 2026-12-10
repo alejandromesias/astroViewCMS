@@ -4,7 +4,9 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   installArgsOf,
+  isLocalSpec,
   missingPackagesOf,
+  npmOf,
   realSiteDepsDeps,
   runSiteDeps,
   type SiteDepsDeps,
@@ -224,6 +226,98 @@ describe('runSiteDeps', () => {
     expect(print.mock.calls.at(-1)).toStrictEqual([
       'npm install failed with exit code 7. Read the lines above.',
     ]);
+  });
+});
+
+describe('isLocalSpec', () => {
+  it.each([
+    'file:../x',
+    'link:../x',
+    'workspace:*',
+    './x',
+    '../x',
+    '..',
+    '/abs/x',
+    '~/x',
+    'C:\\x',
+    'c:/x',
+    '\\\\host\\share\\x',
+    'x.tgz',
+    'dist/x.tar.gz',
+    'x.tar',
+  ])('treats %s as local', (spec) => {
+    expect(isLocalSpec(spec)).toBe(true);
+  });
+
+  it.each([
+    '^1.2.3',
+    'latest',
+    'npm:other@^1.0.0',
+    'git+https://example.com/a/b.git#v1',
+    'git+ssh://git@example.com/a/b.git',
+    'github:a/b',
+    'a/b',
+    'https://example.com/x.tgz',
+    'http://example.com/x.tar.gz',
+    '.x',
+  ])('does not treat %s as local', (spec) => {
+    expect(isLocalSpec(spec)).toBe(false);
+  });
+});
+
+describe('installArgsOf with remote specs', () => {
+  it('keeps a git spec and a tarball URL each as one argument', () => {
+    expect(
+      installArgsOf([
+        { name: 'a', spec: 'git+https://example.com/a/b.git#v1 && calc' },
+        { name: 'b', spec: 'https://example.com/b.tgz' },
+      ]),
+    ).toStrictEqual([
+      'install',
+      '--no-save',
+      'a@git+https://example.com/a/b.git#v1 && calc',
+      'b@https://example.com/b.tgz',
+    ]);
+  });
+});
+
+describe('npmOf', () => {
+  it('runs the npm CLI under this Node with the arguments as an argv array and no shell', () => {
+    const run = vi.fn(() => ({ status: 0 }));
+    const code = npmOf(
+      ['install', '--no-save', 'a@1; calc'],
+      { npm_execpath: '/path/to/npm-cli.js' },
+      run as never,
+    );
+    expect(code).toBe(0);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith(
+      process.execPath,
+      ['/path/to/npm-cli.js', 'install', '--no-save', 'a@1; calc'],
+      expect.objectContaining({ stdio: 'inherit', windowsHide: true }),
+    );
+    expect(run.mock.calls[0]?.[2]).not.toHaveProperty('shell');
+  });
+
+  it('returns 1 when npm was ended by a signal', () => {
+    const run = vi.fn(() => ({ status: null }));
+    expect(
+      npmOf(['install'], { npm_execpath: '/path/to/npm-cli.js' }, run as never),
+    ).toBe(1);
+  });
+
+  it('runs nothing and says to use npm run when the npm CLI cannot be located', () => {
+    const run = vi.fn();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(npmOf(['install', 'a@1'], {}, run as never)).toBe(1);
+      expect(run).not.toHaveBeenCalled();
+      expect(log.mock.calls).toStrictEqual([
+        ['Run this command through npm: npm run site:deps -- <site folder>'],
+      ]);
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 

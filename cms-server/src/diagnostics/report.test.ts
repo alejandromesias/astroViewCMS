@@ -288,10 +288,63 @@ describe('diagnosticsOf', () => {
       }),
       OS,
     );
-    expect(body.errors.sync).toBe(
-      'fetch https://host/repo.git?token=*** failed',
-    );
+    expect(body.errors.sync).toBe('fetch https://host/repo.git failed');
     expect(JSON.stringify(body)).not.toContain('sup3rsecret');
+  });
+
+  it('hides a short query value where an error echoes the remote URL, whatever its length', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo.git?t=ab',
+        status: statusSource(
+          statusOf({
+            syncError:
+              'fatal: unable to access https://host/repo.git?t=ab: 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo.git: 403',
+    );
+    expect(JSON.stringify(body)).not.toContain('t=ab');
+  });
+
+  it('hides the user name and password where an error echoes the remote URL', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo.git',
+        status: statusSource(
+          statusOf({
+            syncError:
+              'fatal: unable to access https://alice:s3cret-pw@host/repo.git',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo.git',
+    );
+    expect(JSON.stringify(body)).not.toContain('alice');
+  });
+
+  it('scrubs a secret before it cuts the line, so a secret that spans the cut shows no part of itself', async () => {
+    const secret = 'zq-first-half\nzq-second-half';
+    const status = statusOf({
+      build: {
+        state: 'failed',
+        error: `build failed with ${secret} and more\n  DOCUMENT TEXT`,
+        failedCommit: null,
+      },
+    });
+    const body = await diagnosticsOf(
+      inputOf({ secrets: [secret], status: statusSource(status) }),
+      OS,
+    );
+    expect(body.errors.build).toBe('build failed with *** and more');
+    expect(JSON.stringify(body)).not.toContain('zq-');
   });
 
   it('shows a local remote outside the site and the home folder by its last name only', async () => {
