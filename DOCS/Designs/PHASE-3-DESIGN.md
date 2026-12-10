@@ -371,6 +371,8 @@ A git tag and a GitHub release with notes: what works, what is cut and why (the 
 
 Memory is commit charge (`PrivateMemorySize64` on Windows); rss is printed for information only.
 
+Typing lag is measured by `measure:typing` over five undisturbed runs. The browser suite records it and gates only the mode; the p95 gate returns with the performance task (WORKPLAN 3.5f).
+
 ## 9. The tester's first run
 
 Grounded in what failed in the phase 2 runs.
@@ -399,6 +401,7 @@ Experimental in the MVP, and said so. Phase 2 showed the main obstacle: the work
 - Supported: Chromium-based browsers (Chrome, Edge, Brave). The preview cookie is a partitioned `SameSite=None` cookie, checked in Chromium.
 - Safari: the WebKit smoke dropped the cookie in every variant, so the preview does not show. Firefox is untested.
 - **The editor checks it.** *(Review amendment: the first version read the frame's `401`, which a cross-origin frame cannot show the editor; the gate answers a plain-text `401` from `front-server.ts`.)* The check: the frame's `load` event has fired, `GET /api/status` reports the node `ready`, and no `preview:ready` has arrived within 5 s. Then the editor replaces the empty frame with "The preview did not answer. This browser probably blocks the preview cookie: use a Chromium-based browser (Chrome, Edge, Brave). If you already do, press Reload preview." The same symptom can have another cause (a broken bridge), so the text says "probably" and offers the reload. No protocol change, no change to the gate. Rejected: a 401 page with a script that posts a message to the editor (a script and a CSP change in the gate). The quick start says the browser rule up front.
+- **Thumbnails.** *(3.4d, Architect ruling.)* `img-src` is `'self'` plus the preview origin, for thumbnails of site images; the preview cookie still gates them. Deployment requirement: the thumbnail, like the frame, needs the preview cookie sent cross-origin, which works because the two origins are same-site (`*.localhost`, or subdomains of one domain). A deployment that puts them on different sites breaks both. The quick start (3.8b) and the phase 4 profile state "same site".
 
 ### 9.5 The first load
 
@@ -415,6 +418,7 @@ Phase 4 is the container, auth and webhooks. The MVP should leave it nothing to 
 | Sessions and one admin account | One middleware sets the `actor` (the 2.14j seam, built in 3.3b); the editor's `api.ts` handles a `401` in one place |
 | A session cookie safe from site code | The origins rule and the `Origin` check of 2.14e; the same-site cookie spike (2.14e item 4) runs in phase 4 before this row is built |
 | A site with its own dependencies | D23; `site:deps` is a helper, and no new phase 3 code assumes the workspace's packages beyond D23 option A |
+| Untrusted uploaders or site authors | SVG uploads stay refused while the css-what advisories are waived (WORKPLAN H3): `svgo` runs only on SVG files the site author ships, at build time. Accepting SVG uploads, or letting untrusted users add site source, re-opens the waiver |
 | Surviving a container restart | All state under `.cms/<site>/` and the browser; the backup ref (U5) is built in phase 4 |
 | Configuration from the environment | `GET /api/site` is the editor's only source of settings |
 | Bundles that move between machines | Phase 3 adds only the bridge changes and the protocol bump |

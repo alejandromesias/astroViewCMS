@@ -258,10 +258,26 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **If it cannot be fixed before 3.9a,** the alpha notes give the scope found in step (1).
 - Starts after 3.5d merges.
 
+#### 3.5f Typing latency: keystroke to patched preview at p95 250 ms or less — before 3.9a · `[build]`
+
+- *(Architect ruling, on the typing-lag test.)* The budget stays at 250 ms p95 (PHASE-3-DESIGN 8). The browser suite records the lag and gates only the mode. `npm run measure:typing` runs five undisturbed runs on `landing/long`.
+- Profile the work beyond the 120 ms editor pause (about 95 to 180 ms on 44 blocks). Check first: a full-body morph instead of a region morph; the form re-rendering every field on each keystroke; the overlay serialized whole on each edit.
+- **Done when:** `npm run measure:typing` shows p95 at most 250 ms over five runs. Then the 250 ms assertion returns to the measurement script, not the full suite.
+- If it cannot reach 250 ms, the option of budgeting only the work (excluding the pause) goes to the user first.
+- **Groundwork done (2026-12-09):** PR #132, merged as `f1670f0`: the browser test records the lag and gates only the mode and the 20 samples; `npm run measure:typing` (needs `npm run build -w cms-editor` first) runs five sequential runs and reports median and p95, report-only. First numbers on this machine, `shared`: median 241 to 306 ms, p95 301 to 563 ms; every run above 250 ms. `QUALITY-TOOLING.md` does not list `measure:typing` yet.
+
+#### 3.5g css-what override: try css-what 8 and drop the waivers — before 3.9a · `[build]`
+
+- *(Architect ruling, 2026-12-10.)* The three css-what 7.0.0 advisories are waived in `osv-scanner.toml` (PR 134). Try the fix: add `overrides: { "css-what": "^8.1.0" }`.
+- Run the sample-site build, plus a page that uses an SVG component (add a tiny one to the sample if it has none), and the e2e suite.
+- **Done when:** if green, the three waivers are removed in the same PR and `npm run audit` passes; if svgo breaks, the waivers stay and the PR records why.
+- Also: the one open Dependabot alert on `main` is the minimatch one (GHSA-c859-jr93-m5j4), already waived (H3); dismiss it with that reason.
+
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
-- *(From 3.4a.)* The thumbnail is blocked by the preview cookie: fix it here (the thumbnail must load in the editor).
+- *(From 3.4a.)* The thumbnail must load in the editor. *(Corrected in 3.4d: the cause was the editor's CSP, `img-src 'self'`, not the preview cookie. Fixed by adding the preview origin to `img-src`, Architect ruling; see PHASE-3-DESIGN 9.4.)*
+- **Follow-ups from 3.4d (PR 133), not in it:** an `image` value that is a relative path (`../../assets/...`) gets no thumbnail; a reference stored as `{ id }` shows blank in the select; `stagingPaths` and `replaceStagingUrls` in `cms-editor/src/api/media.ts` have no caller in the editor (remove or wire).
 - **Done when:** unit tests for the logic, a browser test for an upload and a reference change.
 
 #### 3.4e Server errors on list items and group children — after 3.4b · `[build]`
@@ -289,6 +305,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 - Delete `cms-server/editor/` (`editor.ts`, `index.html`, `editor.css`, their tests); serve `cms-editor` at `/`; port `test/browser/editor-preview.browser.test.ts` (R1 and R7) to the new editor so the phase 2 rows stay proven.
 - **Done when:** `npm run check -- --e2e` is green, the R1 and R7 browser tests pass on the new editor, and no file of the test editor remains.
+- **Result (2026-12-09): done.** PR #130, merged as `3e56eef` (branch head `f3850df`). Builder: Claude Haiku 5.5 (xhigh). Reviewer cleared after one fix round (R1 proof, tsconfig); Codex on `f3850df`: zero findings. Verification: the targeted set (fast gates, 158 Vitest, start e2e 3/3, R1 and R7 2/2) and the full CMS browser suite at 13/15. The two failures also fail on `main`: the shell locator (fixed in PR #131) and the typing-lag p95 (moved out of the gate, see 3.5f). Open: the `cms-server/editor/` references in these DOCS files, to refresh in a later docs pass.
 
 #### 3.8b `demo`, `site:deps`, the quick start, Report a problem — after 3.8a, 3.5b, D27, D33 · `[build]`
 
@@ -395,7 +412,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 
 | Item | What | Where in phase 3 |
 |---|---|---|
-| H3 | osv-scanner minimatch waivers, to 2027-03-01 | **Revisit by 2027-02-15**, or when Stryker accepts minimatch 11; an expired entry fails `npm run audit` |
+| H3 | osv-scanner waivers, to 2027-03-01: minimatch (Stryker) and, from 2026-12-10, three css-what 7.0.0 advisories (astro -> svgo; PR 134) | **Revisit by 2027-02-15**, or when Stryker accepts minimatch 11, or svgo/astro accept css-what 8 (task 3.5g tries the override); an expired entry fails `npm run audit`. *(Policy, Architect 2026-12-10.)* An advisory waiver states the exposure path, why it is not reachable, and the condition that re-opens it. |
 | H5 | `run.test.ts` first-start flake | watch; a task if it repeats |
 | H6 | second rebuild under `auto` after a publish | watch; a task if it repeats |
 | H8 | `syncNow on a real clone (a)` times out locally | watch |
