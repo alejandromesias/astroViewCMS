@@ -15,7 +15,8 @@ permissions:
 jobs:
   canary:
     name: e2e on astro ${{ matrix.astro }}
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04 on 2026-12-10, and `playwright install --with-deps` cannot find its font packages there.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
