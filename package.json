@@ -35,6 +35,8 @@
     "build:editor": "npm run build -w cms-editor",
     "start": "npm run build -w cms-editor && npm start -w cms-server",
     "doctor": "node scripts/doctor.ts",
+    "demo": "node scripts/demo.ts",
+    "site:deps": "node scripts/site-deps.ts",
     "preinstall": "node scripts/worktree.ts guard",
     "worktree": "node scripts/worktree.ts",
     "audit": "osv-scanner scan source -L package-lock.json --config osv-scanner.toml",

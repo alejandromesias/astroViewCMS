@@ -174,7 +174,11 @@ export function App({
         services={services}
         strings={strings}
       />
-      <StatusBar view={view} />
+      <StatusBar
+        view={view}
+        reportProblem={strings.reportProblem}
+        reportProblemHint={strings.reportProblemHint}
+      />
     </main>
   );
 }

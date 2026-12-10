@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 import type { ShellView } from '../shell/shell.ts';
 import { StatusBar } from './status-bar.tsx';
 
+const REPORT = {
+  reportProblem: 'Report a problem',
+  reportProblemHint: 'Read the file first.',
+};
+
 const EMPTY: ShellView = {
   originOnly: false,
   frameSrc: undefined,
@@ -33,6 +38,7 @@ describe('StatusBar', () => {
           },
           placeholder: 'image missing, placeholder shown',
         }}
+        {...REPORT}
       />,
       root,
     );
@@ -54,6 +60,7 @@ describe('StatusBar', () => {
             isolation: 'Preview mode: shared',
           },
         }}
+        {...REPORT}
       />,
       root,
     );
@@ -68,7 +75,7 @@ describe('StatusBar', () => {
 
   it('shows the last message with its level, and nothing when there is none', () => {
     const root = document.createElement('div');
-    render(<StatusBar view={EMPTY} />, root);
+    render(<StatusBar view={EMPTY} {...REPORT} />, root);
     expect(root.querySelector('li')).toBeNull();
     expect(root.querySelector('p')).toBeNull();
     render(
@@ -77,11 +84,24 @@ describe('StatusBar', () => {
           ...EMPTY,
           message: { level: 'error', text: 'Could not render /x' },
         }}
+        {...REPORT}
       />,
       root,
     );
     const message = root.querySelector('p');
     expect(message?.textContent).toBe('Could not render /x');
     expect(message?.dataset.level).toBe('error');
+  });
+
+  it('offers the diagnostics file as a download under its own name (3.8b)', () => {
+    const root = document.createElement('div');
+    render(<StatusBar view={EMPTY} {...REPORT} />, root);
+    const link = root.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/api/diagnostics');
+    expect(link?.getAttribute('download')).toBe('avc-diagnostics.json');
+    expect(link?.textContent).toBe('Report a problem');
+    expect(root.querySelector('span')?.textContent).toBe(
+      'Read the file first.',
+    );
   });
 });

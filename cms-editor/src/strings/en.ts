@@ -100,4 +100,7 @@ export const en: Strings = {
   uploadingImage: 'Uploading the image…',
   imageUploadFailed: (text) => `The image was not uploaded: ${text}`,
   choicesFailed: (text) => `The choices could not be loaded: ${text}`,
+  reportProblem: 'Report a problem',
+  reportProblemHint:
+    'Downloads the setup of this CMS and the first line of each error. Read the file before you attach it to an issue: issues in this repo are public.',
 };
