@@ -98,4 +98,11 @@ export interface Strings {
   /** Shown over the preview after a refused draft (422): the frame shows the last valid version. */
   readonly lastValidVersion: string;
   readonly thumbnailOf: (path: string) => string;
+  /** The image widget: the button that clears the field, and the note while an upload runs. */
+  readonly clearImage: string;
+  readonly uploadingImage: string;
+  /** Shown under an image field whose upload failed; the failure's text is the argument. */
+  readonly imageUploadFailed: (text: string) => string;
+  /** Shown under a reference field whose choices could not be read; the failure's text is the argument. */
+  readonly choicesFailed: (text: string) => string;
 }

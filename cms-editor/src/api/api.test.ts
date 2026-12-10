@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type FetchLike,
   getChanges,
+  getCollection,
   getDocument,
   getOverlay,
   getPreviewUrl,
@@ -731,6 +732,67 @@ describe('publishChanges', () => {
       ok: false,
       failure: { kind: 'network', status: 0, text: 'Failed to fetch' },
     });
+  });
+});
+
+describe('getCollection', () => {
+  it('reads the documents of a collection, each with its title', async () => {
+    const answer = await getCollection(
+      fetchAnswering(
+        Response.json({
+          documents: [
+            {
+              key: 'authors/ana-torres',
+              file: 'src/content/authors/ana-torres.json',
+              revision: 'r-ana',
+              format: 'json',
+              editable: true,
+              buildTime: false,
+              title: 'Ana Torres',
+            },
+          ],
+        }),
+      ),
+      'authors',
+    );
+    expect(answer.ok).toBe(true);
+    if (answer.ok)
+      expect(answer.body.documents.map((doc) => [doc.key, doc.title])).toEqual([
+        ['authors/ana-torres', 'Ana Torres'],
+      ]);
+  });
+
+  it('encodes the collection in the query', async () => {
+    const fetchImpl = fetchAnswering(
+      Response.json(
+        { error: 'unknown-collection', message: 'No collection' },
+        { status: 404 },
+      ),
+    );
+    await getCollection(fetchImpl, 'data:src/config');
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/documents?collection=data%3Asrc%2Fconfig',
+    );
+  });
+
+  it('gives a failed answer its error code', async () => {
+    const answer = await getCollection(
+      fetchAnswering(
+        Response.json(
+          {
+            error: 'unknown-collection',
+            message: 'The bundle has no collection "x".',
+          },
+          { status: 404 },
+        ),
+      ),
+      'x',
+    );
+    expect(answer.ok).toBe(false);
+    if (!answer.ok) {
+      expect(answer.failure.code).toBe('unknown-collection');
+      expect(answer.failure.text).toBe('The bundle has no collection "x".');
+    }
   });
 });
 

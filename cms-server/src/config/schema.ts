@@ -22,8 +22,12 @@ function insideFolder(message: string) {
   return z.string().refine(isInsideFolder, { error: message });
 }
 
+// The hosts an origin may name: the same rule the preview node applies to its editor origins (preview-render-server
+// serve/settings.ts). A wildcard such as `*.example.com` is not a host, and the editor writes the origin into its CSP.
+const PLAIN_ORIGIN = /^https?:\/\/(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d+)?$/i;
+
 // An origin is scheme, host and port only: http or https, no path, query, hash or
-// credentials. The result is the normalised origin (`https://x.test/` becomes `https://x.test`).
+// credentials, and a plain host. The result is the normalised origin (`https://x.test/` becomes `https://x.test`).
 function originOf(value: string): string | undefined {
   let url: URL;
   try {
@@ -38,7 +42,14 @@ function originOf(value: string): string | undefined {
     url.hash === '' &&
     url.username === '' &&
     url.password === '';
-  return isWeb && isBare ? url.origin : undefined;
+  return isWeb && isBare && PLAIN_ORIGIN.test(url.origin)
+    ? url.origin
+    : undefined;
+}
+
+/** True when `value` is already a plain origin: what `originOf` returns for it, and nothing it would change. */
+export function isPlainOrigin(value: string): boolean {
+  return originOf(value) === value;
 }
 
 const ORIGIN_MESSAGE =

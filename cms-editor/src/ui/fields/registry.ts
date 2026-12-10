@@ -1,11 +1,13 @@
 // The field registry (PHASE-3-DESIGN 5.2): the widget of each field node, by its kind. The table is the one place that
-// names a widget; the form renders whatever this returns. A kind the editor does not build yet (an image, a reference, a
-// union with no block for its value) is a json field for now. Container widgets are rendered recursively by the form.
+// names a widget; the form renders whatever this returns. A union with no block for its value is a json field.
+// Container widgets are rendered recursively by the form.
 
 import type { FieldNode } from 'cms-contract';
 import type { ComponentType } from 'preact';
 import type { FieldProps } from './field-props.ts';
+import { ImageField } from './image-field.tsx';
 import { JsonField } from './json-field.tsx';
+import { ReferenceField } from './reference-field.tsx';
 import {
   CheckboxField,
   DateField,
@@ -27,6 +29,8 @@ export type WidgetName =
   | 'number'
   | 'checkbox'
   | 'date'
+  | 'image'
+  | 'reference'
   | 'json';
 
 /** A field node a scalar widget renders: every kind but a list and a group. */
@@ -53,7 +57,9 @@ export function widgetOf(node: ScalarNode): WidgetName {
     case 'date':
       return 'date';
     case 'image':
+      return 'image';
     case 'reference':
+      return 'reference';
     case 'union':
     case 'json':
       return 'json';
@@ -71,5 +77,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentType<FieldProps>>> =
     number: NumberField,
     checkbox: CheckboxField,
     date: DateField,
+    image: ImageField,
+    reference: ReferenceField,
     json: JsonField,
   };

@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { en } from './en.ts';
 
 describe('en', () => {
+  it('has the texts of the image and reference widgets, exactly', () => {
+    expect(en.clearImage).toBe('Clear image');
+    expect(en.uploadingImage).toBe('Uploading the image…');
+    expect(en.imageUploadFailed('too big')).toBe(
+      'The image was not uploaded: too big',
+    );
+    expect(en.choicesFailed('gone')).toBe(
+      'The choices could not be loaded: gone',
+    );
+  });
+
   it('has the text of the form and the field notes, exactly', () => {
     expect(en.editingDocument('blog/a')).toBe('Editing blog/a');
     expect(en.noDocumentOpen).toBe(

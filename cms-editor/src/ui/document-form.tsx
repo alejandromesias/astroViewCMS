@@ -27,8 +27,9 @@ import {
   isRefusedKey,
   setPath,
 } from '../model/paths.ts';
+import { thumbnailAddressOf } from '../model/thumbnail.ts';
 import type { Strings } from '../strings/strings.ts';
-import type { FieldProps } from './fields/field-props.ts';
+import type { FieldProps, FieldServices } from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
 import {
@@ -46,6 +47,8 @@ export interface DocumentFormProps {
   readonly images?: ImageState;
   /** The origin of the preview, where a public image's thumbnail is read from. */
   readonly previewOrigin: string | undefined;
+  /** The requests the widgets make: an image upload, and a reference's choices (WORKPLAN 3.4d). */
+  readonly services: FieldServices;
   readonly strings: Strings;
 }
 
@@ -74,6 +77,7 @@ export function DocumentForm({
   errors,
   images = NO_IMAGE_STATE,
   previewOrigin,
+  services,
   strings,
 }: DocumentFormProps) {
   const open = session.current.value;
@@ -146,9 +150,14 @@ export function DocumentForm({
               serverError={messages.get(node.key)}
               disabled={disabled}
               previewOrigin={previewOrigin}
+              services={services}
               strings={strings}
               onChange={(next) =>
-                session.write(fieldPathOf(markdown, node.key), next)
+                session.write(
+                  fieldPathOf(markdown, node.key),
+                  next,
+                  open.generation,
+                )
               }
               readStored={storedAt(fieldPathOf(markdown, node.key))}
             />
@@ -162,8 +171,9 @@ export function DocumentForm({
             serverError={undefined}
             disabled={disabled}
             previewOrigin={previewOrigin}
+            services={services}
             strings={strings}
-            onChange={(next) => session.write(['body'], next)}
+            onChange={(next) => session.write(['body'], next, open.generation)}
             readStored={storedAt(['body'])}
           />
         )}
@@ -185,9 +195,14 @@ export function DocumentForm({
                 serverError={messages.get(key)}
                 disabled={disabled}
                 previewOrigin={previewOrigin}
+                services={services}
                 strings={strings}
                 onChange={(next) =>
-                  session.write(fieldPathOf(markdown, key), next)
+                  session.write(
+                    fieldPathOf(markdown, key),
+                    next,
+                    open.generation,
+                  )
                 }
                 readStored={storedAt(fieldPathOf(markdown, key))}
               />
@@ -213,6 +228,7 @@ interface FieldViewProps {
   readonly readStored: () => unknown;
   /** The image marks of the document the render read (3.5d); undefined: none. */
   readonly imageMarks?: ImageMarks | undefined;
+  readonly services: FieldServices;
 }
 
 /** The items of a list value: a value that is not an array has none. */
@@ -232,6 +248,7 @@ function FieldView({
   onChange,
   readStored,
   imageMarks,
+  services,
 }: FieldViewProps) {
   // Row keys are set on the first render; after that only the add, move and remove handlers change them.
   const rowKeys = useRef<number[] | undefined>(undefined);
@@ -299,6 +316,7 @@ function FieldView({
                 serverError={undefined}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
+                services={services}
                 strings={strings}
                 onChange={(next) =>
                   onChange(setPath(readStored(), [key], next))
@@ -325,6 +343,9 @@ function FieldView({
       rowKeys.current = [...keysOfStored(rows.length), nextRowKey.current++];
       onChange([...rows, row]);
     };
+    // The place of a row now, found by its key. A row that was removed has none (-1), so a write made for it is dropped.
+    const placeOf = (key: number | undefined): number =>
+      key === undefined ? -1 : (rowKeys.current?.indexOf(key) ?? -1);
     // The rows of a union are added by block type: one button for each branch (WORKPLAN 3.4c).
     const unionItem = node.item.kind === 'union' ? node.item : undefined;
     return (
@@ -339,73 +360,83 @@ function FieldView({
             {error}
           </p>
         )}
-        {items.map((item, index) => (
-          <div key={rowKeys.current?.[index]}>
-            <FieldView
-              id={idOfRow(id, index)}
-              node={node.item}
-              imageMarks={imageMarks}
-              value={item}
-              serverError={undefined}
-              disabled={blocked}
-              previewOrigin={previewOrigin}
-              strings={strings}
-              onChange={(next) =>
-                onChange(
-                  arrayOf(readStored()).map((entry, i) =>
-                    i === index ? next : entry,
-                  ),
-                )
-              }
-              readStored={() => arrayOf(readStored())[index]}
-            />
-            <button
-              type="button"
-              disabled={index === 0}
-              aria-label={strings.moveUpItem(index + 1)}
-              onClick={() => {
-                const rows = arrayOf(readStored());
-                rowKeys.current = moveItem(
-                  keysOfStored(rows.length),
-                  index,
-                  index - 1,
-                );
-                onChange(moveItem(rows, index, index - 1));
-              }}
-            >
-              {strings.moveUp}
-            </button>
-            <button
-              type="button"
-              disabled={index === items.length - 1}
-              aria-label={strings.moveDownItem(index + 1)}
-              onClick={() => {
-                const rows = arrayOf(readStored());
-                rowKeys.current = moveItem(
-                  keysOfStored(rows.length),
-                  index,
-                  index + 1,
-                );
-                onChange(moveItem(rows, index, index + 1));
-              }}
-            >
-              {strings.moveDown}
-            </button>
-            <button
-              type="button"
-              aria-label={strings.removeItemAt(index + 1)}
-              onClick={() => {
-                const rows = arrayOf(readStored());
-                rowKeys.current = keysOfStored(rows.length).filter(
-                  (_, i) => i !== index,
-                );
-                onChange(rows.filter((_, i) => i !== index));
-              }}
-            >
-              {strings.removeItem}
-            </button>
-          </div>
-        ))}
+        {items.map((item, index) => {
+          // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
+          const rowKey = rowKeys.current?.[index];
+          return (
+            <div key={rowKey}>
+              <FieldView
+                id={idOfRow(id, index)}
+                node={node.item}
+                imageMarks={imageMarks}
+                value={item}
+                serverError={undefined}
+                disabled={blocked}
+                previewOrigin={previewOrigin}
+                services={services}
+                strings={strings}
+                onChange={(next) => {
+                  const at = placeOf(rowKey);
+                  if (at !== -1)
+                    onChange(
+                      arrayOf(readStored()).map((entry, i) =>
+                        i === at ? next : entry,
+                      ),
+                    );
+                }}
+                readStored={() => {
+                  const at = placeOf(rowKey);
+                  return at === -1 ? undefined : arrayOf(readStored())[at];
+                }}
+              />
+              <button
+                type="button"
+                disabled={index === 0}
+                aria-label={strings.moveUpItem(index + 1)}
+                onClick={() => {
+                  const rows = arrayOf(readStored());
+                  rowKeys.current = moveItem(
+                    keysOfStored(rows.length),
+                    index,
+                    index - 1,
+                  );
+                  onChange(moveItem(rows, index, index - 1));
+                }}
+              >
+                {strings.moveUp}
+              </button>
+              <button
+                type="button"
+                disabled={index === items.length - 1}
+                aria-label={strings.moveDownItem(index + 1)}
+                onClick={() => {
+                  const rows = arrayOf(readStored());
+                  rowKeys.current = moveItem(
+                    keysOfStored(rows.length),
+                    index,
+                    index + 1,
+                  );
+                  onChange(moveItem(rows, index, index + 1));
+                }}
+              >
+                {strings.moveDown}
+              </button>
+              <button
+                type="button"
+                aria-label={strings.removeItemAt(index + 1)}
+                onClick={() => {
+                  const rows = arrayOf(readStored());
+                  rowKeys.current = keysOfStored(rows.length).filter(
+                    (_, i) => i !== index,
+                  );
+                  onChange(rows.filter((_, i) => i !== index));
+                }}
+              >
+                {strings.removeItem}
+              </button>
+            </div>
+          );
+        })}
         {unionItem === undefined ? (
           <button type="button" onClick={() => addRow(initialValue(node.item))}>
             {strings.addItem}
@@ -457,6 +488,7 @@ function FieldView({
                 serverError={undefined}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
+                services={services}
                 strings={strings}
                 onChange={(next) =>
                   onChange(setPath(readStored(), [key], next))
@@ -481,7 +513,9 @@ function FieldView({
     error,
     options: node.kind === 'enum' ? node.options : NO_OPTIONS,
     dateTime: node.kind === 'date' && node.dateTime === true,
-    thumbnail: thumbnailOf(node, value, previewOrigin),
+    collection: node.kind === 'reference' ? node.collection : undefined,
+    thumbnail: thumbnailAddressOf(node, value, previewOrigin),
+    services,
     strings,
     onChange: refused ? () => undefined : onChange,
   };
@@ -509,21 +543,4 @@ function noteText(
     case undefined:
       return undefined;
   }
-}
-
-/** The address of a public image's thumbnail: the preview's file, for a value that is a path on the site. */
-function thumbnailOf(
-  node: FieldNode,
-  value: unknown,
-  previewOrigin: string | undefined,
-): string | undefined {
-  if (
-    node.kind !== 'string' ||
-    node.publicImage !== true ||
-    previewOrigin === undefined ||
-    typeof value !== 'string' ||
-    !value.startsWith('/')
-  )
-    return undefined;
-  return `${previewOrigin}${value}`;
 }

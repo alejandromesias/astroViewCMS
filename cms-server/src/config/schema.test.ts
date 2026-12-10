@@ -226,6 +226,12 @@ describe('parseConfig rejections', () => {
     'http://cms.localhost:4400#top',
     'http://user@cms.localhost:4400',
     '',
+    // A wildcard is not a host: the editor writes the origin into its CSP (3.4d review).
+    'https://*.example.com',
+    'http://*.localhost:4400',
+    'https://*',
+    'https://exa*mple.com',
+    'https://example.com;x',
   ])('refuses the origin %j', (cms) => {
     expect(
       rejection({
@@ -233,6 +239,32 @@ describe('parseConfig rejections', () => {
         origins: { cms, preview: 'http://localhost:4401' },
       }),
     ).toEqual([{ path: 'origins.cms', message: ORIGIN }]);
+  });
+
+  it.each([
+    'https://example.com',
+    'https://a-b.example.com:8443',
+    'http://localhost:4400',
+    'http://[::1]:4400',
+  ])('accepts the plain origin %j', (cms) => {
+    expect(
+      parseConfig({
+        ...minimal(),
+        origins: { cms, preview: 'http://localhost:4401' },
+      }).origins.cms,
+    ).toBe(cms);
+  });
+
+  it('refuses a wildcard preview origin, as it refuses one for cms', () => {
+    expect(
+      rejection({
+        ...minimal(),
+        origins: {
+          cms: 'http://cms.localhost:4400',
+          preview: 'https://*.example.com',
+        },
+      }),
+    ).toEqual([{ path: 'origins.preview', message: ORIGIN }]);
   });
 
   it('refuses an origin that carries a password', () => {

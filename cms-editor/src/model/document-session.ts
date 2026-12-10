@@ -15,6 +15,8 @@ import type { FieldPath } from './paths.ts';
 /** The document the form shows: its key, its format and its field tree (built from the value it was opened with). */
 export interface OpenDocument {
   readonly key: string;
+  /** Counts the opens of the session: each open is a new generation, even of the same key (3.4d review). */
+  readonly generation: number;
   readonly format: DocumentBody['format'];
   readonly tree: FieldTree;
   /** The message of the file's parse error, when the file does not parse: the form shows it and edits nothing. */
@@ -31,8 +33,10 @@ export interface DocumentSession {
   readonly failure: ReadonlySignal<string | undefined>;
   /** Opens a document, and reads the schema the first time. */
   open(key: string): Promise<void>;
-  /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. */
-  write(path: FieldPath, value: unknown): void;
+  /** Writes a value at a path of the open document's draft (a path of the stored value), then calls `changed`. With
+   *  `generation`, the write is made only while that open is still the open document: a write started for an earlier open
+   *  is dropped. Returns whether the write was made. */
+  write(path: FieldPath, value: unknown, generation?: number): boolean;
   resolved?(key: string): void;
   flagRestored?(key: string): void;
 }
@@ -63,6 +67,8 @@ export function createDocumentSession(
   let collections: ReadonlyMap<string, unknown> | undefined;
   /** The number of the newest open. An answer to an older open is dropped, so the last open the user made wins. */
   let openSeq = 0;
+  /** The number of documents opened so far: the generation of the next one. */
+  let openCount = 0;
   const changedDrafts = new Set<string>();
 
   const value = computed(() => {
@@ -128,6 +134,7 @@ export function createDocumentSession(
       failure.value = undefined;
       current.value = {
         key: doc.key,
+        generation: ++openCount,
         format: doc.format,
         tree,
         ...(changedDrafts.has(doc.key) ? { restoredChanged: true } : {}),
@@ -135,13 +142,16 @@ export function createDocumentSession(
       };
     },
 
-    write(path, next) {
+    write(path, next, generation) {
       const open = current.peek();
-      if (open === undefined) return;
+      if (open === undefined) return false;
+      if (generation !== undefined && generation !== open.generation)
+        return false;
       store.set(open.key, path, next);
       deps.persistDraft?.(open.key);
       deps.edited?.(open.key);
       changed();
+      return true;
     },
     resolved(key) {
       changedDrafts.delete(key);

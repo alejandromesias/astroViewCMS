@@ -13,6 +13,7 @@ import { createSaveWorkflow } from '../model/save-workflow.ts';
 import type { Shell, ShellView } from '../shell/shell.ts';
 import { en } from '../strings/en.ts';
 import { App } from './app.tsx';
+import type { FieldServices } from './fields/field-props.ts';
 
 const EMPTY: ShellView = {
   originOnly: false,
@@ -43,8 +44,21 @@ function shellWith(view: ShellView) {
     reload: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
+    uploadImage: vi.fn(),
   };
   return { shell, state };
+}
+
+/** The requests of the form's widgets, each answered with a network failure: no test here makes one. */
+function servicesStub(): FieldServices {
+  const failure = {
+    ok: false as const,
+    failure: { kind: 'network' as const, status: 0, text: 'no server' },
+  };
+  return {
+    uploadImage: () => Promise.resolve(failure),
+    listCollection: () => Promise.resolve(failure),
+  };
 }
 
 /** A session that opens nothing: the form is empty, and the open is a spy. */
@@ -70,6 +84,7 @@ async function mounted(
     <App
       shell={shell}
       session={session}
+      services={servicesStub()}
       strings={en}
       siteName={signal(siteName)}
     />,
@@ -94,6 +109,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={sessionStub()}
+        services={servicesStub()}
         restoration={restoration}
         persistence={signal('kept')}
         siteName={signal('site')}
@@ -124,6 +140,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={session}
+        services={servicesStub()}
         restoration={restoration}
         siteName={signal('site')}
         strings={en}
@@ -146,6 +163,7 @@ describe('App', () => {
       ...sessionStub(),
       current: signal<OpenDocument | undefined>({
         key: 'a',
+        generation: 1,
         format: 'json',
         tree: { fields: [] },
         restoredChanged: true,
@@ -156,6 +174,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={session}
+        services={servicesStub()}
         siteName={signal('site')}
         strings={en}
       />,
@@ -183,6 +202,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={sessionStub()}
+        services={servicesStub()}
         restoration={restoration}
         siteName={signal('site')}
         strings={en}
@@ -225,6 +245,7 @@ describe('App', () => {
         <App
           shell={shell}
           session={sessionStub()}
+          services={servicesStub()}
           restoration={restoration}
           siteName={signal('site')}
           strings={en}
@@ -271,6 +292,7 @@ describe('App', () => {
         <App
           shell={shell}
           session={sessionStub()}
+          services={servicesStub()}
           restoration={restoration}
           siteName={signal('site')}
           strings={en}
@@ -316,6 +338,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={sessionStub()}
+        services={servicesStub()}
         workflow={workflow}
         persistence={persister.status}
         siteName={signal('site')}
@@ -367,6 +390,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={sessionStub()}
+        services={servicesStub()}
         workflow={workflow}
         siteName={signal('site')}
         strings={en}
@@ -413,6 +437,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={sessionStub()}
+        services={servicesStub()}
         workflow={workflow}
         siteName={signal('site')}
         strings={en}
@@ -442,6 +467,7 @@ describe('App', () => {
       <App
         shell={shell}
         session={sessionStub()}
+        services={servicesStub()}
         workflow={workflow}
         siteName={signal('site')}
         strings={{
@@ -526,6 +552,7 @@ describe('App', () => {
       ...sessionStub(),
       current: signal<OpenDocument | undefined>({
         key: 'blog/a',
+        generation: 1,
         format: 'json',
         tree: {
           fields: [

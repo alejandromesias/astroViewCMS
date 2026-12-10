@@ -4,9 +4,15 @@
 // reads the bridge's messages from the frame's own origin, and runs the 5 s check of 9.4. The view is a signal; the
 // components only render it. The DOM is passed in: `frameWindow` and `win` are the frame's window and the page's messages.
 import { computed, type ReadonlySignal, signal } from '@preact/signals';
-import type { OverlayBody, StatusAnswerBody } from 'cms-contract';
+import type { MediaBody, OverlayBody, StatusAnswerBody } from 'cms-contract';
 import { type FieldError, isImagePlaceholderLimit } from 'preview-protocol';
-import { type FetchLike, getOverlay, getPreviewUrl } from '../api/api.ts';
+import {
+  type ApiResult,
+  type FetchLike,
+  getOverlay,
+  getPreviewUrl,
+  uploadMedia,
+} from '../api/api.ts';
 import { startStatusPolling } from '../api/status.ts';
 import type { DraftStore } from '../model/draft-store.ts';
 import { type ImageState, NO_IMAGE_STATE } from '../model/image-marks.ts';
@@ -108,6 +114,8 @@ export interface Shell {
   documentEdited(key: string): void;
   /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
   noteOpened(key: string): void;
+  /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft (3.4d). */
+  uploadImage(file: Blob): Promise<ApiResult<MediaBody>>;
   /** Starts the reads and the listener. Returns the function that stops them. */
   start(): () => void;
   /** The frame's `load` event. */
@@ -180,6 +188,8 @@ export function createShell(deps: ShellDeps): Shell {
   let awaitingLoad = false;
   /** The overlay the shell last read; the drafts go on top of it. Undefined until the first read. */
   let overlayBody: OverlayBody | undefined;
+  /** The images uploaded in this session, by their staging URL: the overlay's media map, which the preview reads (3.4d). */
+  const stagedMedia = new Map<string, OverlayBody['media'][string]>();
 
   const watch = createAnswerWatch({
     schedule,
@@ -294,10 +304,27 @@ export function createShell(deps: ShellDeps): Shell {
     if (found !== undefined) react(found);
   }
 
-  /** Sends the overlay the shell last read, with the drafts on top, to the controller (5.4). Nothing is sent before a read. */
+  /** Sends the overlay the shell last read, with the drafts and the uploads on top, to the controller (5.4). Nothing is sent before a read. */
   function sendDrafts(): void {
     if (overlayBody !== undefined)
-      controller.setEnvelope(mergeOverlay(overlayBody, drafts.entries(), {}));
+      controller.setEnvelope(
+        mergeOverlay(
+          overlayBody,
+          drafts.entries(),
+          Object.fromEntries(stagedMedia),
+        ),
+      );
+  }
+
+  /** Uploads an image (`POST /api/media`). The staged image is registered with the preview here, before the caller writes its URL
+   *  into a draft: the preview resolves a draft's image from the overlay's media map, so the draft's preview shows it (3.4d). */
+  async function uploadImage(file: Blob): Promise<ApiResult<MediaBody>> {
+    const answer = await uploadMedia(fetchImpl, file);
+    if (answer.ok) {
+      const { url, width, height, format } = answer.body;
+      stagedMedia.set(url, { url, width, height, format });
+    }
+    return answer;
   }
 
   /** Fetches the overlay and hands it to the controller, which sends it to the frame. A failure shows its message. */
@@ -406,6 +433,7 @@ export function createShell(deps: ShellDeps): Shell {
       sendDrafts();
     },
     refreshOverlay,
+    uploadImage,
     reload() {
       if (!nodeReady || view.value.originOnly) return;
       void openPreview();

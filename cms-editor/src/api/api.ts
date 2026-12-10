@@ -5,7 +5,9 @@ import {
   type ChangesBody,
   changesAnswerSchema,
   type DocumentBody,
+  type DocumentListBody,
   documentAnswerSchema,
+  documentListAnswerSchema,
   type ErrorBody,
   type ErrorCode,
   errorTable,
@@ -198,6 +200,18 @@ export function getDocument(
     fetchImpl,
     `/api/documents?key=${encodeURIComponent(key)}`,
     editorDocumentSchema,
+  );
+}
+
+/** `GET /api/documents?collection=`: the documents of one collection, each with its display name (a reference's choices, 3.4d). */
+export function getCollection(
+  fetchImpl: FetchLike,
+  collection: string,
+): Promise<ApiResult<DocumentListBody>> {
+  return request(
+    fetchImpl,
+    `/api/documents?collection=${encodeURIComponent(collection)}`,
+    documentListAnswerSchema,
   );
 }
 

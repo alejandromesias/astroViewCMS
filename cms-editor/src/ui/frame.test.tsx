@@ -35,6 +35,7 @@ function mount(view: ShellView) {
     reload: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
+    uploadImage: vi.fn(),
   };
   const root = document.createElement('div');
   render(<Frame view={view} shell={shell} strings={en} />, root);
