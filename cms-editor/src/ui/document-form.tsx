@@ -3,7 +3,7 @@
 // marks the fields it names; an empty required field is marked before any round trip.
 
 import type { FieldNode, FieldSegment } from 'cms-contract';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
 import {
@@ -311,9 +311,18 @@ function FieldView({
       (node.required === true && isEmptyValue(value)
         ? strings.requiredField
         : undefined));
+  // A group the user closed stays closed on re-render, so a 422 that names a field inside it opens it again (5.5, 3.4e).
+  const groupEl = useRef<HTMLDetailsElement>(null);
+  // `messageOf` with no shown segments finds a message anywhere inside the group, including the children that show it.
+  const nestedMessage =
+    node.kind === 'group' ? messageOf(messages, []) : undefined;
+  useLayoutEffect(() => {
+    if (nestedMessage !== undefined && groupEl.current !== null)
+      groupEl.current.open = true;
+  }, [nestedMessage]);
   if (node.kind === 'group') {
     return (
-      <details open>
+      <details open ref={groupEl}>
         <summary>
           {node.label}
           {node.required && ` ${strings.requiredMark}`}

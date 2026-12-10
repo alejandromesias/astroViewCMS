@@ -796,6 +796,32 @@ describe('DocumentForm: 422 messages on nested fields and row handlers (WORKPLAN
     ).toBe('Name taken');
   });
 
+  it('opens a collapsed group when a 422 names a field inside it', async () => {
+    const { root, session } = await formOf('shapes/a');
+    groupOf(root, 'Settings').open = false;
+    render(
+      <DocumentForm
+        session={session}
+        errors={[
+          {
+            key: 'shapes/a',
+            path: ['settings', 'name'],
+            message: 'Name taken',
+          },
+        ]}
+        previewOrigin={PREVIEW}
+        services={servicesStub()}
+        strings={en}
+      />,
+      root,
+    );
+    expect(groupOf(root, 'Settings').open).toBe(true);
+    expect(
+      controlOf(root, 'Name').closest('.field')?.querySelector('.error')
+        ?.textContent,
+    ).toBe('Name taken');
+  });
+
   it('gives the rows of a list that another write replaced keys of their own, so a new row takes writes', async () => {
     const { root, session } = await formOf('shapes/a');
     session.write(['entries'], ['x', 'y', 'z', 'w']);

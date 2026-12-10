@@ -133,12 +133,18 @@ describe('Save with a missing image on /editor/ on the CMS origin', () => {
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         // The preview's check refuses the empty image with a 422 at its path: the answer names it, and nothing is saved.
-        // The form shows it on the blocks list, the nearest top-level field: the item's own field waits for 3.4e.
+        // The form shows it on the cta block's image field, the field the path names (3.4e). The blocks list shows none of it.
+        await browserExpect(
+          cta
+            .locator('.field')
+            .filter({ hasText: PLACEHOLDER })
+            .locator('p.error', { hasText: 'Block 7 (cta): image is missing' }),
+        ).toBeVisible();
         await browserExpect(
           page
             .getByRole('group', { name: /^Blocks/ })
-            .locator('p.error', { hasText: 'Block 7 (cta): image is missing' }),
-        ).toBeVisible();
+            .locator(':scope > p.error'),
+        ).toHaveCount(0);
         await browserExpect(
           page.getByRole('alert').filter({
             hasText: 'blocks.6.image: Block 7 (cta): image is missing',
