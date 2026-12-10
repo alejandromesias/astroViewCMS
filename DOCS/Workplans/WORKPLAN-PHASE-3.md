@@ -278,6 +278,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - `image` (thumbnail, upload through `media.ts`, clear) and `reference` (select from `GET /api/documents?collection=` with display names).
 - *(From 3.4a.)* The thumbnail must load in the editor. *(Corrected in 3.4d: the cause was the editor's CSP, `img-src 'self'`, not the preview cookie. Fixed by adding the preview origin to `img-src`, Architect ruling; see PHASE-3-DESIGN 9.4.)*
 - **Follow-ups from 3.4d (PR 133), not in it:** an `image` value that is a relative path (`../../assets/...`) gets no thumbnail; a reference stored as `{ id }` shows blank in the select; `stagingPaths` and `replaceStagingUrls` in `cms-editor/src/api/media.ts` have no caller in the editor (remove or wire).
+- **Result (2026-12-10): done.** PR #133, merged as `8ad5ced` (branch head `b8ea089`, `main` merged in after #134 so the css-what waiver applies). Reviewer cleared the code findings on `3935b24`. Per-open generation counter for upload writes; the stale-upload regression fails on the old head. The editor CSP `img-src` is `'self'` plus the exact preview origin. Builder: Claude Haiku 5.5 (xhigh). 3.4d is done; 3.4e is next.
 - **Done when:** unit tests for the logic, a browser test for an upload and a reference change.
 
 #### 3.4e Server errors on list items and group children — after 3.4b · `[build]`
