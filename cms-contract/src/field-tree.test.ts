@@ -172,12 +172,6 @@ describe('fieldTree: the node kind of each schema shape (PHASE-3-DESIGN 5.2)', (
   it.each<[string, unknown]>([
     ['a node with no type', {}],
     ['a null only', { type: 'null' }],
-    [
-      'a record: an object with no properties',
-      { type: 'object', propertyNames: { type: 'string' } },
-    ],
-    ['an array with no items', { type: 'array' }],
-    ['an array whose items are not a schema', { type: 'array', items: true }],
     ['two types that are not null', { type: ['string', 'number'] }],
     ['a $ref that names nothing', { $ref: '#/$defs/missing' }],
     [
@@ -185,21 +179,7 @@ describe('fieldTree: the node kind of each schema shape (PHASE-3-DESIGN 5.2)', (
       { oneOf: [{ type: 'object', properties: { type: { const: 'a' } } }] },
     ],
     ['an anyOf', { anyOf: [{ type: 'string' }], cmsDiscriminator: 'type' }],
-    ['a cms marker the editor does not know', { type: 'string', cms: 'slug' }],
-    [
-      'a cms marker on an array',
-      { type: 'array', items: { type: 'string' }, cms: 'image' },
-    ],
-    ['a reference with no collection', { type: 'string', cms: 'reference' }],
-    ['a date on a number', { type: 'number', cms: 'date' }],
-    ['an enum on a number', { type: 'number', enum: [1, 2] }],
-    ['an enum on a boolean', { type: 'boolean', enum: [true] }],
-    [
-      'an enum with a value that is not a string',
-      { type: 'string', enum: ['a', 1] },
-    ],
-    ['an empty enum', { type: 'string', enum: [] }],
-  ])('gives %s the json kind', (_name, field) => {
+  ])('gives %s the json kind, with no json type (3.4e)', (_name, field) => {
     expect(nodeOf(field)).toStrictEqual({
       kind: 'json',
       path: 'x',
@@ -207,6 +187,56 @@ describe('fieldTree: the node kind of each schema shape (PHASE-3-DESIGN 5.2)', (
       hidden: false,
     });
   });
+
+  it.each<[string, unknown, string]>([
+    [
+      'a record: an object with no properties',
+      { type: 'object', propertyNames: { type: 'string' } },
+      'object',
+    ],
+    ['an array with no items', { type: 'array' }, 'array'],
+    [
+      'an array whose items are not a schema',
+      { type: 'array', items: true },
+      'array',
+    ],
+    [
+      'a cms marker the editor does not know',
+      { type: 'string', cms: 'slug' },
+      'string',
+    ],
+    [
+      'a cms marker on an array',
+      { type: 'array', items: { type: 'string' }, cms: 'image' },
+      'array',
+    ],
+    ['an integer with a cms marker', { type: 'integer', cms: 'x' }, 'integer'],
+    [
+      'a reference with no collection',
+      { type: 'string', cms: 'reference' },
+      'string',
+    ],
+    ['a date on a number', { type: 'number', cms: 'date' }, 'number'],
+    ['an enum on a number', { type: 'number', enum: [1, 2] }, 'number'],
+    ['an enum on a boolean', { type: 'boolean', enum: [true] }, 'boolean'],
+    [
+      'an enum with a value that is not a string',
+      { type: 'string', enum: ['a', 1] },
+      'string',
+    ],
+    ['an empty enum', { type: 'string', enum: [] }, 'string'],
+  ])(
+    'gives %s the json kind, with the json type its schema names (3.4e)',
+    (_name, field, jsonType) => {
+      expect(nodeOf(field)).toStrictEqual({
+        kind: 'json',
+        path: 'x',
+        label: 'X',
+        hidden: false,
+        jsonType,
+      });
+    },
+  );
 
   it('gives a property whose schema is not an object the json kind at its path', () => {
     expect(nodeOf(true)).toStrictEqual({

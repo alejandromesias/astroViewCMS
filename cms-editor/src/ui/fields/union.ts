@@ -50,8 +50,8 @@ export function newBlockOf(
 }
 
 /** The value a required field starts with in a new block. A group holds its own required fields, each at its start, so a
- *  required field inside it is not missing; any other kind starts at its initial value. A json field has no shape the form
- *  knows, so it starts at null, and a site whose json field refuses null answers 422 until that field is filled. */
+ *  required field inside it is not missing; any other kind starts at its initial value. A json field starts at the empty
+ *  value of its JSON type (3.4e), so a non-nullable object shape is not null; a json field with no single type starts at null. */
 function startOf(node: FieldNode): unknown {
   if (node.kind !== 'group') return initialValue(node);
   return Object.fromEntries(

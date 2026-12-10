@@ -33,6 +33,16 @@ export type FieldSegment = string | number;
 /** A path into a document's value, from the root (3.5d). */
 export type FieldSegments = readonly FieldSegment[];
 
+/** The one JSON type a json node's schema names (`null` ignored). A new json field starts at the empty value of its type,
+ *  so a required non-nullable one is not null (3.4e). Absent when the schema names none, or several. */
+export type JsonType =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'object'
+  | 'array';
+
 interface FieldBase {
   /** The dotted path (`site.base_url`, `blocks[].title`). `[]` marks a list item, and `''` the whole file. */
   readonly path: string;
@@ -53,14 +63,9 @@ export type FieldNode = FieldBase &
   (
     | { readonly kind: 'string'; readonly publicImage?: true }
     | {
-        readonly kind:
-          | 'text'
-          | 'markdown'
-          | 'image'
-          | 'number'
-          | 'boolean'
-          | 'json';
+        readonly kind: 'text' | 'markdown' | 'image' | 'number' | 'boolean';
       }
+    | { readonly kind: 'json'; readonly jsonType?: JsonType }
     | { readonly kind: 'date'; readonly dateTime?: true }
     | { readonly kind: 'enum'; readonly options: readonly string[] }
     | { readonly kind: 'reference'; readonly collection: string }
@@ -266,7 +271,7 @@ function shapeOfType(
     (target.cms !== undefined || target.enum !== undefined) &&
     type !== 'string'
   )
-    return { ...base, kind: 'json' };
+    return jsonOf(base, target);
   switch (type) {
     case 'string':
       return stringNode(target, base, ctx);
@@ -293,7 +298,7 @@ function shapeOfType(
               refs,
             ),
           }
-        : { ...base, kind: 'json' };
+        : jsonOf(base, target);
     case 'object':
       return isObject(target.properties)
         ? {
@@ -308,9 +313,9 @@ function shapeOfType(
               requiredOf(target),
             ),
           }
-        : { ...base, kind: 'json' };
+        : jsonOf(base, target);
     default:
-      return { ...base, kind: 'json' };
+      return jsonOf(base, target);
   }
 }
 
@@ -320,7 +325,7 @@ function stringNode(target: Obj, base: FieldBase, ctx: Context): FieldNode {
   if (target.enum !== undefined) {
     const options = stringsOf(target.enum);
     return options === undefined
-      ? { ...base, kind: 'json' }
+      ? jsonOf(base, target)
       : { ...base, kind: 'enum', options };
   }
   const ui: unknown = target.ui;
@@ -343,7 +348,7 @@ function cmsNode(target: Obj, base: FieldBase): FieldNode {
   if (target.cms === 'reference' && typeof target.collection === 'string') {
     return { ...base, kind: 'reference', collection: target.collection };
   }
-  return { ...base, kind: 'json' };
+  return jsonOf(base, target);
 }
 
 /** A `oneOf` with a `cmsDiscriminator`: each branch is an object whose discriminator is a string constant. */
@@ -361,14 +366,14 @@ function union(
     !Array.isArray(branches) ||
     branches.length === 0
   ) {
-    return { ...base, kind: 'json' };
+    return jsonOf(base, target);
   }
   const variants: UnionBranch[] = [];
   for (const branch of branches) {
     if (!isObject(branch) || !isObject(branch.properties))
-      return { ...base, kind: 'json' };
+      return jsonOf(base, target);
     const type = constOf(branch.properties, discriminator);
-    if (type === undefined) return { ...base, kind: 'json' };
+    if (type === undefined) return jsonOf(base, target);
     // The discriminator stays in the branch but hidden: a change of type is not offered (3.4c), and hidden keeps the value.
     const discriminatorPath = joinPath(base.path, discriminator);
     variants.push({
@@ -559,6 +564,29 @@ function multilinePaths(value: unknown): ReadonlySet<string> {
   visit(value, '');
   return paths;
 }
+
+/** A json node of a schema node the form does not understand. Its JSON type is kept when the schema names one (3.4e). */
+function jsonOf(base: FieldBase, target: Obj): FieldNode {
+  const jsonType = jsonTypeOf(target);
+  return jsonType === undefined
+    ? { ...base, kind: 'json' }
+    : { ...base, kind: 'json', jsonType };
+}
+
+/** The JSON type of a schema node, when it names one of the types a json node starts from (3.4e). */
+function jsonTypeOf(target: Obj): JsonType | undefined {
+  const type = singleType(target.type);
+  return JSON_TYPES.find((name) => name === type);
+}
+
+const JSON_TYPES: readonly JsonType[] = [
+  'string',
+  'number',
+  'integer',
+  'boolean',
+  'object',
+  'array',
+];
 
 /** The node of a field that is not understood: a json editor for that field alone (PHASE-3-DESIGN 5.3). */
 function jsonNode(path: string, label: string, ctx: Context): FieldNode {
