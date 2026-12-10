@@ -248,7 +248,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** a browser test adds a cta block with no image and Save refuses it with the field named; a test that a document with a valid image saves; a test that a required subtitle left empty still saves; a browser test that the empty cta image gets the field mark, and that a placeholder with no matching field marks the document only.
 - **If 3.5d slips,** the alpha notes say: "an empty image path saves and then fails the publish build" (the case today, not new with 3.4c).
 - **Result (2026-12-09): done.** PR #129, merged by the user as `6d80253` (branch head `f5681bb`). Scope as ruled by the Architect: Save validation on the server (empty `image()` and `public-image` refused with a 422 at the field path); render-error refusal kept as UI state; no per-draft wait. Reviewer cleared `f5681bb`; exact-head CI green (mutation 94.74%, all 22 scored files at or above 80%). Codex: the nullable-widget P2 is fixed; the same-page rapid-Save P2 is recorded as an alpha limitation (Optional under the narrowed scope). Builder: Claude Haiku 5.5 (xhigh). Alpha limitations are in the PR body: Save before the render result (navigation and same-page rapid Save), and the click path (3.5e).
-- **Open:** 3.5e (blocker for 3.9a); 3.4e (item- and field-level errors) and the file-existence check, both before 3.9a; `rebuild.ts:50` dotted-path split (Architect: follow-up before 3.9a, low priority); nullable label/hidden precedence in `cms-contract/src/field-tree.ts` (non-blocking). The biome `organizeImports` error in `image-service.ts` predates 3.5d and is not changed here.
+- **Open:** 3.4e (item- and field-level errors) and the file-existence check, both before 3.9a; `rebuild.ts:50` dotted-path split (Architect: follow-up before 3.9a, low priority); nullable label/hidden precedence in `cms-contract/src/field-tree.ts` (non-blocking). The biome `organizeImports` error in `image-service.ts` predates 3.5d and is not changed here.
 
 #### 3.5e Render-error click path: Save unreachable after a render error — follow-up to 3.5d (PR 129), blocker for 3.9a · `[build]`
 
@@ -257,6 +257,11 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** a browser test clicks Save after a render error and sees the refusal message; a second browser test clicks a form field after a render error and types.
 - **If it cannot be fixed before 3.9a,** the alpha notes give the scope found in step (1).
 - Starts after 3.5d merges.
+- **Result (2026-12-10): done, no source change.** PR 137, merged as `a91c64c` (head `04de3bf`). The blocking did not reproduce: after a render error nothing covers Save, a form field or the side panel, before or after 3.5d (`6d80253^`), so the answer is neither "pre-existing" nor "new". Two browser tests guard the path (`cms-server/test/browser/render-error-click.browser.test.ts`); a temporary full-viewport overlay makes both fail. The Reviewer cleared it with no required findings. Builder: Claude Haiku 5.5 (xhigh).
+- **Open:** the Architect saw the failure on PR 129, and this probe did not reproduce it. Ask the Architect for its repro steps before this task is closed.
+- **Found, not fixed:** if a page's first render fails, the page is missing from the side panel, so its form cannot be opened. Not part of 3.5e; needs a task before 3.9a.
+- **CI on the runner (2026-12-10):** `ubuntu-latest` moved to 26.04, and Playwright's dependency install failed on it. The e2e job is pinned to `ubuntu-24.04` (PR 138, `d90e913`), and the canary job too (PR 139, `5cfc064`). `nightly.yml` has no Playwright install step. The canary is not a PR check.
+- **New CI coverage:** the cms-server browser suite was never in CI, so the save-refusal, render-error and nested-error tests ran only on developer machines. PR 140 adds it to the e2e job, with `CHROME_PATH` pointed at Playwright's Chromium (the tests otherwise fall back to a Windows Chrome path). Merged as `8506461`. On the Linux runner it passed 21 tests across 12 files.
 
 #### 3.5f Typing latency: keystroke to patched preview at p95 250 ms or less — before 3.9a · `[build]`
 
