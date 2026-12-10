@@ -842,6 +842,39 @@ describe('DocumentForm: 422 messages on nested fields and row handlers (WORKPLAN
     expect(groupOf(root, 'Settings').open).toBe(true);
   });
 
+  it('opens a collapsed group for a new 422 whose message holds a line shaped like another error, and keeps it closed on an unrelated render', async () => {
+    const shown = (errors: readonly FieldError[]) => (
+      <DocumentForm
+        session={session}
+        errors={errors}
+        previewOrigin={PREVIEW}
+        services={servicesStub()}
+        strings={en}
+      />
+    );
+    const two: FieldError[] = [
+      { key: 'shapes/a', path: ['settings', 'name'], message: 'Invalid input' },
+      {
+        key: 'shapes/a',
+        path: ['settings', 'first name'],
+        message: 'Invalid input',
+      },
+    ];
+    const one: FieldError[] = [
+      {
+        key: 'shapes/a',
+        path: ['settings', 'name'],
+        message: 'Invalid input\n["first name"]=Invalid input',
+      },
+    ];
+    const { root, session } = await formOf('shapes/a', two);
+    groupOf(root, 'Settings').open = false;
+    render(shown(two), root);
+    expect(groupOf(root, 'Settings').open).toBe(false);
+    render(shown(one), root);
+    expect(groupOf(root, 'Settings').open).toBe(true);
+  });
+
   it('gives the rows of a list that another write replaced keys of their own, so a new row takes writes', async () => {
     const { root, session } = await formOf('shapes/a');
     session.write(['entries'], ['x', 'y', 'z', 'w']);
