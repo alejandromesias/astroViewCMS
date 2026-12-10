@@ -126,6 +126,36 @@ describe('the image and reference widgets of the form at /editor/ on the CMS ori
           url,
         );
 
+        // The preview shows the upload: on the post, the author's card is the uploaded file itself, not the bundle's
+        // placeholder (3.4d review). The frame's image is that URL, and it loads.
+        await goTo(page, previewOrigin, '/blog/blog-1');
+        await statusLine(page, /^Rendered \/blog\/blog-1 in /).waitFor();
+        const frame = frameOf(page, previewOrigin);
+        await frame.waitForFunction(
+          (staged) =>
+            [...document.images].some(
+              (image) => image.getAttribute('src') === staged,
+            ),
+          url,
+          { timeout: 30_000 },
+        );
+        // The author's card is below the fold, and its image is lazy: it loads once it is in view.
+        await frame.evaluate((staged) => {
+          [...document.images]
+            .find((image) => image.getAttribute('src') === staged)
+            ?.scrollIntoView();
+        }, url);
+        await frame.waitForFunction(
+          (staged) => {
+            const image = [...document.images].find(
+              (item) => item.getAttribute('src') === staged,
+            );
+            return image?.complete === true && image.naturalWidth > 0;
+          },
+          url,
+          { timeout: 30_000 },
+        );
+
         // Clear: the value and the thumbnail go.
         await avatar.getByRole('button', { name: 'Clear image' }).click();
         await browserExpect(avatar.locator('img.thumbnail')).toHaveCount(0);

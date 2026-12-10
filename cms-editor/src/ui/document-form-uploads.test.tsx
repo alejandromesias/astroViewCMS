@@ -127,7 +127,45 @@ async function galleryForm(services: FieldServices) {
   return { root, session, store };
 }
 
+/** A session on `gallery/a` and its form, rendered at once: nothing is settled, so the page has not rendered again yet. */
+async function galleryFormAtOnce(services: FieldServices) {
+  const store: DraftStore = createDraftStore();
+  const session: DocumentSession = createDocumentSession({
+    fetchImpl: galleryFetch(),
+    store,
+    changed: () => undefined,
+  });
+  await session.open('gallery/a');
+  const root = document.createElement('div');
+  render(
+    <DocumentForm
+      session={session}
+      errors={[]}
+      previewOrigin={undefined}
+      services={services}
+      strings={en}
+    />,
+    root,
+  );
+  return { root, session, store };
+}
+
 describe('DocumentForm: an image upload that completes after its document or row changed (WORKPLAN 3.4d review)', () => {
+  it('drops an upload that completes after the session moved to another document, before the page rendered again', async () => {
+    const { services, uploads } = pendingUploads();
+    const { root, session, store } = await galleryFormAtOnce(services);
+    chooseFile(root, 'field-avatar');
+    const opening = session.open('gallery/b');
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    uploads[0]?.finish({ ok: true, body: MEDIA });
+    await opening;
+    expect(store.entry('gallery/b')?.peek().value).toEqual({
+      avatar: '/images/b.png',
+      images: [],
+    });
+    expect(store.entry('gallery/a')?.peek().value).toEqual(VALUES['gallery/a']);
+  });
+
   it('writes the URL to the field it was started for', async () => {
     const { services, uploads } = pendingUploads();
     const { root, store } = await galleryForm(services);

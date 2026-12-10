@@ -353,4 +353,32 @@ describe('createDocumentSession.write', () => {
     expect(session.value.value).toBeUndefined();
     expect(changed).not.toHaveBeenCalled();
   });
+
+  it('writes only while the open document is the generation the write was made for (3.4d review)', async () => {
+    const { session, store, changed } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    const first = session.current.peek()?.generation;
+    await session.open('blog/a');
+    const second = session.current.peek()?.generation;
+    expect(first).toBe(1);
+    expect(second).toBe(2);
+    expect(session.write(['data', 'title'], 'Late', first)).toBe(false);
+    expect(store.entry('blog/a')?.peek().dirty).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+    expect(session.write(['data', 'title'], 'Now', second)).toBe(true);
+    expect(session.value.value).toStrictEqual({
+      data: { title: 'Now' },
+      body: 'Text',
+    });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not write a document that is open now for a write made for the document before it', async () => {
+    const { session, store } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    const before = session.current.peek()?.generation;
+    await session.open('data:src/config.json');
+    expect(session.write(['site'], 'changed', before)).toBe(false);
+    expect(store.entry('data:src/config.json')?.peek().dirty).toBe(false);
+  });
 });

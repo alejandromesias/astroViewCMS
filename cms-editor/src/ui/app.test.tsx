@@ -44,6 +44,7 @@ function shellWith(view: ShellView) {
     reload: vi.fn(),
     draftsChanged: vi.fn(),
     refreshOverlay: vi.fn(async () => undefined),
+    uploadImage: vi.fn(),
   };
   return { shell, state };
 }
@@ -162,6 +163,7 @@ describe('App', () => {
       ...sessionStub(),
       current: signal<OpenDocument | undefined>({
         key: 'a',
+        generation: 1,
         format: 'json',
         tree: { fields: [] },
         restoredChanged: true,
@@ -550,6 +552,7 @@ describe('App', () => {
       ...sessionStub(),
       current: signal<OpenDocument | undefined>({
         key: 'blog/a',
+        generation: 1,
         format: 'json',
         tree: {
           fields: [

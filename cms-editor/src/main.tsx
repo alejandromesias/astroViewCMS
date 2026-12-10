@@ -2,7 +2,7 @@
 // into data-site (cms-server/src/editor/dist.ts). Excluded from mutation testing: the browser tests drive it.
 import { computed, signal } from '@preact/signals';
 import { render } from 'preact';
-import { getCollection, uploadMedia } from './api/api.ts';
+import { getCollection } from './api/api.ts';
 import { createDocumentSession } from './model/document-session.ts';
 import { createDraftStore } from './model/draft-store.ts';
 import {
@@ -81,7 +81,7 @@ if (root) {
       workflow.addConflict({ key, revision, value }),
   });
   const services = {
-    uploadImage: (file: Blob) => uploadMedia(window.fetch.bind(window), file),
+    uploadImage: (file: Blob) => shell.uploadImage(file),
     listCollection: (collection: string) =>
       getCollection(window.fetch.bind(window), collection),
   };

@@ -3,7 +3,7 @@
 // marks the fields it names; an empty required field is marked before any round trip.
 
 import type { FieldNode } from 'cms-contract';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
 import {
@@ -153,7 +153,11 @@ export function DocumentForm({
               services={services}
               strings={strings}
               onChange={(next) =>
-                session.write(fieldPathOf(markdown, node.key), next)
+                session.write(
+                  fieldPathOf(markdown, node.key),
+                  next,
+                  open.generation,
+                )
               }
               readStored={storedAt(fieldPathOf(markdown, node.key))}
             />
@@ -169,7 +173,7 @@ export function DocumentForm({
             previewOrigin={previewOrigin}
             services={services}
             strings={strings}
-            onChange={(next) => session.write(['body'], next)}
+            onChange={(next) => session.write(['body'], next, open.generation)}
             readStored={storedAt(['body'])}
           />
         )}
@@ -194,7 +198,11 @@ export function DocumentForm({
                 services={services}
                 strings={strings}
                 onChange={(next) =>
-                  session.write(fieldPathOf(markdown, key), next)
+                  session.write(
+                    fieldPathOf(markdown, key),
+                    next,
+                    open.generation,
+                  )
                 }
                 readStored={storedAt(fieldPathOf(markdown, key))}
               />
@@ -260,16 +268,6 @@ function FieldView({
     focusNext.current = undefined;
     document.getElementById(next.id)?.focus();
   });
-  // The field is mounted until its document is closed or its row is removed. A write a widget makes after that (an upload that
-  // completes late) is dropped, so it never reaches the document or the row that is open now (3.4d review).
-  const mounted = useRef(true);
-  // A layout effect: its cleanup is set up at the first commit, so an unmount before the first paint is seen too.
-  useLayoutEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
   // A key the editor refuses cannot be written: its field is read-only and says why, and an edit is not sent (3.4a review).
   const refused = node.key !== undefined && isRefusedKey(node.key);
   // A union value that names no branch is not a block: it is edited as json, with the note that says so (5.3).
@@ -519,11 +517,7 @@ function FieldView({
     thumbnail: thumbnailAddressOf(node, value, previewOrigin),
     services,
     strings,
-    onChange: refused
-      ? () => undefined
-      : (next: unknown) => {
-          if (mounted.current) onChange(next);
-        },
+    onChange: refused ? () => undefined : onChange,
   };
   return <Widget {...props} />;
 }

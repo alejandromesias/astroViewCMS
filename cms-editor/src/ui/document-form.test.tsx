@@ -1656,7 +1656,7 @@ describe('DocumentForm: blocks of a union (WORKPLAN 3.4c)', () => {
   it('a refused add asks for no focus, so a longer list that comes later takes none (WORKPLAN 3.4f review)', async () => {
     const { root, session } = await formOf('shapes/blocks');
     // The same form, over a session that refuses every write: the add is not written, and the list stays as it was.
-    const refusing: typeof session = { ...session, write: () => undefined };
+    const refusing: typeof session = { ...session, write: () => false };
     const refused = document.createElement('div');
     render(
       <DocumentForm

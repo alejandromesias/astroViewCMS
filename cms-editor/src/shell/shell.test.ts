@@ -875,6 +875,122 @@ describe('the shell and the frame', () => {
     );
   });
 
+  it('registers an upload with the preview, so the draft that names its URL is posted with the image (3.4d)', async () => {
+    const STAGED = 'http://cms.localhost:4400/media/staging/abc.png';
+    const store = createDraftStore();
+    store.open('authors/ana', { revision: 'r1', value: { avatar: '' } });
+    const h = harness({
+      status: statusBody('ready'),
+      drafts: store,
+      replies: (url) => {
+        if (url === '/api/media')
+          return {
+            status: 201,
+            body: {
+              id: 'abc',
+              url: STAGED,
+              width: 1,
+              height: 1,
+              format: 'png',
+            },
+          };
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    h.fireTimers();
+    const answer = await h.shell.uploadImage(
+      new File(['png'], 'a.png', { type: 'image/png' }),
+    );
+    expect(answer.ok).toBe(true);
+    store.set('authors/ana', ['avatar'], STAGED);
+    h.shell.draftsChanged();
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      {
+        type: 'preview:draft',
+        protocol: 2,
+        documents: { 'authors/ana': { avatar: STAGED } },
+        media: {
+          [STAGED]: {
+            url: STAGED,
+            width: 1,
+            height: 1,
+            format: 'png',
+          },
+        },
+        draftId: 2,
+      },
+      ORIGIN,
+    );
+  });
+
+  it('registers no image whose upload failed', async () => {
+    const store = createDraftStore();
+    store.open('authors/ana', { revision: 'r1', value: { avatar: '' } });
+    const h = harness({
+      status: statusBody('ready'),
+      drafts: store,
+      replies: (url) => {
+        if (url === '/api/media') return { status: 415, body: {} };
+        if (url.startsWith('/api/status'))
+          return { status: 200, body: statusBody('ready') };
+        if (url.startsWith('/api/overlay'))
+          return { status: 200, body: OVERLAY };
+        return {
+          status: 200,
+          body: { url: `${ORIGIN}/?preview_token=t1`, origin: ORIGIN },
+        };
+      },
+    });
+    h.shell.start();
+    await vi.waitFor(() => expect(h.shell.view.value.frameSrc).toBeDefined());
+    h.deliver({
+      source: h.frame,
+      origin: ORIGIN,
+      data: { type: 'preview:ready', path: '/', protocol: 2 },
+    });
+    h.fireTimers();
+    const answer = await h.shell.uploadImage(
+      new File(['png'], 'a.png', { type: 'image/png' }),
+    );
+    expect(answer.ok).toBe(false);
+    store.set(
+      'authors/ana',
+      ['avatar'],
+      'http://cms.localhost:4400/media/staging/x.png',
+    );
+    h.shell.draftsChanged();
+    h.fireTimers();
+    expect(h.frame.postMessage).toHaveBeenLastCalledWith(
+      {
+        type: 'preview:draft',
+        protocol: 2,
+        documents: {
+          'authors/ana': {
+            avatar: 'http://cms.localhost:4400/media/staging/x.png',
+          },
+        },
+        media: {},
+        draftId: 2,
+      },
+      ORIGIN,
+    );
+  });
+
   it('sends nothing when the drafts change before the overlay was read', () => {
     const h = harness({ status: statusBody('ready') });
     h.shell.draftsChanged();
