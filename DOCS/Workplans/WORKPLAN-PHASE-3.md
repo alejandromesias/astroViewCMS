@@ -264,6 +264,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - Profile the work beyond the 120 ms editor pause (about 95 to 180 ms on 44 blocks). Check first: a full-body morph instead of a region morph; the form re-rendering every field on each keystroke; the overlay serialized whole on each edit.
 - **Done when:** `npm run measure:typing` shows p95 at most 250 ms over five runs. Then the 250 ms assertion returns to the measurement script, not the full suite.
 - If it cannot reach 250 ms, the option of budgeting only the work (excluding the pause) goes to the user first.
+- **Groundwork done (2026-12-09):** PR #132, merged as `f1670f0`: the browser test records the lag and gates only the mode and the 20 samples; `npm run measure:typing` (needs `npm run build -w cms-editor` first) runs five sequential runs and reports median and p95, report-only. First numbers on this machine, `shared`: median 241 to 306 ms, p95 301 to 563 ms; every run above 250 ms. `QUALITY-TOOLING.md` does not list `measure:typing` yet.
 
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
