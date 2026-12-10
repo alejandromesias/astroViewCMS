@@ -19,6 +19,30 @@ id = "GHSA-c859-jr93-m5j4"
 ignoreUntil = 2027-03-01
 reason = "minimatch 10.2.6 via @stryker-mutator/core 10.1.1 (pins ~10.2.4; fix 11.0.8 is major and out of range). Dev only, not shipped; globs come from our own Stryker config"
 
+# css-what 7.0.0 <- svgo 4.1.0 <- astro 7.4.14 (svgo is the latest; the fix, css-what 8.1.0, is outside its range). Three
+# Medium advisories published 2026-12-10, each needing an attacker-controlled selector: a parser stack overflow, a
+# serializer stack overflow, and raw CSS delimiters re-emitted into a stylesheet. css-what runs at build time only,
+# through svgo, and svgo is an opt-in Astro build optimizer for SVG assets that no configuration in this repo enables.
+# The CMS refuses SVG uploads (cms-server media formats), and the sites and operators in scope today are trusted and
+# local. Not reachable under that scope. It is not a general guarantee: the CMS also accepts editor-authored MDX that
+# a candidate build compiles. Re-open before untrusted users get MDX or source editing (phase 4 multi-user), before an
+# SVG optimizer is enabled on untrusted input, if SVG uploads are accepted, or when svgo or astro accept css-what 8
+# (WORKPLAN H3; the override is tried in a separate task).
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-03-01
+reason = "css-what 7.0.0 via svgo 4.1.0 via astro 7.4.14 (svgo latest; fix css-what 8.1.0 is outside its range). Build-time only, and svgo is an opt-in Astro SVG optimizer that no config here enables; the CMS refuses SVG uploads; sites and operators in scope are trusted and local. Re-open before untrusted users get MDX or source editing (phase 4 multi-user), before an SVG optimizer runs on untrusted input, if SVG uploads are accepted, or when svgo/astro accept css-what 8"
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-03-01
+reason = "css-what 7.0.0 via svgo 4.1.0 via astro 7.4.14 (svgo latest; fix css-what 8.1.0 is outside its range). Build-time only, and svgo is an opt-in Astro SVG optimizer that no config here enables; the CMS refuses SVG uploads; sites and operators in scope are trusted and local. Re-open before untrusted users get MDX or source editing (phase 4 multi-user), before an SVG optimizer runs on untrusted input, if SVG uploads are accepted, or when svgo/astro accept css-what 8"
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-03-01
+reason = "css-what 7.0.0 via svgo 4.1.0 via astro 7.4.14 (svgo latest; fix css-what 8.1.0 is outside its range). Build-time only, and svgo is an opt-in Astro SVG optimizer that no config here enables; the CMS refuses SVG uploads; sites and operators in scope are trusted and local. Re-open before untrusted users get MDX or source editing (phase 4 multi-user), before an SVG optimizer runs on untrusted input, if SVG uploads are accepted, or when svgo/astro accept css-what 8"
+
 # GHSA-fc5q-39xc-vjpf (picomatch, ReDoS through repeated extglobs) was waived here until this was removed. GitHub
 # withdrew the advisory (2026-11), so osv-scanner no longer reports it and the waiver was unused (WORKPLAN H3b, 2026-11-25).
 # A new picomatch advisory will fail the audit, as it should; the picomatch 4.0.7 in the tree is not waived.
