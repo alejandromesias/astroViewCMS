@@ -1,6 +1,7 @@
 ---
 import { Image } from "astro:assets";
 import Base from "@/layouts/Base.astro";
+import BrandMark from "@/components/BrandMark.astro";
 import Cta from "@/layouts/components/Cta.astro";
 import { markdownify } from "@/lib/utils/textConverter";
 import { getEntry } from "astro:content";
@@ -32,6 +33,7 @@ const { banner, feature, services, workflow, call_to_action } = homepage.data;
     <div class="container">
       <div class="row text-center">
         <div class="mx-auto lg:col-10">
+          <BrandMark />
           <h1 class="font-primary font-bold">{banner?.title}</h1>
           {
             banner?.content && (
