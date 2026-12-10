@@ -332,6 +332,52 @@ describe('keyOf: the key a block field is read by (WORKPLAN 3.4c, 3.5d)', () => 
 });
 
 describe('newBlockOf: the block a new row of a branch starts as (WORKPLAN 3.4c)', () => {
+  it('starts a required json field at the empty value of its JSON type, so a non-nullable object is not null (3.4e)', () => {
+    const node: UnionNode = {
+      ...blocksUnion(),
+      branches: [
+        {
+          type: 'card',
+          fields: [
+            discriminatorOf(),
+            {
+              path: 'blocks[].meta',
+              key: 'meta',
+              label: 'Meta',
+              hidden: false,
+              required: true,
+              kind: 'json',
+              jsonType: 'object',
+            },
+            {
+              path: 'blocks[].tags',
+              key: 'tags',
+              label: 'Tags',
+              hidden: false,
+              required: true,
+              kind: 'json',
+              jsonType: 'array',
+            },
+            {
+              path: 'blocks[].extra',
+              key: 'extra',
+              label: 'Extra',
+              hidden: false,
+              required: true,
+              kind: 'json',
+            },
+          ],
+        },
+      ],
+    };
+    expect(newBlockOf(node, branchNamed(node, 'card'))).toStrictEqual({
+      type: 'card',
+      meta: {},
+      tags: [],
+      extra: null,
+    });
+  });
+
   it('sets the discriminator to the branch type, and each required field to its initial value', () => {
     const node = blocksUnion();
     expect(newBlockOf(node, branchNamed(node, 'text'))).toStrictEqual({

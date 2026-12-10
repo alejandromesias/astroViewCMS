@@ -222,6 +222,19 @@ const SHAPE_DOCS: Record<string, unknown> = {
     buildTime: false,
     value: { settings: { name: 'Bob', undefined: 'u' } },
   },
+  'shapes/refused': {
+    key: 'shapes/refused',
+    format: 'json',
+    editable: true,
+    revision: 's8',
+    buildTime: false,
+    value: {
+      settings: { name: 'Bob' },
+      entries: ['e1'],
+      constructor: { label: 'L' },
+      toString: ['x'],
+    },
+  },
   'shapes/built': {
     key: 'shapes/built',
     format: 'json',
@@ -720,6 +733,120 @@ describe('DocumentForm: edits go to the draft (WORKPLAN 3.4a)', () => {
       optionalCount: null,
       optionalDate: null,
     });
+  });
+});
+
+/** The fieldset of a list or a group, by the start of its legend text (a required one adds its word). */
+function fieldsetNamed(root: HTMLElement, legend: string): HTMLElement {
+  const field = [...root.querySelectorAll<HTMLElement>('fieldset')].find(
+    (item) => item.querySelector('legend')?.textContent?.startsWith(legend),
+  );
+  if (field === undefined) throw new Error(`no fieldset ${legend}`);
+  return field;
+}
+
+/** The message a list or a group shows itself: a p.error among its own children, not among its rows' (3.4e). */
+function ownErrorOf(fieldset: HTMLElement): string | undefined {
+  return (
+    [...fieldset.children].find((child) => child.matches('p.error'))
+      ?.textContent ?? undefined
+  );
+}
+
+/** The rows of a list: the blocks directly under its fieldset, one for each item. */
+function rowsOf(list: HTMLElement): HTMLElement[] {
+  return [...list.children].filter(
+    (child): child is HTMLElement => child.tagName === 'DIV',
+  );
+}
+
+describe('DocumentForm: 422 messages on nested fields and row handlers (WORKPLAN 3.4e)', () => {
+  it('puts a message of a field in a list item under that field, inside the item', async () => {
+    const errors: FieldError[] = [
+      {
+        key: 'shapes/blocks',
+        path: ['variants', 1, 'count'],
+        message: 'Expected a count',
+      },
+    ];
+    const { root } = await formOf('shapes/blocks', errors);
+    expect(
+      controlOf(root, 'Count').closest('.field')?.querySelector('.error')
+        ?.textContent,
+    ).toBe('Expected a count');
+    expect(ownErrorOf(fieldsetNamed(root, 'Variants'))).toBeUndefined();
+  });
+
+  it('puts a message of a list item on the list, when the path is the item itself', async () => {
+    const errors: FieldError[] = [
+      { key: 'shapes/blocks', path: ['variants', 0], message: 'Not a block' },
+    ];
+    const { root } = await formOf('shapes/blocks', errors);
+    expect(ownErrorOf(fieldsetNamed(root, 'Variants'))).toBe('Not a block');
+  });
+
+  it('puts a message of a field in a group under that field', async () => {
+    const errors: FieldError[] = [
+      { key: 'shapes/a', path: ['settings', 'name'], message: 'Name taken' },
+    ];
+    const { root } = await formOf('shapes/a', errors);
+    expect(
+      controlOf(root, 'Name').closest('.field')?.querySelector('.error')
+        ?.textContent,
+    ).toBe('Name taken');
+  });
+
+  it('gives the rows of a list that another write replaced keys of their own, so a new row takes writes', async () => {
+    const { root, session } = await formOf('shapes/a');
+    session.write(['entries'], ['x', 'y', 'z', 'w']);
+    await settled();
+    const rows = rowsOf(fieldsetNamed(root, 'Entries'));
+    expect(rows).toHaveLength(4);
+    const last = rows[3]?.querySelector('input');
+    if (last === undefined || last === null) throw new Error('no row input');
+    typeInto(last, 'W');
+    expect(session.value.value).toMatchObject({
+      entries: ['x', 'y', 'z', 'W'],
+    });
+  });
+
+  it('gives the surviving rows new keys when the list is replaced, so no row keeps a stale key', async () => {
+    const { root, session } = await formOf('shapes/a');
+    const [first] = rowsOf(fieldsetNamed(root, 'Entries'));
+    session.write(['entries'], ['x', 'y', 'z']);
+    await settled();
+    const [again] = rowsOf(fieldsetNamed(root, 'Entries'));
+    expect(first).toBeDefined();
+    expect(again).not.toBe(first);
+  });
+
+  it('acts on the row each remove button was drawn for, when two are pressed before the form renders again', async () => {
+    const { root, session } = await formOf('shapes/a');
+    const removes = [
+      ...fieldsetNamed(root, 'Entries').querySelectorAll('button'),
+    ].filter((button) => button.textContent === en.removeItem);
+    expect(removes).toHaveLength(3);
+    removes[0]?.click();
+    removes[2]?.click();
+    expect(session.value.value).toMatchObject({ entries: ['e2'] });
+  });
+
+  it('writes nothing for a group or a list under a refused key, since setPath would throw for it', async () => {
+    // A refused key reads as no value (getPath), so the list has no rows: its add button is the write that is left.
+    const { root, session } = await formOf('shapes/refused');
+    const before = session.value.value;
+    const write = vi.spyOn(session, 'write');
+    const child = root.querySelector<HTMLElement>(
+      '[id="field-constructor-label"]',
+    );
+    if (child === null) throw new Error('no refused group field');
+    typeInto(child, 'x');
+    const add = [
+      ...fieldsetNamed(root, 'ToString').querySelectorAll('button'),
+    ].find((button) => button.textContent === en.addItem);
+    add?.click();
+    expect(write).not.toHaveBeenCalled();
+    expect(session.value.value).toBe(before);
   });
 });
 

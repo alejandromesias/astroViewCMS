@@ -1,8 +1,26 @@
-import type { FieldNode } from 'cms-contract';
+import type { FieldNode, JsonType } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import { initialValue } from './initial-value.ts';
 
 const base = { path: 'x', label: 'X', hidden: false } as const;
+
+describe('initialValue: a json field starts at the empty value of its JSON type (WORKPLAN 3.4e)', () => {
+  it.each<[string, JsonType, unknown]>([
+    ['an object', 'object', {}],
+    ['an array', 'array', []],
+    ['a string', 'string', ''],
+    ['a number', 'number', 0],
+    ['an integer', 'integer', 0],
+    ['a boolean', 'boolean', false],
+  ])('starts a json field of %s from its type', (_name, jsonType, expected) => {
+    const node: FieldNode = { ...base, kind: 'json', jsonType };
+    expect(initialValue(node)).toStrictEqual(expected);
+  });
+
+  it('starts a json field with no single type at null', () => {
+    expect(initialValue({ ...base, kind: 'json' })).toBeNull();
+  });
+});
 
 describe('initialValue: the value a new row starts from, by kind (WORKPLAN 3.4b, 3.4c)', () => {
   it.each<[string, FieldNode, unknown]>([

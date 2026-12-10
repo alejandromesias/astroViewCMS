@@ -5,7 +5,6 @@ import {
   isEmptyValue,
   isMarkdown,
   jsonTextOf,
-  messagesOf,
   otherKeysOf,
   parseJsonText,
 } from './field-values.ts';
@@ -117,56 +116,5 @@ describe('jsonTextOf and parseJsonText: a json field', () => {
 
   it('reports an empty text as not json', () => {
     expect(parseJsonText('').ok).toBe(false);
-  });
-});
-
-describe('messagesOf: the 422 messages of a document', () => {
-  const errors = [
-    { key: 'blog/a', path: ['title'], message: 'Too short' },
-    { key: 'blog/a', path: ['title'], message: 'Second' },
-    { key: 'blog/a', path: ['tags', 2, 'name'], message: 'Not a string' },
-    { key: 'blog/a', path: [], message: 'Whole document' },
-    { key: 'blog/b', path: ['title'], message: 'Other document' },
-  ];
-
-  it('maps each field to the first message that names it, and the whole document to undefined', () => {
-    expect([...messagesOf(errors, 'blog/a')]).toStrictEqual([
-      ['title', 'Too short'],
-      ['tags', 'Not a string'],
-      [undefined, 'Whole document'],
-    ]);
-  });
-
-  it('keeps a field with the empty key apart from the whole document (3.5d)', () => {
-    const messages = messagesOf(
-      [
-        { key: 'blog/a', path: [''], message: 'Empty key' },
-        { key: 'blog/a', path: [], message: 'Whole file' },
-      ],
-      'blog/a',
-    );
-    expect(messages.get('')).toBe('Empty key');
-    expect(messages.get(undefined)).toBe('Whole file');
-    expect(messages.size).toBe(2);
-  });
-
-  it('takes only the errors of the document asked for', () => {
-    expect([...messagesOf(errors, 'blog/b')]).toStrictEqual([
-      ['title', 'Other document'],
-    ]);
-    expect(messagesOf(errors, 'blog/c').size).toBe(0);
-  });
-
-  it('keeps a field named __proto__ or constructor apart from the prototype', () => {
-    const messages = messagesOf(
-      [
-        { key: 'k', path: ['__proto__'], message: 'proto' },
-        { key: 'k', path: ['constructor'], message: 'ctor' },
-      ],
-      'k',
-    );
-    expect(messages.get('__proto__')).toBe('proto');
-    expect(messages.get('constructor')).toBe('ctor');
-    expect(messages.get('toString')).toBeUndefined();
   });
 });

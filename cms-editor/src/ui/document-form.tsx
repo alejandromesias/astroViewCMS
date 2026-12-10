@@ -2,16 +2,20 @@
 // "Other fields" as json. The form holds no value: it reads the draft through the session and writes back through it. A 422
 // marks the fields it names; an empty required field is marked before any round trip.
 
-import type { FieldNode } from 'cms-contract';
+import type { FieldNode, FieldSegment } from 'cms-contract';
 import { useEffect, useRef } from 'preact/hooks';
 import type { FieldError } from 'preview-protocol';
 import type { DocumentSession } from '../model/document-session.ts';
+import {
+  type ErrorTree,
+  errorTreeOf,
+  messageOf,
+} from '../model/field-errors.ts';
 import {
   dataOf,
   fieldPathOf,
   isEmptyValue,
   isMarkdown,
-  messagesOf,
   otherKeysOf,
 } from '../model/field-values.ts';
 import {
@@ -32,6 +36,7 @@ import type { Strings } from '../strings/strings.ts';
 import type { FieldProps, FieldServices } from './fields/field-props.ts';
 import { initialValue } from './fields/initial-value.ts';
 import { WIDGETS, widgetOf } from './fields/registry.ts';
+import { createRowKeys, type RowKeys } from './fields/row-keys.ts';
 import {
   branchOf,
   firstEmptyRequiredOf,
@@ -104,7 +109,7 @@ export function DocumentForm({
       : tree.readOnly === 'format'
         ? strings.readOnlyFormat
         : undefined;
-  const messages = messagesOf(errors, open.key);
+  const errorTree = errorTreeOf(errors, open.key);
   const marks = imageMarksOf(images, open.key);
   /** The value at a top-level field's key (the whole value for the whole file). Keys are looked up, never walked into (3.5d). */
   const valueAt = (key: string | undefined): unknown =>
@@ -123,6 +128,11 @@ export function DocumentForm({
         ),
       );
 
+  // The 422 message above the form: the document's own, and any that no top-level field takes (3.4e).
+  const topMessage = whole
+    ? undefined
+    : messageOf(errorTree, [...keysShownOf(tree.fields), ...others]);
+
   return (
     <section class="form">
       {failure !== undefined && (
@@ -134,9 +144,7 @@ export function DocumentForm({
         <p role="alert">{strings.documentUnreadable(open.unreadable)}</p>
       )}
       {readOnly !== undefined && <p role="note">{readOnly}</p>}
-      {!whole && messages.has(undefined) && (
-        <p role="alert">{messages.get(undefined)}</p>
-      )}
+      {topMessage !== undefined && <p role="alert">{topMessage}</p>}
       <div key={open.key}>
         {tree.fields
           .filter((node) => !node.hidden)
@@ -147,7 +155,11 @@ export function DocumentForm({
               node={node}
               imageMarks={marks}
               value={valueAt(node.key)}
-              serverError={messages.get(node.key)}
+              messages={
+                node.key === undefined
+                  ? errorTree
+                  : errorTree.within.get(node.key)
+              }
               disabled={disabled}
               previewOrigin={previewOrigin}
               services={services}
@@ -168,7 +180,7 @@ export function DocumentForm({
             id={idOf(BODY)}
             node={tree.body}
             value={getPath(value, ['body'])}
-            serverError={undefined}
+            messages={undefined}
             disabled={disabled}
             previewOrigin={previewOrigin}
             services={services}
@@ -192,7 +204,7 @@ export function DocumentForm({
                   hidden: false,
                 }}
                 value={valueAt(key)}
-                serverError={messages.get(key)}
+                messages={errorTree.within.get(key)}
                 disabled={disabled}
                 previewOrigin={previewOrigin}
                 services={services}
@@ -218,8 +230,8 @@ interface FieldViewProps {
   readonly id: string;
   readonly node: FieldNode;
   readonly value: unknown;
-  /** The 422 message of this field, if the last refused draft named it. */
-  readonly serverError: string | undefined;
+  /** The 422 messages inside this field, from the last refused draft: its own, and those of its children (3.4e). */
+  readonly messages: ErrorTree | undefined;
   readonly disabled: boolean;
   readonly previewOrigin: string | undefined;
   readonly strings: Strings;
@@ -241,7 +253,7 @@ function FieldView({
   id,
   node,
   value,
-  serverError,
+  messages,
   disabled,
   previewOrigin,
   strings,
@@ -250,9 +262,8 @@ function FieldView({
   imageMarks,
   services,
 }: FieldViewProps) {
-  // Row keys are set on the first render; after that only the add, move and remove handlers change them.
-  const rowKeys = useRef<number[] | undefined>(undefined);
-  const nextRowKey = useRef(0);
+  // The keys of a list's rows, each kept by the array value it belongs to (WORKPLAN 3.4e). Made when the list is first shown.
+  const rowKeys = useRef<RowKeys | undefined>(undefined);
   // The field a new block focuses (3.4f). It is set only when the add was written (see the button). The request ends when
   // the add is undone, or at the first render that shows the row, found or not: a later longer list takes no focus. An
   // effect of an earlier render may run after the click, when the store has the row but the DOM does not: it waits.
@@ -284,11 +295,22 @@ function FieldView({
     : marked
       ? strings.imagePlaceholder
       : noteText(unfit ? 'value-mismatch' : node.note, strings);
+  // The 422 messages this field shows: its own, and any that none of its visible children takes (3.4e).
+  const shown: FieldSegment[] =
+    node.kind === 'group'
+      ? keysShownOf(node.fields)
+      : node.kind === 'union' && block !== undefined
+        ? keysShownOf(block.fields)
+        : node.kind === 'list'
+          ? arrayOf(value).map((_, index) => index)
+          : [];
+  // The 422 message names the failure, so it comes first; an empty required field with none is marked as before (5.5).
   const error = refused
     ? undefined
-    : node.required === true && isEmptyValue(value)
-      ? strings.requiredField
-      : serverError;
+    : (messageOf(messages, shown) ??
+      (node.required === true && isEmptyValue(value)
+        ? strings.requiredField
+        : undefined));
   if (node.kind === 'group') {
     return (
       <details open>
@@ -313,14 +335,15 @@ function FieldView({
                 node={child}
                 imageMarks={imageMarks}
                 value={getPath(value, [key])}
-                serverError={undefined}
+                messages={messages?.within.get(key)}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
                 services={services}
                 strings={strings}
-                onChange={(next) =>
-                  onChange(setPath(readStored(), [key], next))
-                }
+                onChange={(next) => {
+                  // A refused key writes nothing: setPath would throw for it, and so for any key under it (3.4e).
+                  if (!refused) onChange(setPath(readStored(), [key], next));
+                }}
                 readStored={() => getPath(readStored(), [key])}
               />
             );
@@ -330,22 +353,48 @@ function FieldView({
   }
   if (node.kind === 'list') {
     const items = arrayOf(value);
-    rowKeys.current ??= items.map(() => nextRowKey.current++);
-    // The keys of the rows the stored value has now: a row without a key gets a new one, an extra key is dropped.
-    const keysOfStored = (count: number): number[] =>
-      Array.from(
-        { length: count },
-        (_, i) => rowKeys.current?.[i] ?? nextRowKey.current++,
-      );
+    if (rowKeys.current === undefined) rowKeys.current = createRowKeys();
+    const registry = rowKeys.current;
+    // The keys of the rows the list shows now. They belong to this array: an array the form has not seen has new keys.
+    const keys = registry.keysOf(items);
     const blocked = disabled || refused;
+    // A write records the keys of the array it stores before it writes, so the render after it, and a handler before that
+    // render, find each row by its key (3.4e). A refused key writes nothing: setPath would throw for it.
+    const writeRows = (
+      next: readonly unknown[],
+      nextKeys: readonly number[],
+    ) => {
+      if (refused) return;
+      registry.record(next, nextKeys);
+      onChange(next);
+    };
+    // The stored rows, their keys, and the place of the row with this key (-1: the stored value has no such row).
+    const storedRows = (rowKey: number) => {
+      const rows = arrayOf(readStored());
+      const rowKeysNow = registry.keysOf(rows);
+      return { rows, rowKeysNow, at: rowKeysNow.indexOf(rowKey) };
+    };
     const addRow = (row: unknown) => {
       const rows = arrayOf(readStored());
-      rowKeys.current = [...keysOfStored(rows.length), nextRowKey.current++];
-      onChange([...rows, row]);
+      writeRows([...rows, row], [...registry.keysOf(rows), registry.fresh()]);
     };
-    // The place of a row now, found by its key. A row that was removed has none (-1), so a write made for it is dropped.
-    const placeOf = (key: number | undefined): number =>
-      key === undefined ? -1 : (rowKeys.current?.indexOf(key) ?? -1);
+    // The row with this key moves by `delta` places among the stored rows. A row the stored value lacks, or a move past
+    // an end, writes nothing.
+    const moveBy = (rowKey: number, delta: number) => {
+      const { rows, rowKeysNow, at } = storedRows(rowKey);
+      const to = at + delta;
+      if (at === -1 || to < 0 || to >= rows.length) return;
+      writeRows(moveItem(rows, at, to), moveItem(rowKeysNow, at, to));
+    };
+    // The row with this key is removed. A row the stored value lacks writes nothing.
+    const removeRow = (rowKey: number) => {
+      const { rows, rowKeysNow, at } = storedRows(rowKey);
+      if (at === -1) return;
+      writeRows(
+        rows.filter((_, i) => i !== at),
+        rowKeysNow.filter((_, i) => i !== at),
+      );
+    };
     // The rows of a union are added by block type: one button for each branch (WORKPLAN 3.4c).
     const unionItem = node.item.kind === 'union' ? node.item : undefined;
     return (
@@ -362,7 +411,7 @@ function FieldView({
         )}
         {items.map((item, index) => {
           // The row's key as it is now. A row keeps its key when it moves, so a write made later finds the row by it.
-          const rowKey = rowKeys.current?.[index];
+          const rowKey = keys[index] ?? -1;
           return (
             <div key={rowKey}>
               <FieldView
@@ -370,38 +419,29 @@ function FieldView({
                 node={node.item}
                 imageMarks={imageMarks}
                 value={item}
-                serverError={undefined}
+                messages={messages?.within.get(index)}
                 disabled={blocked}
                 previewOrigin={previewOrigin}
                 services={services}
                 strings={strings}
                 onChange={(next) => {
-                  const at = placeOf(rowKey);
+                  const { rows, rowKeysNow, at } = storedRows(rowKey);
                   if (at !== -1)
-                    onChange(
-                      arrayOf(readStored()).map((entry, i) =>
-                        i === at ? next : entry,
-                      ),
+                    writeRows(
+                      rows.map((entry, i) => (i === at ? next : entry)),
+                      rowKeysNow,
                     );
                 }}
                 readStored={() => {
-                  const at = placeOf(rowKey);
-                  return at === -1 ? undefined : arrayOf(readStored())[at];
+                  const { rows, at } = storedRows(rowKey);
+                  return at === -1 ? undefined : rows[at];
                 }}
               />
               <button
                 type="button"
                 disabled={index === 0}
                 aria-label={strings.moveUpItem(index + 1)}
-                onClick={() => {
-                  const rows = arrayOf(readStored());
-                  rowKeys.current = moveItem(
-                    keysOfStored(rows.length),
-                    index,
-                    index - 1,
-                  );
-                  onChange(moveItem(rows, index, index - 1));
-                }}
+                onClick={() => moveBy(rowKey, -1)}
               >
                 {strings.moveUp}
               </button>
@@ -409,28 +449,14 @@ function FieldView({
                 type="button"
                 disabled={index === items.length - 1}
                 aria-label={strings.moveDownItem(index + 1)}
-                onClick={() => {
-                  const rows = arrayOf(readStored());
-                  rowKeys.current = moveItem(
-                    keysOfStored(rows.length),
-                    index,
-                    index + 1,
-                  );
-                  onChange(moveItem(rows, index, index + 1));
-                }}
+                onClick={() => moveBy(rowKey, 1)}
               >
                 {strings.moveDown}
               </button>
               <button
                 type="button"
                 aria-label={strings.removeItemAt(index + 1)}
-                onClick={() => {
-                  const rows = arrayOf(readStored());
-                  rowKeys.current = keysOfStored(rows.length).filter(
-                    (_, i) => i !== index,
-                  );
-                  onChange(rows.filter((_, i) => i !== index));
-                }}
+                onClick={() => removeRow(rowKey)}
               >
                 {strings.removeItem}
               </button>
@@ -474,6 +500,11 @@ function FieldView({
       <fieldset>
         <legend>{strings.blockType(block.type)}</legend>
         {note !== undefined && <p class="note">{note}</p>}
+        {error !== undefined && (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        )}
         {block.fields
           .filter((child) => !child.hidden)
           .map((child) => {
@@ -485,14 +516,15 @@ function FieldView({
                 node={child}
                 imageMarks={imageMarks}
                 value={getPath(value, [key])}
-                serverError={undefined}
+                messages={messages?.within.get(key)}
                 disabled={disabled || refused}
                 previewOrigin={previewOrigin}
                 services={services}
                 strings={strings}
-                onChange={(next) =>
-                  onChange(setPath(readStored(), [key], next))
-                }
+                onChange={(next) => {
+                  // A refused key writes nothing: setPath would throw for it, and so for any key under it (3.4e).
+                  if (!refused) onChange(setPath(readStored(), [key], next));
+                }}
                 readStored={() => getPath(readStored(), [key])}
               />
             );
@@ -520,6 +552,13 @@ function FieldView({
     onChange: refused ? () => undefined : onChange,
   };
   return <Widget {...props} />;
+}
+
+/** The keys of the visible fields of a container: the segments its 422 messages are shown under (3.4e). */
+function keysShownOf(fields: readonly FieldNode[]): FieldSegment[] {
+  return fields.flatMap((child) =>
+    child.hidden || child.key === undefined ? [] : [child.key],
+  );
 }
 
 function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
