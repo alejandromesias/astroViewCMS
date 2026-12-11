@@ -112,6 +112,8 @@ export interface Shell {
   saveAccepted(documents: readonly string[]): void;
   /** A field of this document was edited: its Save refusal stands no longer, until it is saved again (3.5d). */
   documentEdited(key: string): void;
+  /** A draft of this document was discarded: its Save refusal, if any, goes with the edit it refused (3.5h). */
+  draftDiscarded(key: string): void;
   /** A document was opened from the page's side panel. A later render error refuses it, when it is dirty (3.5d). */
   noteOpened(key: string): void;
   /** Uploads an image, and registers it with the preview before the caller writes its URL into a draft (3.4d). */
@@ -409,6 +411,9 @@ export function createShell(deps: ShellDeps): Shell {
       update({ draftErrors: errorsShown() });
     },
     documentEdited(key) {
+      if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
+    },
+    draftDiscarded(key) {
       if (saveErrors.delete(key)) update({ draftErrors: errorsShown() });
     },
     start() {

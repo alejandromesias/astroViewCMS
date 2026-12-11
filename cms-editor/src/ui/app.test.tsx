@@ -38,6 +38,7 @@ function shellWith(view: ShellView) {
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
     documentEdited: vi.fn(),
+    draftDiscarded: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),
@@ -628,6 +629,49 @@ describe('App', () => {
     [...(item?.querySelectorAll('button') ?? [])][1]?.click();
     expect(resolve.mock.calls).toEqual([['landing/product', 'discard']]);
     expect(restoration.discard).not.toHaveBeenCalled();
+    expect(shell.draftDiscarded).not.toHaveBeenCalled();
+  });
+
+  it("clears a conflicted draft's Save marks only once the discard succeeds", async () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: drafts,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const conflicts = signal([
+      { key: 'landing/product', revision: 'r', value: {} },
+    ]);
+    const workflow = {
+      ...base,
+      conflicts,
+      resolve: vi.fn(async () => {
+        conflicts.value = [];
+      }),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        workflow={workflow}
+        session={sessionStub()}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const item = root.querySelector('aside li[data-key="landing/product"]');
+    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(workflow.resolve).toHaveBeenCalledWith('landing/product', 'discard');
+    expect(shell.draftDiscarded).toHaveBeenCalledWith('landing/product');
   });
 
   it('shows its one message alone on another origin', async () => {

@@ -29,6 +29,7 @@ function mount(view: ShellView) {
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
     documentEdited: vi.fn(),
+    draftDiscarded: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),

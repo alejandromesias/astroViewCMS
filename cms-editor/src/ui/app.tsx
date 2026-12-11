@@ -173,13 +173,18 @@ export function App({
           if (workflow?.busy.peek()) return;
           // A conflicted draft is discarded by the save workflow, which also clears its conflict (3.5a).
           if (workflow?.conflicts.peek().some((item) => item.key === key)) {
-            void workflow.resolve(key, 'discard');
+            // The workflow drops the conflict only when the discard succeeds; its Save marks go only then (3.5h).
+            void workflow.resolve(key, 'discard').then(() => {
+              if (!workflow.conflicts.peek().some((item) => item.key === key))
+                shell.draftDiscarded(key);
+            });
             return;
           }
           drafts?.discard(key);
           restoration?.discard(key);
           session.resolved?.(key);
           shell.draftsChanged();
+          shell.draftDiscarded(key);
           workflow?.changed();
         }}
       />
