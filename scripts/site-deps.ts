@@ -10,20 +10,33 @@ import { resolvesFrom } from './doctor.ts';
 
 const REPO = resolve(import.meta.dirname, '..');
 const USAGE = 'Usage: npm run site:deps -- <site folder>';
-/** Specs that name a path or a link on this machine: a `file:`, `link:` or `workspace:` prefix, or a path (`./x`, `../x`, `/x`, `~/x`, `C:\x`, `\\host\x`). */
-const LOCAL_SPEC =
-  /^(?:(?:file|link|workspace):|\.{1,2}(?:[\\/]|$)|[\\/~]|[a-z]:[\\/]|\\\\)/i;
+/** A URL spec (`https:`, `git+ssh:`, ...): a remote, never local. */
 const URL_SPEC = /^[a-z][a-z0-9+.-]*:\/\//i;
-const TARBALL_SPEC = /\.(?:tgz|tar\.gz|tar)$/i;
+/** npm's hosted git prefixes. `github:example/demo.tgz` is a git spec to npm, whatever its suffix. */
+const HOSTED_SPEC = /^(?:github|gitlab|bitbucket|gist):/i;
+/** The scp-like form `user@host:path` (`git@github.com:u/r.git`), which is git. */
+const SCP_SPEC = /^[^/\\]+@[^/\\]+:/;
+/** A path: `file:`, `link:` or `workspace:`, or a name that starts with `.`, `/`, `~`, a drive (`C:\`) or `\\` (UNC). */
+const PATH_SPEC = /^(?:(?:file|link|workspace):|[.\\/~]|[a-z]:[\\/]|\\\\)/i;
+/** The GitHub shorthand `owner/repo`, with an optional `#ref`. npm reads it as git. */
+const SHORTHAND_SPEC = /^[^/\\]+\/[^/\\#]+(?:#.*)?$/;
+/** A bare tarball file name (no folder), which npm reads as a local file. */
+const BARE_TARBALL_SPEC = /^[^/\\:]+\.(?:tgz|tar|tar\.gz)$/i;
 
 /**
- * True when npm would resolve the spec from the repo root, not from the site: a local path or link, or a tarball file
- * (a `.tgz` with no URL scheme). Remote git and HTTP(S) specs are not local.
+ * True when npm would resolve the spec from the repo root, not from the site: a path, a file, a link or a workspace, as
+ * npm classifies them. A registry range or alias, a git spec (hosted prefix, scp-like, or `owner/repo`), and a remote
+ * URL are not local. Checked against npm-package-arg's own classification in site-deps.test.ts.
  */
 export function isLocalSpec(spec: string): boolean {
-  return (
-    LOCAL_SPEC.test(spec) || (TARBALL_SPEC.test(spec) && !URL_SPEC.test(spec))
-  );
+  if (URL_SPEC.test(spec) || HOSTED_SPEC.test(spec) || SCP_SPEC.test(spec)) {
+    return false;
+  }
+  if (spec.startsWith('npm:')) return false;
+  if (PATH_SPEC.test(spec)) return true;
+  if (SHORTHAND_SPEC.test(spec)) return false;
+  if (/[\\/]/.test(spec)) return true;
+  return BARE_TARBALL_SPEC.test(spec);
 }
 
 /** A package a site names: its name, and the version range (or other spec) the site gives it. */

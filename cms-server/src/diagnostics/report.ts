@@ -61,14 +61,23 @@ export async function diagnosticsOf(
   });
   const shownRemote = remoteForReport(input.remote);
   /**
+   * Every URL in a text, without the punctuation that follows it (`...?t=ab: 403` ends at `ab`). Git's own redaction has
+   * already turned `user:secret@` into `***@` before the text gets here.
+   */
+  const URL_IN_TEXT = /[a-z][a-z0-9+.-]*:\/\/[^\s'"`<>]*[^\s'"`<>:.,;)]/gi;
+  /**
    * An error as the report shows it. The remote's own URL, wherever the text echoes it, becomes the remote as the report
-   * shows it (so a query value of any length goes, however short). Then the text is scrubbed, and only then cut to its
-   * first line: a secret that spans the line cut would otherwise leave its first part.
+   * shows it. Every other URL in the text gets the same treatment (user info, query and fragment removed), so a URL as
+   * Git redacted it is shown without its query at any length. Then the text is scrubbed, and only then cut to its first
+   * line: a secret that spans the line cut would otherwise leave its first part.
    */
   const lineOf = (text: string): string =>
     firstLineOf(
       scrub(
-        input.remote === '' ? text : text.replaceAll(input.remote, shownRemote),
+        (input.remote === ''
+          ? text
+          : text.replaceAll(input.remote, shownRemote)
+        ).replace(URL_IN_TEXT, (url) => remoteForReport(url)),
       ),
     );
   const [status, bundle] = await Promise.all([

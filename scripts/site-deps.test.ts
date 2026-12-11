@@ -243,24 +243,35 @@ describe('isLocalSpec', () => {
     'c:/x',
     '\\\\host\\share\\x',
     'x.tgz',
-    'dist/x.tar.gz',
     'x.tar',
-  ])('treats %s as local', (spec) => {
+    '.x',
+    'vendor/widgets/card',
+    'vendor\\card',
+    'a/b/',
+  ])('treats %s as local, as npm does', (spec) => {
     expect(isLocalSpec(spec)).toBe(true);
   });
 
   it.each([
     '^1.2.3',
     'latest',
+    '@scope/pkg',
     'npm:other@^1.0.0',
     'git+https://example.com/a/b.git#v1',
     'git+ssh://git@example.com/a/b.git',
+    'git@github.com:u/r.git',
     'github:a/b',
+    'github:example/demo.tgz',
+    'gitlab:u/r',
+    'bitbucket:u/r',
+    'gist:abc',
     'a/b',
+    'user/repo#semver:^1',
+    'dist/x.tar.gz',
+    'vendor/x.tgz',
     'https://example.com/x.tgz',
     'http://example.com/x.tar.gz',
-    '.x',
-  ])('does not treat %s as local', (spec) => {
+  ])('does not treat %s as local, as npm does', (spec) => {
     expect(isLocalSpec(spec)).toBe(false);
   });
 });

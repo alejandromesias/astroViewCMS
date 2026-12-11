@@ -3,6 +3,7 @@ import { join, sep } from 'node:path';
 import type { StatusBody, VersionsBody } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import type { BundleRef, BundleSource } from '../bundle/source.ts';
+import { redact } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { type DiagnosticsInput, diagnosticsOf, type OsInfo } from './report.ts';
 
@@ -232,10 +233,8 @@ describe('diagnosticsOf', () => {
     expect(text).not.toContain('preview-token-value');
     expect(text).not.toContain('preview-internal-value');
     expect(text).not.toContain('remote-token');
-    // The remote's user and token are secrets too (credentialsOf), so the URL in the text shows both as ***.
-    expect(body.errors.sync).toBe(
-      'fetch of https://***:***@host failed with ***',
-    );
+    // The URL in the text shows no user info at all: the report removes it from every URL (remoteForReport).
+    expect(body.errors.sync).toBe('fetch of https://host failed with ***');
     expect(body.errors.publish).toBe('*** refused');
     expect(body.errors.swap).toBe('swap saw ***');
   });
@@ -345,6 +344,28 @@ describe('diagnosticsOf', () => {
     );
     expect(body.errors.build).toBe('build failed with *** and more');
     expect(JSON.stringify(body)).not.toContain('zq-');
+  });
+
+  it('hides the query of a remote echoed through the Git redactor, whatever its length', async () => {
+    // Git's own redaction runs before a message reaches the report: user info becomes `***@`.
+    const gitEcho = redact(
+      'fatal: unable to access https://alice:s3cret-pw@host/repo.git?t=ab: 403',
+    );
+    expect(gitEcho).toBe(
+      'fatal: unable to access https://***@host/repo.git?t=ab: 403',
+    );
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo.git?t=ab',
+        status: statusSource(statusOf({ syncError: gitEcho })),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo.git: 403',
+    );
+    expect(JSON.stringify(body)).not.toContain('t=ab');
+    expect(JSON.stringify(body)).not.toContain('alice');
   });
 
   it('shows a local remote outside the site and the home folder by its last name only', async () => {
