@@ -248,7 +248,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** a browser test adds a cta block with no image and Save refuses it with the field named; a test that a document with a valid image saves; a test that a required subtitle left empty still saves; a browser test that the empty cta image gets the field mark, and that a placeholder with no matching field marks the document only.
 - **If 3.5d slips,** the alpha notes say: "an empty image path saves and then fails the publish build" (the case today, not new with 3.4c).
 - **Result (2026-12-09): done.** PR #129, merged by the user as `6d80253` (branch head `f5681bb`). Scope as ruled by the Architect: Save validation on the server (empty `image()` and `public-image` refused with a 422 at the field path); render-error refusal kept as UI state; no per-draft wait. Reviewer cleared `f5681bb`; exact-head CI green (mutation 94.74%, all 22 scored files at or above 80%). Codex: the nullable-widget P2 is fixed; the same-page rapid-Save P2 is recorded as an alpha limitation (Optional under the narrowed scope). Builder: Claude Haiku 5.5 (xhigh). Alpha limitations are in the PR body: Save before the render result (navigation and same-page rapid Save), and the click path (3.5e).
-- **Open:** 3.4e (item- and field-level errors) and the file-existence check, both before 3.9a; `rebuild.ts:50` dotted-path split (Architect: follow-up before 3.9a, low priority); nullable label/hidden precedence in `cms-contract/src/field-tree.ts` (non-blocking). The biome `organizeImports` error in `image-service.ts` predates 3.5d and is not changed here.
+- **Open (2026-12-10):** the file-existence hint, task 3.5i (small, before 3.9a if it fits). 3.4e is done (PR #135). `rebuild.ts:50` dotted-path split: a known issue for the alpha, not required before 3.9a (Architect). Nullable label/hidden precedence in `cms-contract/src/field-tree.ts` (non-blocking). The biome `organizeImports` error in `image-service.ts` predates 3.5d and is not changed here.
 
 #### 3.5e Render-error click path: Save unreachable after a render error — follow-up to 3.5d (PR 129), blocker for 3.9a · `[build]`
 
@@ -258,8 +258,8 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **If it cannot be fixed before 3.9a,** the alpha notes give the scope found in step (1).
 - Starts after 3.5d merges.
 - **Result (2026-12-10): done, no source change.** PR 137, merged as `a91c64c` (head `04de3bf`). The blocking did not reproduce: after a render error nothing covers Save, a form field or the side panel, before or after 3.5d (`6d80253^`), so the answer is neither "pre-existing" nor "new". Two browser tests guard the path (`cms-server/test/browser/render-error-click.browser.test.ts`); a temporary full-viewport overlay makes both fail. The Reviewer cleared it with no required findings. Builder: Claude Haiku 5.5 (xhigh).
-- **Open:** the Architect saw the failure on PR 129, and this probe did not reproduce it. Ask the Architect for its repro steps before this task is closed.
-- **Found, not fixed:** if a page's first render fails, the page is missing from the side panel, so its form cannot be opened. Not part of 3.5e; needs a task before 3.9a.
+- **Closed (Architect, 2026-12-10):** not reproduced on `6d80253^` or later; the PR 129 failure was most likely the test's own click path at `be71d08`. Does not block 3.9a.
+- **Found, not fixed:** if a page's first render fails, the page is missing from the side panel, so its form cannot be opened. Known issue for the alpha (user, option 2). Architect caveat (2026-12-10): a restored draft that breaks the render also hides its page, and no control in the UI discards it: the changeset panel offers discard only for a 409 conflict, and the missing-documents discard covers only drafts with no document. Task 3.5h fixes that. Not part of 3.5e.
 - **CI on the runner (2026-12-10):** `ubuntu-latest` moved to 26.04, and Playwright's dependency install failed on it. The e2e job is pinned to `ubuntu-24.04` (PR 138, `d90e913`), and the canary job too (PR 139, `5cfc064`). `nightly.yml` has no Playwright install step. The canary is not a PR check.
 - **New CI coverage:** the cms-server browser suite was never in CI, so the save-refusal, render-error and nested-error tests ran only on developer machines. PR 140 adds it to the e2e job, with `CHROME_PATH` pointed at Playwright's Chromium (the tests otherwise fall back to a Windows Chrome path). Merged as `8506461`. On the Linux runner it passed 21 tests across 12 files.
 
@@ -270,6 +270,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** `npm run measure:typing` shows p95 at most 250 ms over five runs. Then the 250 ms assertion returns to the measurement script, not the full suite.
 - If it cannot reach 250 ms, the option of budgeting only the work (excluding the pause) goes to the user first.
 - **Groundwork done (2026-12-09):** PR #132, merged as `f1670f0`: the browser test records the lag and gates only the mode and the 20 samples; `npm run measure:typing` (needs `npm run build -w cms-editor` first) runs five sequential runs and reports median and p95, report-only. First numbers on this machine, `shared`: median 241 to 306 ms, p95 301 to 563 ms; every run above 250 ms. `QUALITY-TOOLING.md` does not list `measure:typing` yet.
+- **Architect ruling (2026-12-10):** a known limit in the alpha notes, with these numbers (p95 301 to 563 ms, dev machine). Fix before the MVP (PHASE-3-DESIGN 8). Budgeting only the work (excluding the pause) is the user's option. Does not block 3.9a.
 
 #### 3.5g css-what override: try css-what 8 and drop the waivers — before 3.9a · `[build]`
 
@@ -278,6 +279,19 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** if green, the three waivers are removed in the same PR and `npm run audit` passes; if svgo breaks, the waivers stay and the PR records why.
 - Also: the one open Dependabot alert on `main` is the minimatch one (GHSA-c859-jr93-m5j4), already waived (H3); dismiss it with that reason.
 - **Result (2026-12-10): done.** PR 141, merged as `0f8a6b4` (head `fe5a5f2`). The `css-what` override (`^8.1.0`) is in; the three waivers are removed and `npm run audit` passes. svgo only runs when `experimental.svgOptimizer` is set, which no config here sets, so a plain build does not exercise it. It was checked once with a temporary `svgoOptimizer()` on the sample site (green, class rule inlined, so the css-what path ran); that setting is not in the repo. The Reviewer also tested css-select ESM/CJS and svgo `inlineStyles` on 8.1.0. Dependabot alert #3 (minimatch) is dismissed, and no alert is open. Builder: DeepSeek V4.1 Flash 1017 (low), a trial: it did not test svgo itself, and its sample SVG showed on the home page; both were corrected by the Lead before review.
+
+#### 3.5h Restored draft that breaks the render: a discard path — before 3.9a · `[build]`
+
+- *(Architect, 2026-12-10, on the side-panel known issue.)* A restored draft that breaks the render hides the page that holds it. Nothing in the UI can discard it, so the user cannot open it or drop it. The fix is small: list dirty and restored documents in the side panel even when the render fails.
+- **Done when:** a browser test restores a draft that breaks the render, shows it in the side panel, and discarding it there clears it; after a reload no draft is left.
+- Files: `cms-editor/src/ui/side-panel.tsx`, `cms-editor/src/ui/app.tsx`. Not part of 3.5e or 3.4e.
+- Needs the user's go-ahead before the build starts.
+
+#### 3.5i File-existence hint on image fields — before 3.9a if it fits · `[build]`
+
+- *(Architect, 2026-12-10.)* Editor-only: when the thumbnail of a `public-image` or `image` field fails to load (3.4d), show "file not found" under the field. No server work, and the hint does not block Save. The blocking server check stays after the alpha, with publish as the backstop.
+- **Done when:** a browser test with a missing image path shows the hint under its field; a valid path shows no hint; Save is not blocked by the hint.
+- Not part of 3.4e (done).
 
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
@@ -342,7 +356,7 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - *(Architect, 2026-12-07.)* The user adds an image block on AstroWind with no image: the preview renders with a placeholder, and Save refuses it (3.4f, 3.5d).
 - The user follows the quick start on a clean clone, edits and publishes on the sample, and tries their own site (AstroWind).
 - Write the release notes (`DOCS/Releases/v0.1.0-alpha.1.md`): what works, what is cut and why, browsers and systems, known issues, how to report, and the license (Apache 2.0, D34).
-- The release notes list as known issues: the reload mode deferred, with the widget caveat of PHASE-3-DESIGN 5.6; `fresh` mode's budget in seconds; date-times shown in the local zone (3.4a); the Report-a-problem privacy note.
+- The release notes list as known issues: the reload mode deferred, with the widget caveat of PHASE-3-DESIGN 5.6; `fresh` mode's budget in seconds; date-times shown in the local zone (3.4a); the Report-a-problem privacy note; the typing latency p95 (3.5f: 301 to 563 ms on the dev machine against 250 ms); a json field whose object schema has required properties starts at `{}` and can 422 (3.4g); `rebuild.ts:50` dotted-path split (a build-time field may be written as a segment array too, post-alpha, with a test for a key containing `.`); a page whose first render fails is missing from the side panel (3.5h, if it is not fixed before the release).
 - Before the release: Dependabot alert #3 (minimatch) is ignored (2026-12-07, user); re-check the alert list.
 - **Scope decided 2026-12-10 (user), option 2, known-limits alpha.** Required before the alpha: 3.8b (the checkpoint is the quick start), and the file-existence check if it is small (its scope is still to be confirmed with the user). Shipped as listed known issues, each with a task from 3.10a if reported: 3.5f typing latency (p95 301 to 563 ms measured on the dev machine against the 250 ms budget; the user may still choose to budget only the work), the first-render failure that hides a page from the side panel, and the `rebuild.ts:50` dotted-path split. The AstroWind check stays in the gate.
 - After the user's go-ahead: close wave 17 (`mutation-full`, tag `wave-17-closed`), tag `v0.1.0-alpha.1` on the same commit and make the GitHub release.
