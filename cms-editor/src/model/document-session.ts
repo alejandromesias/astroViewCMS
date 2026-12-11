@@ -38,6 +38,9 @@ export interface DocumentSession {
    *  is dropped. Returns whether the write was made. */
   write(path: FieldPath, value: unknown, generation?: number): boolean;
   resolved?(key: string): void;
+  /** The document was discarded: a write made for its open before this is dropped, so an upload that started before the
+   *  discard cannot write its value back (3.5h). */
+  discarded?(key: string): void;
   flagRestored?(key: string): void;
 }
 
@@ -152,6 +155,11 @@ export function createDocumentSession(
       deps.edited?.(open.key);
       changed();
       return true;
+    },
+    discarded(key) {
+      const open = current.peek();
+      if (open?.key === key)
+        current.value = { ...open, generation: ++openCount };
     },
     resolved(key) {
       changedDrafts.delete(key);

@@ -67,6 +67,7 @@ if (root) {
     persist: persistDraft,
     refresh: () => shell.refreshOverlay(),
     resolved: (key) => session.resolved?.(key),
+    discarded: (key) => session.discarded?.(key),
   });
   const session = createDocumentSession({
     fetchImpl: window.fetch.bind(window),

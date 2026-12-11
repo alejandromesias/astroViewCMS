@@ -674,6 +674,30 @@ describe('App', () => {
     expect(shell.draftDiscarded).toHaveBeenCalledWith('landing/product');
   });
 
+  it('tells the session of a discard, so an upload started before it cannot write back', () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const discarded = vi.fn();
+    const session = { ...sessionStub(), discarded };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        session={session}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const item = root.querySelector('aside li[data-key="landing/product"]');
+    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    expect(discarded).toHaveBeenCalledWith('landing/product');
+  });
+
   it('shows its one message alone on another origin', async () => {
     const { root } = await mounted({
       ...EMPTY,

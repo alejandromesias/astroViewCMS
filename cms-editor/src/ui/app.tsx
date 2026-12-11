@@ -180,6 +180,8 @@ export function App({
             });
             return;
           }
+          // Writes made for the open document before this discard, such as an upload in flight, are dropped (Codex P2, 3.5h).
+          session.discarded?.(key);
           drafts?.discard(key);
           restoration?.discard(key);
           session.resolved?.(key);

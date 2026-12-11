@@ -810,4 +810,24 @@ describe('save workflow', () => {
       { key: 'a', status: 'modified', baseRevision: 'r1' },
     ]);
   });
+
+  it('calls discarded when a conflicted discard commits, and not for keep mine (3.5h)', async () => {
+    const store = createDraftStore();
+    store.open('a', { revision: 'r1', value: 1 });
+    const discarded = vi.fn();
+    const workflow = createSaveWorkflow({
+      store,
+      fetchImpl: async () => Response.json({}),
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+      discarded,
+    });
+    workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
+    await workflow.resolve('a', 'keep');
+    expect(discarded).not.toHaveBeenCalled();
+    workflow.addConflict({ key: 'a', revision: 'r2', value: 3 });
+    await workflow.resolve('a', 'discard');
+    expect(discarded).toHaveBeenCalledExactlyOnceWith('a');
+  });
 });
