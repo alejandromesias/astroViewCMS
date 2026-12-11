@@ -367,6 +367,24 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - After the user's go-ahead: close wave 17 (`mutation-full`, tag `wave-17-closed`), tag `v0.1.0-alpha.1` on the same commit and make the GitHub release.
 - **Done when:** the user confirms, the release exists, and each problem the user saw is a task (3.10a onward) or a later entry.
 
+#### 3.9r Rename the project and move the repo to an organization — impromptu, before 3.9a (user, 2026-12-11) · `[user]` for the GitHub steps, `[build]` for the in-repo rename
+
+- **Goal:** the project gets a new name, the folder and the GitHub repo follow, and the repo moves from the user's account (`alejandromesias/astroViewCMS`) to a GitHub organization. Placeholders until the user decides: `<NEW>` (name, lowercase for packages), `<Org>` (organization).
+- **Why before 3.9a:** the release notes, the tag, the release page, the `OWNER/REPO` placeholder in the quick start and the issue template all carry the repo URL; doing the rename afterwards would mean a second release edit.
+- **Decide first (user):** `<NEW>` and `<Org>`; whether the npm scope or package names change (`astroviewcms` in `package.json`); whether the cookie, header or localhost names that contain the old name change (the `cms.localhost` / `preview.localhost` hosts do not); the Apache 2.0 copyright holder line in `LICENSE` and `NOTICE`.
+- **Order:**
+  1. **Freeze:** no open PRs or builders; `main` clean and CI green; list open PRs, Dependabot alerts, secrets and variables, branch protection rules and rulesets, deploy keys, webhooks, Pages, and the Codex and T3 integrations (these do not travel unchanged).
+  2. **Back up:** `git clone --mirror` of the repo into a scratch folder outside the project.
+  3. **Transfer first** (user, GitHub Settings, Transfer ownership to `<Org>`; needs admin on both sides and the org's permission to create repos). GitHub redirects the old URL, keeps issues, PRs, stars and the release tags, and the redirect lasts until a new repo takes the old name.
+  4. **Rename the repo** on GitHub (`<NEW>`) once it is in the org. The old URL then redirects twice; fine.
+  5. **Re-create what did not travel** in the org repo: branch protection or rulesets (the required checks "fast gates" and "e2e and browser" must still be named exactly so), Actions secrets and variables, the Dependabot and CodeQL settings, the Codex and T3 app installs, the CI bypass for docs pushes to `main`.
+  6. **Repoint the local clone:** `git remote set-url origin git@github.com:<Org>/<NEW>.git`; `git fetch` and a test push of a throwaway branch (then delete it).
+  7. **Rename in the repo** (one PR, code, so it goes through review): the name in `package.json` and `package-lock.json`, workspace package names if they carry it, `.github/workflows/*.yml`, `.gitleaks.toml`, `QUICKSTART.md`, the `preview-render-server` and `sample-site` READMEs, `scripts/graph.ts`, test fixtures that use the old repo URL (`cms-server/src/config/*.test.ts`, `git/ops.test.ts`, `publish.git.test.ts`, `http/*test.ts`, `run.test.ts`, test helpers), and `OWNER/REPO` examples that should point at the real repo. About 40 files mention the old name; run `rtk git grep -il` for the old name and the old account before and after, and the second run must be empty outside history and the workplan's own records. Historical docs under `DOCS/` keep the old name where it records what was done at the time, with one line at the top of the workplan saying the project was renamed on this date.
+  8. **Rename the local folder last** (user): close the editor, T3 Code thread and any running `demo` or `doctor`; rename `astroViewCMS` to `<NEW>`; the T3 project, the Claude memory folder (`...projects\C--Users-aleja-DesignWork-CMSProject-astroViewCMS`) and the git worktrees under `.t3` hold the old path, so run `git worktree prune` and re-add the project in T3 at the new path. Do this when no builder is running.
+  9. **Verify:** clean clone of the new URL into a new folder, `npm ci`, `npm run doctor` (the remote check passes with the real URL), `npm run demo`; the one targeted test per touched area; CI green on the rename PR; the old URL redirects.
+- **Risks:** the folder rename breaks the T3 worktrees and the Claude memory path (step 8, last on purpose); the old repo name must not be reused by a new repo, or the redirect breaks; Codex, T3 and any other app installed on the old repo need re-granting to the org; a rename PR touches many test files, so run only the targeted tests (config, git ops, publish routes) and let CI run the rest.
+- **Done when:** the repo lives at `<Org>/<NEW>`, the folder is `<NEW>`, the old name is gone from the code, CI is green on `main`, the clean-clone check passes, and 3.9a's notes use the new URL.
+
 ### Wave 18: MVP
 
 #### 3.6a Content view — after 3.4d, D29 · `[build]`
