@@ -38,7 +38,10 @@ async function openPost(page: Page, cmsOrigin: string, previewOrigin: string) {
 }
 
 async function openDocument(page: Page, key: string) {
-  await page.locator('aside li', { hasText: key }).getByRole('button').click();
+  await page
+    .locator('aside li', { hasText: key })
+    .getByRole('button', { name: key, exact: true })
+    .click();
   await page.getByRole('heading', { name: `Editing ${key}` }).waitFor();
 }
 
