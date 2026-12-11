@@ -27,7 +27,7 @@ export interface AppProps {
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
   /** The drafts of the documents: the side panel lists the dirty ones even when the render failed (3.5h). */
-  readonly drafts?: Pick<DraftStore, 'dirtyKeys' | 'discard'>;
+  readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard'>;
 }
 
 export function App({
@@ -161,7 +161,7 @@ export function App({
       )}
       <SidePanel
         documents={view.documents}
-        dirtyDocuments={drafts?.dirtyKeys() ?? []}
+        dirtyDocuments={drafts?.dirtyKeysChanged().value ?? []}
         strings={strings}
         onOpen={(key) => {
           if (restoration === undefined || restoration.ready.value) {
@@ -170,6 +170,12 @@ export function App({
           }
         }}
         onDiscardDraft={(key) => {
+          if (workflow?.busy.peek()) return;
+          // A conflicted draft is discarded by the save workflow, which also clears its conflict (3.5a).
+          if (workflow?.conflicts.peek().some((item) => item.key === key)) {
+            void workflow.resolve(key, 'discard');
+            return;
+          }
           drafts?.discard(key);
           restoration?.discard(key);
           session.resolved?.(key);

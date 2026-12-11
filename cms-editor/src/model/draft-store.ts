@@ -55,6 +55,9 @@ export interface DraftStore {
   entries(): ReadonlyMap<string, DraftEntry>;
   /** The keys of the documents that differ from their base. */
   dirtyKeys(): string[];
+  /** The dirty keys as a signal. It notifies only when the set of dirty documents changes, so a component that reads it
+   *  does not re-render on each keystroke (3.5h). */
+  dirtyKeysChanged(): ReadonlySignal<readonly string[]>;
 }
 
 interface OpenDocument {
@@ -64,6 +67,18 @@ interface OpenDocument {
 
 export function createDraftStore(): DraftStore {
   const documents = new Map<string, OpenDocument>();
+  // Bumped when a document opens, so the dirty list is recomputed for it.
+  const membership = signal(0);
+  let dirtyNow: readonly string[] = [];
+  // The same array comes back while the dirty keys are unchanged, so subscribers are not notified on each write.
+  const dirtySet = computed(() => {
+    membership.value;
+    const keys = [...documents]
+      .filter(([, doc]) => doc.entry.value.dirty)
+      .map(([key]) => key);
+    if (!sameKeys(keys, dirtyNow)) dirtyNow = keys;
+    return dirtyNow;
+  });
 
   function openedDocument(documentKey: string): OpenDocument {
     const doc = documents.get(documentKey);
@@ -85,6 +100,7 @@ export function createDraftStore(): DraftStore {
     const existing = documents.get(documentKey);
     if (existing === undefined) {
       documents.set(documentKey, { base, entry: signal(entry) });
+      membership.value += 1;
       return;
     }
     // Reopening keeps the same signal, so subscribers see the new value.
@@ -156,12 +172,21 @@ export function createDraftStore(): DraftStore {
       );
     },
 
+    dirtyKeysChanged() {
+      return dirtySet;
+    },
+
     dirtyKeys() {
       return [...documents]
         .filter(([, doc]) => doc.entry.peek().dirty)
         .map(([key]) => key);
     },
   };
+}
+
+/** Whether two key lists hold the same keys in the same order. */
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((key, index) => key === b[index]);
 }
 
 /** Structural equality of two JSON-like values: arrays by position, objects by their own keys in any order. */
