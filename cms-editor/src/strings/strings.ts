@@ -101,6 +101,8 @@ export interface Strings {
   /** The image widget: the button that clears the field, and the note while an upload runs. */
   readonly clearImage: string;
   readonly uploadingImage: string;
+  /** Shown under an image field whose thumbnail does not load (3.5i). It is a hint: it does not block Save. */
+  readonly imageFileMissing: string;
   /** Shown under an image field whose upload failed; the failure's text is the argument. */
   readonly imageUploadFailed: (text: string) => string;
   /** Shown under a reference field whose choices could not be read; the failure's text is the argument. */

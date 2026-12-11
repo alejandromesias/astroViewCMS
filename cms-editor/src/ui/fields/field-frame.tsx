@@ -5,6 +5,8 @@ import type { FieldProps } from './field-props.ts';
 
 export interface FieldFrameProps extends FieldProps {
   readonly children: ComponentChildren;
+  /** A fact about the field's value, shown under it, that does not block saving (3.5i). */
+  readonly hint?: string | undefined;
 }
 
 export function FieldFrame({
@@ -12,6 +14,7 @@ export function FieldFrame({
   label,
   required,
   note,
+  hint,
   error,
   strings,
   children,
@@ -26,6 +29,7 @@ export function FieldFrame({
       </label>
       {children}
       {note !== undefined && <p class="note">{note}</p>}
+      {hint !== undefined && <p class="hint">{hint}</p>}
       {error !== undefined && (
         <p class="error" role="alert">
           {error}

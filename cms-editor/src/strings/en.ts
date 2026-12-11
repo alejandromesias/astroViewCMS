@@ -98,6 +98,7 @@ export const en: Strings = {
   thumbnailOf: (path) => `Thumbnail of ${path}`,
   clearImage: 'Clear image',
   uploadingImage: 'Uploading the image…',
+  imageFileMissing: 'file not found',
   imageUploadFailed: (text) => `The image was not uploaded: ${text}`,
   choicesFailed: (text) => `The choices could not be loaded: ${text}`,
   reportProblem: 'Report a problem',
