@@ -286,12 +286,14 @@ All are logged in SYSTEM-DESIGN section 11 (D25 to D34).
 - **Done when:** a browser test restores a draft that breaks the render, shows it in the side panel, and discarding it there clears it; after a reload no draft is left.
 - Files: `cms-editor/src/ui/side-panel.tsx`, `cms-editor/src/ui/app.tsx`. Not part of 3.5e or 3.4e.
 - Needs the user's go-ahead before the build starts.
+- **Result (2026-12-11): done.** PR #143 merged as `583c205` (reviewed head `7c60978`). The side panel lists dirty drafts the render did not read, each with a discard button. A side-panel discard clears the draft, its Save marks, and the open document's pending writes at the commit point; a conflicted discard does the same only when the save workflow commits it. Keep Mine and a failed conflicted discard leave the marks and writes alone. Builders: DeepSeek V4.1 Flash 1017 (high, via OpenCode). Reviewer fixes over several rounds: Save marks, deferred upload writes (Codex P2), and a locator fix in the save-publish browser test. Mutation 91.56%, all scored files above 80%.
 
 #### 3.5i File-existence hint on image fields — before 3.9a if it fits · `[build]`
 
 - *(Architect, 2026-12-10.)* Editor-only: when the thumbnail of a `public-image` or `image` field fails to load (3.4d), show "file not found" under the field. No server work, and the hint does not block Save. The blocking server check stays after the alpha, with publish as the backstop.
 - **Done when:** a browser test with a missing image path shows the hint under its field; a valid path shows no hint; Save is not blocked by the hint.
 - Not part of 3.4e (done).
+- **Result (2026-12-11): done.** PR #144 merged as `dc1d0b6` (reviewed head `62ec631`). `image` and `public-image` fields show "file not found" under the field when the thumbnail fails to load. The hint is editor-only and never blocks Save. Builder: DeepSeek V4.1 Flash 1017 (high, via OpenCode). Reviewer approved with no findings; mutation survivors triaged. Coverage note: the browser test aborts the staged-image request for the image widget; the `public-image` case uses a real missing path.
 
 #### 3.4d Image and reference widgets — after 3.4a · `[build]`
 
