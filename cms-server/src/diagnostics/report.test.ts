@@ -476,6 +476,47 @@ describe('diagnosticsOf', () => {
     expect(body.errors.sync).toBe('fatal: https://host/repo. Retrying 403');
   });
 
+  it('removes the fragment of a configured remote that Git echoes unquoted, with a punctuation value', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo#.,;',
+        status: statusSource(
+          statusOf({
+            syncError: redact(
+              'fatal: unable to access https://alice:s3cret-pw@host/repo#.,; 403',
+            ),
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo 403',
+    );
+    expect(body.remote).toBe('https://host/repo');
+    expect(JSON.stringify(body)).not.toContain('.,;');
+    expect(JSON.stringify(body)).not.toContain('alice');
+  });
+
+  it('reads a question mark after the fragment hash as part of the fragment, not as a query', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://example.org/demo.git#section?detail',
+        status: statusSource(
+          statusOf({
+            syncError:
+              'fatal: unable to access https://example.org/demo.git#section?detail 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.remote).toBe('https://example.org/demo.git');
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://example.org/demo.git 403',
+    );
+  });
+
   it('masks a known secret that runs from the remote path into its query, in the remote field', async () => {
     const body = await diagnosticsOf(
       inputOf({

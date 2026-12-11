@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   credentialsOf,
   hideLocalPath,
-  queryTextOf,
+  queryAndFragmentTextOf,
   queryValuesOf,
   remoteForReport,
 } from './remote.ts';
@@ -132,21 +132,36 @@ describe('queryValuesOf', () => {
     ]);
   });
 
+  it('does not read a question mark after the first hash as a query', () => {
+    expect(
+      queryValuesOf('https://example.org/demo.git#section?detail=abcdef'),
+    ).toEqual([]);
+  });
+
   it('gives nothing without a query, and nothing for a remote with no scheme', () => {
     expect(queryValuesOf('https://host/r.git')).toEqual([]);
     expect(queryValuesOf('git@host:org/r.git?x=abcdef')).toEqual([]);
   });
 });
 
-describe('queryTextOf', () => {
-  it('gives the query string with its question mark, up to the fragment', () => {
-    expect(queryTextOf('https://host/repo?t=.,;#frag')).toEqual(['?t=.,;']);
+describe('queryAndFragmentTextOf', () => {
+  it('gives the query with its question mark, and the fragment with its hash', () => {
+    expect(queryAndFragmentTextOf('https://host/repo?t=.,;#frag')).toEqual([
+      '?t=.,;',
+      '#frag',
+    ]);
   });
 
-  it('gives nothing for a remote with no query, an empty query or no scheme', () => {
-    expect(queryTextOf('https://host/repo.git')).toEqual([]);
-    expect(queryTextOf('https://host/repo.git?')).toEqual([]);
-    expect(queryTextOf('git@host:org/r.git?x=1')).toEqual([]);
+  it('reads a question mark after the first hash as part of the fragment', () => {
+    expect(
+      queryAndFragmentTextOf('https://example.org/demo.git#section?detail'),
+    ).toEqual(['#section?detail']);
+  });
+
+  it('gives nothing for a remote with no query or fragment, empty ones, or no scheme', () => {
+    expect(queryAndFragmentTextOf('https://host/repo.git')).toEqual([]);
+    expect(queryAndFragmentTextOf('https://host/repo.git?#')).toEqual([]);
+    expect(queryAndFragmentTextOf('git@host:org/r.git?x=1#y')).toEqual([]);
   });
 });
 

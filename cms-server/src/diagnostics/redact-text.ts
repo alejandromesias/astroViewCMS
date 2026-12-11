@@ -65,17 +65,17 @@ function componentSpansOf(url: string, base: number): Span[] {
 }
 
 /**
- * The text with its secrets and the sensitive parts of its URLs removed. `queries` are the query strings of the configured
- * remote, with their `?`: each occurrence is removed as a URL component, whether Git masked the user info or not, and even
- * where no URL token holds it. A run of overlapping spans is one piece: if it lies inside one component, it is removed; if
- * it holds a secret that is not inside a component, it becomes `***`.
+ * The text with its secrets and the sensitive parts of its URLs removed. `remoteTails` are the query and the fragment of the
+ * configured remote, each with its `?` or `#`: each occurrence is removed as a URL component, whether Git masked the user
+ * info or not, and even where no URL token holds it. A run of overlapping spans is one piece: if it lies inside one
+ * component, it is removed; if it holds a secret that is not inside a component, it becomes `***`.
  */
 export function redactText(
   text: string,
   secrets: readonly string[],
-  queries: readonly string[] = [],
+  remoteTails: readonly string[] = [],
 ): string {
-  const componentSpans = occurrencesOf(text, queries);
+  const componentSpans = occurrencesOf(text, remoteTails);
   for (const match of text.matchAll(URL_TOKEN)) {
     const at = match.index ?? 0;
     componentSpans.push(...componentSpansOf(urlOf(text, at, match[0]), at));

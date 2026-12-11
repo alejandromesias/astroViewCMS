@@ -52,6 +52,12 @@ describe('redactText', () => {
     );
   });
 
+  it('removes each occurrence of the remote fragment, with its punctuation value', () => {
+    expect(redactText('fetch https://h/r#.,; 403', [], ['#.,;'])).toBe(
+      'fetch https://h/r 403',
+    );
+  });
+
   it('masks a known secret that is itself a URL with a query, as one value', () => {
     expect(
       redactText('fetch https://h.example/x?k=sekret-value failed', [
