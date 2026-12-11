@@ -4,6 +4,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { changeMessage } from '../api/messages.ts';
 import type { DocumentSession } from '../model/document-session.ts';
+import type { DraftStore } from '../model/draft-store.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import type { SaveWorkflow } from '../model/save-workflow.ts';
@@ -25,6 +26,8 @@ export interface AppProps {
   readonly workflow?: SaveWorkflow;
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
+  /** The drafts of the documents: the side panel lists the dirty ones even when the render failed (3.5h). */
+  readonly drafts?: Pick<DraftStore, 'dirtyKeys' | 'discard'>;
 }
 
 export function App({
@@ -36,6 +39,7 @@ export function App({
   workflow,
   restoration,
   persistence,
+  drafts,
 }: AppProps) {
   const view = shell.view.value;
   if (view.originOnly)
@@ -157,12 +161,20 @@ export function App({
       )}
       <SidePanel
         documents={view.documents}
+        dirtyDocuments={drafts?.dirtyKeys() ?? []}
         strings={strings}
         onOpen={(key) => {
           if (restoration === undefined || restoration.ready.value) {
             shell.noteOpened(key);
             void session.open(key);
           }
+        }}
+        onDiscardDraft={(key) => {
+          drafts?.discard(key);
+          restoration?.discard(key);
+          session.resolved?.(key);
+          shell.draftsChanged();
+          workflow?.changed();
         }}
       />
       <Frame view={view} shell={shell} strings={strings} />

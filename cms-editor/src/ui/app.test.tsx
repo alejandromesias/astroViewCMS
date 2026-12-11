@@ -524,6 +524,42 @@ describe('App', () => {
     expect(session.open).toHaveBeenCalledExactlyOnceWith('blog/a');
   });
 
+  it('lists a dirty document the render did not read, and discards its draft from the side panel', () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const restoration = {
+      ready: signal(true),
+      pending: signal(false),
+      errors: signal([]),
+      missing: signal([]),
+      restore: vi.fn(async () => undefined),
+      discard: vi.fn(),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        restoration={restoration}
+        session={sessionStub()}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const item = root.querySelector('aside li[data-key="landing/product"]');
+    expect(item?.textContent).toBe(`landing/product${en.discardDraft}`);
+    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    expect(drafts.dirtyKeys()).toEqual([]);
+    expect(restoration.discard).toHaveBeenCalledExactlyOnceWith(
+      'landing/product',
+    );
+    expect(shell.draftsChanged).toHaveBeenCalledOnce();
+  });
+
   it('shows its one message alone on another origin', async () => {
     const { root } = await mounted({
       ...EMPTY,

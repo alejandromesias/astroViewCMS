@@ -91,6 +91,7 @@ if (root) {
       workflow={workflow}
       restoration={restoration}
       persistence={persister.status}
+      drafts={drafts}
       session={session}
       services={services}
       strings={en}
