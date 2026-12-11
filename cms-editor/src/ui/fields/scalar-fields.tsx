@@ -4,6 +4,7 @@
 import { dateInputOf, dateValueOf } from '../../model/date-value.ts';
 import { FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
+import { useThumbnailHint } from './thumbnail-hint.ts';
 
 /** The text a string field shows: the value when it is a string, else the empty text. */
 function textOf(value: unknown): string {
@@ -34,8 +35,12 @@ export function TextLineField(props: FieldProps) {
 
 export function PublicImageField(props: FieldProps) {
   const text = textOf(props.value);
+  const thumbnailHint = useThumbnailHint(props.thumbnail);
   return (
-    <FieldFrame {...props}>
+    <FieldFrame
+      {...props}
+      hint={thumbnailHint.missing ? props.strings.imageFileMissing : undefined}
+    >
       <input
         id={props.id}
         type="text"
@@ -53,6 +58,7 @@ export function PublicImageField(props: FieldProps) {
           alt={props.strings.thumbnailOf(text)}
           width={64}
           height={64}
+          onError={thumbnailHint.onError}
         />
       )}
     </FieldFrame>

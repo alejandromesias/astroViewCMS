@@ -136,6 +136,12 @@ main > .form {
   color: color-mix(in srgb, CanvasText 60%, transparent);
 }
 
+.field .hint {
+  margin: 0;
+  font-size: 0.85em;
+  color: #b06f00;
+}
+
 .field .error {
   margin: 0;
   color: #b00020;

@@ -84,6 +84,33 @@ describe('ImageField: the image widget (PHASE-3-DESIGN 5.2, WORKPLAN 3.4d)', () 
     expect(root.querySelector('p.value')?.textContent).toBe('/images/a.png');
   });
 
+  it('shows the file not found hint when the thumbnail fails, and a new value clears it', async () => {
+    const missing = 'http://preview.localhost:4401/images/missing.png';
+    const root = mount(
+      propsOf({
+        value: '/images/missing.png',
+        thumbnail: missing,
+        services: servicesWith(() => Promise.reject(new Error('unused'))),
+      }),
+    );
+    root.querySelector('img.thumbnail')?.dispatchEvent(new Event('error'));
+    await settled();
+    expect(root.querySelector('p.hint')?.textContent).toBe('file not found');
+
+    render(
+      <ImageField
+        {...propsOf({
+          value: '/images/a.png',
+          thumbnail: 'http://preview.localhost:4401/images/a.png',
+          services: servicesWith(() => Promise.reject(new Error('unused'))),
+        })}
+      />,
+      root,
+    );
+    await settled();
+    expect(root.querySelector('p.hint')).toBeNull();
+  });
+
   it('shows no thumbnail and no value text for an empty field', () => {
     const root = mount(
       propsOf({ services: servicesWith(() => Promise.reject(new Error('x'))) }),

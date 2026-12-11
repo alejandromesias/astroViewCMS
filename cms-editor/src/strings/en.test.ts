@@ -5,6 +5,7 @@ describe('en', () => {
   it('has the texts of the image and reference widgets, exactly', () => {
     expect(en.clearImage).toBe('Clear image');
     expect(en.uploadingImage).toBe('Uploading the image…');
+    expect(en.imageFileMissing).toBe('file not found');
     expect(en.imageUploadFailed('too big')).toBe(
       'The image was not uploaded: too big',
     );

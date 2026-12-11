@@ -3,6 +3,7 @@
 import { useState } from 'preact/hooks';
 import { FieldFrame } from './field-frame.tsx';
 import type { FieldProps } from './field-props.ts';
+import { useThumbnailHint } from './thumbnail-hint.ts';
 
 /** The types an upload may have: the ones `POST /api/media` accepts (cms-server http/media.ts). */
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/avif,image/gif';
@@ -11,6 +12,7 @@ export function ImageField(props: FieldProps) {
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const text = typeof props.value === 'string' ? props.value : '';
+  const thumbnailHint = useThumbnailHint(props.thumbnail);
   const upload = async (file: Blob) => {
     setUploading(true);
     setFailure(undefined);
@@ -20,7 +22,11 @@ export function ImageField(props: FieldProps) {
     else setFailure(props.strings.imageUploadFailed(answer.failure.text));
   };
   return (
-    <FieldFrame {...props} error={failure ?? props.error}>
+    <FieldFrame
+      {...props}
+      error={failure ?? props.error}
+      hint={thumbnailHint.missing ? props.strings.imageFileMissing : undefined}
+    >
       {props.thumbnail !== undefined && (
         <img
           class="thumbnail"
@@ -28,6 +34,7 @@ export function ImageField(props: FieldProps) {
           alt={props.strings.thumbnailOf(text)}
           width={64}
           height={64}
+          onError={thumbnailHint.onError}
         />
       )}
       {text !== '' && <p class="value">{text}</p>}
