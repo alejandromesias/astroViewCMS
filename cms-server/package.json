@@ -15,7 +15,7 @@
   "dependencies": {
     "cms-contract": "*",
     "github-slugger": "2.0.0",
-    "hono": "^4.13.23",
+    "hono": "^5.0.0",
     "jsonc-parser": "^3.3.1",
     "preview-contract": "*",
     "preview-protocol": "*",
