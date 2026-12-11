@@ -1,5 +1,7 @@
 # Quick start: run cms-server against a GitHub repo
 
+First time on this repo? Start with the [QUICKSTART.md](../../QUICKSTART.md) (`npm run demo`, one command). This guide is the reference behind it.
+
 How to start `cms-server` on a site repo, from the config to the first save and publish, and what a site must satisfy to work. Written with WORKPLAN 2.11d and grown into the quick start in 2.13b. Each statement is checked against `cms-server/src/config/schema.ts`, `run.ts`, `log.ts`, `git/exec.ts` and `sync/build-check.ts`. How the server works inside is in [CMS-SERVER.md](../CMS-SERVER.md).
 
 ## 1. Prepare
@@ -82,7 +84,7 @@ From the second-site spike of 2.14a ([2.14a-SECOND-SITE.md](../Workplans/Proposa
 
 Consequences of option A:
 
-- **A site that imports a package the workspace lacks fails to build** (the first build fails and the log names the import). The official Astro blog template needs `@astrojs/rss`, which the workspace does not have. AstroWind (2.14a-4) needed 16 packages the workspace lacks: `@astrojs/rss`, `@astrojs/partytown`, `@astro-community/astro-embed-twitter`, `@astro-community/astro-embed-vimeo`, `@astro-community/astro-embed-youtube`, `astro-icon`, `astro-seo`, `astro-compress`, `@iconify-json/flat-color-icons`, `@iconify-json/tabler`, `limax`, `lodash.merge`, `unpic`, `js-yaml`, `reading-time` and `tailwind-merge`. To try a site before option B, install what the log names with `npm install --no-save <all packages>` at the repo root, in **one** command: each `--no-save` install removes the earlier ones. `npm ci` resets the workspace.
+- **A site that imports a package the workspace lacks fails to build** (the first build fails and the log names the import). The official Astro blog template needs `@astrojs/rss`, which the workspace does not have. AstroWind (2.14a-4) needed 16 packages the workspace lacks: `@astrojs/rss`, `@astrojs/partytown`, `@astro-community/astro-embed-twitter`, `@astro-community/astro-embed-vimeo`, `@astro-community/astro-embed-youtube`, `astro-icon`, `astro-seo`, `astro-compress`, `@iconify-json/flat-color-icons`, `@iconify-json/tabler`, `limax`, `lodash.merge`, `unpic`, `js-yaml`, `reading-time` and `tailwind-merge`. To try a site before option B, run `npm run site:deps -- <site folder>` (WORKPLAN 3.8b): it installs, in **one** `npm install --no-save` command at the repo root, every package the site's package.json names and the workspace lacks. Each `--no-save` install removes the earlier ones, and `npm ci` resets the workspace.
 - **A site that keeps content in module state is not editable yet.** AstroWind's `src/utils/blog.ts` loads the posts once and keeps them, so only the first render reads the collection; the editor then lists no document on any page (2.14a-4, finding 8). The blog template has no such cache. A site that reads its files by a relative path (`src/config.yaml`) works: the build runs in the site's folder (PR #98).
 - The site's preview config lives inside the workspace (`previewSiteConfig`). Its `buildTimeFields` may name only files the site has, and its `readOnlyCollections` only collections the site has. A `buildTimeFields` file that does not exist fails the build with `documents.json not written: <cause>`.
 - The site's content collections load through `astro:content` with glob (or file) loaders; Markdown and MDX documents both list in the editor.

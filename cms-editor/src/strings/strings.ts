@@ -105,4 +105,7 @@ export interface Strings {
   readonly imageUploadFailed: (text: string) => string;
   /** Shown under a reference field whose choices could not be read; the failure's text is the argument. */
   readonly choicesFailed: (text: string) => string;
+  /** The status bar's link that downloads GET /api/diagnostics (3.8b), and the line under it. */
+  readonly reportProblem: string;
+  readonly reportProblemHint: string;
 }

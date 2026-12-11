@@ -15,9 +15,11 @@ import type {
 } from 'cms-contract';
 import type { BundleRef, BundleSource } from '../bundle/source.ts';
 import type { StatusSource } from '../preview/status.ts';
+import { redactText } from './redact-text.ts';
 import {
   credentialsOf,
   hideLocalPath,
+  queryAndFragmentTextOf,
   queryValuesOf,
   remoteForReport,
 } from './remote.ts';
@@ -50,15 +52,27 @@ export async function diagnosticsOf(
   input: DiagnosticsInput,
   os: OsInfo = osInfoOf(),
 ): Promise<DiagnosticsBody> {
+  const secrets = [
+    ...input.secrets,
+    ...credentialsOf(input.remote),
+    ...queryValuesOf(input.remote),
+  ];
   const scrub = scrubberOf({
-    secrets: [
-      ...input.secrets,
-      ...credentialsOf(input.remote),
-      ...queryValuesOf(input.remote),
-    ],
+    secrets,
     siteFolder: input.siteFolder,
     homeFolder: homedir(),
   });
+  const remoteTails = queryAndFragmentTextOf(input.remote);
+  const shownRemote = remoteForReport(
+    redactText(input.remote, secrets, remoteTails),
+  );
+  /**
+   * An error as the report shows it: the secrets and the sensitive URL parts, the remote's query and fragment included, are
+   * removed from the original text in one pass (redact-text.ts); then the paths are made relative (scrub.ts); last, the
+   * text is cut to its first line.
+   */
+  const lineOf = (text: string): string =>
+    firstLineOf(scrub(redactText(text, secrets, remoteTails)));
   const [status, bundle] = await Promise.all([
     input.status.snapshot(),
     bundleOf(input.bundle),
@@ -68,7 +82,7 @@ export async function diagnosticsOf(
     site: input.site,
     versions: input.versions,
     os,
-    remote: hideLocalPath(scrub(remoteForReport(input.remote))),
+    remote: hideLocalPath(scrub(shownRemote)),
     bundle,
     build: {
       builder: status.builder,
@@ -81,21 +95,17 @@ export async function diagnosticsOf(
     renderMode: status.renderMode,
     renderSpares: status.renderSpares,
     errors: {
-      build: nullableOf(status.build.error, (text) => scrub(firstLineOf(text))),
-      sync: nullableOf(status.syncError, (text) => scrub(firstLineOf(text))),
-      publish: nullableOf(status.publish.error, (text) =>
-        scrub(firstLineOf(text)),
-      ),
-      swap: nullableOf(status.errors.swap, (text) => scrub(firstLineOf(text))),
-      protocolMismatch: nullableOf(status.errors.protocolMismatch, (text) =>
-        scrub(firstLineOf(text)),
-      ),
+      build: nullableOf(status.build.error, lineOf),
+      sync: nullableOf(status.syncError, lineOf),
+      publish: nullableOf(status.publish.error, lineOf),
+      swap: nullableOf(status.errors.swap, lineOf),
+      protocolMismatch: nullableOf(status.errors.protocolMismatch, lineOf),
       upstreamBuildFailed:
         upstream === null
           ? null
           : {
               sha: upstream.sha,
-              firstError: scrub(firstLineOf(upstream.firstError)),
+              firstError: lineOf(upstream.firstError),
             },
     },
   };
@@ -126,9 +136,8 @@ async function bundleOf(
 
 /** The first line of a text: a build's error can carry the content of a document after it. A CRLF line ends without its CR. */
 function firstLineOf(text: string): string {
-  const end = text.indexOf('\n');
-  const line = end === -1 ? text : text.slice(0, end);
-  return line.replace(/\r$/, '');
+  const end = text.search(/[\r\n\u2028\u2029]/);
+  return end === -1 ? text : text.slice(0, end);
 }
 
 function nullableOf(

@@ -1,0 +1,44 @@
+name: Problem report
+description: Something in the CMS did not work for you
+title: "[Problem]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you clicked or typed, in order. Name the page and the field if you can.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and its version
+      placeholder: for example Windows 11 or macOS 15
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and its version
+      description: Use a Chromium-based browser (Chrome, Edge or Brave). Say so if you use another one.
+      placeholder: for example Chrome 140
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        **Issues in this repository are public.** Anyone can read what you write here and what you attach.
+
+        Before you attach the diagnostics file, open it and read it. It names your operating system, the versions in use, the address of your site's remote without the user name, password or query string of a URL (an address such as `git@host:repo` is shown as it is), and the first line of each error. An error line is free text: it is scrubbed of the secrets and paths the CMS knows, but it can still name a file, a page or a value from your site. Remove anything you do not want to share, then attach it.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: Drop the file you downloaded with "Report a problem" (avc-diagnostics.json) into this box. Do not paste its text.
+    validations:
+      required: true

@@ -8,7 +8,7 @@ const USER_INFO = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)@/i;
 /** The remote with its user info, query and fragment removed. */
 export function remoteForReport(remote: string): string {
   if (!SCHEME.test(remote)) return remote;
-  return remote.replace(USER_INFO, '$1').replace(/[?#].*$/, '');
+  return remote.replace(USER_INFO, '$1').replace(/[?#][\s\S]*$/, '');
 }
 
 /** The user name and the password of a remote URL: text that a report must not show. Empty for a remote without them. */
@@ -28,11 +28,26 @@ export function credentialsOf(remote: string): string[] {
  *  operation can print the whole URL in an error. */
 export function queryValuesOf(remote: string): string[] {
   if (!SCHEME.test(remote)) return [];
-  const query = /\?([^#]*)/.exec(remote)?.[1] ?? '';
+  const query = /\?([^#]*)/.exec(beforeHashOf(remote))?.[1] ?? '';
   return query
     .split('&')
     .map((pair) => pair.slice(pair.indexOf('=') + 1))
     .filter((value) => value.length >= 4);
+}
+
+/** The remote up to its first `#`: a `?` after that hash belongs to the fragment, not to a query. */
+function beforeHashOf(remote: string): string {
+  return remote.split('#', 1)[0] ?? '';
+}
+
+/** The query and the fragment of a remote URL, each with its `?` or `#`, as an error can echo them: removed wherever they
+ *  occur. A query starts at a `?` before the first `#`. Empty parts are left out. */
+export function queryAndFragmentTextOf(remote: string): string[] {
+  if (!SCHEME.test(remote)) return [];
+  const head = beforeHashOf(remote);
+  const query = /\?[^#]*/.exec(head)?.[0] ?? '';
+  const fragment = remote.slice(head.length);
+  return [query, fragment].filter((part) => part.length > 1);
 }
 
 const ABSOLUTE_PATH = /^(?:\/|[a-z]:[\\/]|\\\\)/i;

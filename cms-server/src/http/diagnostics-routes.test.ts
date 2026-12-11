@@ -100,7 +100,7 @@ describe('GET /api/diagnostics', () => {
     };
     expect(body.remote).toBe('https://host/repo.git');
     expect(body.errors.build).toBe('build saw ***');
-    expect(body.errors.sync).toBe('fetch of https://***:***@host failed');
+    expect(body.errors.sync).toBe('fetch of https://host failed');
   });
 
   it('never answers the token, the secret, or the text of a document', async () => {

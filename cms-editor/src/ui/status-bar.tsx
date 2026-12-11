@@ -2,15 +2,26 @@
 // the last message. Each part is a text from the status view, and a part the server did not report is left out.
 import type { ShellMessage, ShellView } from '../shell/shell.ts';
 
+/** The route that answers the diagnostics file (cms-server, 3.3b) and the name the browser saves it under (3.8b). */
+const DIAGNOSTICS_PATH = '/api/diagnostics';
+const DIAGNOSTICS_FILE = 'avc-diagnostics.json';
+
 export interface StatusBarProps {
   readonly view: ShellView;
+  /** The link's text and the line under it (strings.reportProblem, strings.reportProblemHint). */
+  readonly reportProblem: string;
+  readonly reportProblemHint: string;
 }
 
 function shownMessage(message: ShellMessage) {
   return <p data-level={message.level}>{message.text}</p>;
 }
 
-export function StatusBar({ view }: StatusBarProps) {
+export function StatusBar({
+  view,
+  reportProblem,
+  reportProblemHint,
+}: StatusBarProps) {
   const { status, message } = view;
   const parts = [
     status?.saved,
@@ -27,6 +38,12 @@ export function StatusBar({ view }: StatusBarProps) {
         ))}
       </ul>
       {message !== undefined && shownMessage(message)}
+      <div>
+        <a href={DIAGNOSTICS_PATH} download={DIAGNOSTICS_FILE}>
+          {reportProblem}
+        </a>{' '}
+        <span>{reportProblemHint}</span>
+      </div>
     </footer>
   );
 }

@@ -3,6 +3,7 @@ import { join, sep } from 'node:path';
 import type { StatusBody, VersionsBody } from 'cms-contract';
 import { describe, expect, it } from 'vitest';
 import type { BundleRef, BundleSource } from '../bundle/source.ts';
+import { redact } from '../git/exec.ts';
 import type { StatusSource } from '../preview/status.ts';
 import { type DiagnosticsInput, diagnosticsOf, type OsInfo } from './report.ts';
 
@@ -232,10 +233,8 @@ describe('diagnosticsOf', () => {
     expect(text).not.toContain('preview-token-value');
     expect(text).not.toContain('preview-internal-value');
     expect(text).not.toContain('remote-token');
-    // The remote's user and token are secrets too (credentialsOf), so the URL in the text shows both as ***.
-    expect(body.errors.sync).toBe(
-      'fetch of https://***:***@host failed with ***',
-    );
+    // The URL in the text shows no user info at all: the report removes it from every URL (remoteForReport).
+    expect(body.errors.sync).toBe('fetch of https://host failed with ***');
     expect(body.errors.publish).toBe('*** refused');
     expect(body.errors.swap).toBe('swap saw ***');
   });
@@ -288,10 +287,277 @@ describe('diagnosticsOf', () => {
       }),
       OS,
     );
-    expect(body.errors.sync).toBe(
-      'fetch https://host/repo.git?token=*** failed',
-    );
+    expect(body.errors.sync).toBe('fetch https://host/repo.git failed');
     expect(JSON.stringify(body)).not.toContain('sup3rsecret');
+  });
+
+  it('hides a short query value where an error echoes the remote URL, whatever its length', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo.git?t=ab',
+        status: statusSource(
+          statusOf({
+            syncError:
+              'fatal: unable to access https://host/repo.git?t=ab: 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo.git: 403',
+    );
+    expect(JSON.stringify(body)).not.toContain('t=ab');
+  });
+
+  it('hides the user name and password where an error echoes the remote URL', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo.git',
+        status: statusSource(
+          statusOf({
+            syncError:
+              'fatal: unable to access https://alice:s3cret-pw@host/repo.git',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo.git',
+    );
+    expect(JSON.stringify(body)).not.toContain('alice');
+  });
+
+  it('scrubs a secret before it cuts the line, so a secret that spans the cut shows no part of itself', async () => {
+    const secret = 'zq-first-half\nzq-second-half';
+    const status = statusOf({
+      build: {
+        state: 'failed',
+        error: `build failed with ${secret} and more\n  DOCUMENT TEXT`,
+        failedCommit: null,
+      },
+    });
+    const body = await diagnosticsOf(
+      inputOf({ secrets: [secret], status: statusSource(status) }),
+      OS,
+    );
+    expect(body.errors.build).toBe('build failed with *** and more');
+    expect(JSON.stringify(body)).not.toContain('zq-');
+  });
+
+  it('hides the query of a remote echoed through the Git redactor, whatever its length', async () => {
+    // Git's own redaction runs before a message reaches the report: user info becomes `***@`.
+    const gitEcho = redact(
+      'fatal: unable to access https://alice:s3cret-pw@host/repo.git?t=ab: 403',
+    );
+    expect(gitEcho).toBe(
+      'fatal: unable to access https://***@host/repo.git?t=ab: 403',
+    );
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo.git?t=ab',
+        status: statusSource(statusOf({ syncError: gitEcho })),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo.git: 403',
+    );
+    expect(JSON.stringify(body)).not.toContain('t=ab');
+    expect(JSON.stringify(body)).not.toContain('alice');
+  });
+
+  it('removes a URL query even when the configured user name is the scheme word (overlapping secrets)', async () => {
+    // The user name "https" occurs as the scheme of the echoed URL. Both the secret and the query must go.
+    const gitEcho = redact(
+      "fatal: unable to access 'https://https:secretpw@host/repo.git?t=abc': 403",
+    );
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://https:secretpw@host/repo.git?t=abc',
+        status: statusSource(statusOf({ syncError: gitEcho })),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      "fatal: unable to access '***://host/repo.git': 403",
+    );
+    expect(JSON.stringify(body)).not.toContain('t=abc');
+    expect(JSON.stringify(body)).not.toContain('secretpw');
+  });
+
+  it('removes a short query value with an apostrophe, where Git echoes the configured remote', async () => {
+    const gitEcho = redact(
+      "fatal: unable to access 'https://alice:s3cret-pw@host/repo?t=a'b': 403",
+    );
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: "https://alice:s3cret-pw@host/repo?t=a'b",
+        status: statusSource(statusOf({ syncError: gitEcho })),
+      }),
+      OS,
+    );
+    expect(JSON.stringify(body)).not.toContain("a'b");
+    expect(JSON.stringify(body)).not.toContain('alice');
+    expect(body.errors.sync).toBe(
+      "fatal: unable to access 'https://host/repo': 403",
+    );
+  });
+
+  it('removes a query with a short punctuation-ending value where Git echoes the remote', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: "fatal: unable to access 'https://host/repo?t=.,;': 403",
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      "fatal: unable to access 'https://host/repo': 403",
+    );
+    expect(body.remote).toBe('https://host/repo');
+  });
+
+  it('removes the query of a configured remote that Git echoes unquoted, with a punctuation value', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: redact(
+              'fatal: unable to access https://alice:s3cret-pw@host/repo?t=.,; 403',
+            ),
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo 403',
+    );
+    expect(JSON.stringify(body)).not.toContain('.,;');
+    expect(JSON.stringify(body)).not.toContain('alice');
+  });
+
+  it('removes the query of a configured remote that an error echoes unquoted and verbatim', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: 'fatal: unable to access https://host/repo?t=.,; 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo 403',
+    );
+  });
+
+  it('keeps the prose punctuation that follows an echoed query of the configured remote', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: 'fatal: https://host/repo?t=.,;. Retrying 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe('fatal: https://host/repo. Retrying 403');
+  });
+
+  it('removes the fragment of a configured remote that Git echoes unquoted, with a punctuation value', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo#.,;',
+        status: statusSource(
+          statusOf({
+            syncError: redact(
+              'fatal: unable to access https://alice:s3cret-pw@host/repo#.,; 403',
+            ),
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo 403',
+    );
+    expect(body.remote).toBe('https://host/repo');
+    expect(JSON.stringify(body)).not.toContain('.,;');
+    expect(JSON.stringify(body)).not.toContain('alice');
+  });
+
+  it('reads a question mark after the fragment hash as part of the fragment, not as a query', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://example.org/demo.git#section?detail',
+        status: statusSource(
+          statusOf({
+            syncError:
+              'fatal: unable to access https://example.org/demo.git#section?detail 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.remote).toBe('https://example.org/demo.git');
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://example.org/demo.git 403',
+    );
+  });
+
+  it('masks a known secret that runs from the remote path into its query, in the remote field', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo.git?x=1',
+        secrets: ['repo.git?x=1'],
+      }),
+      OS,
+    );
+    expect(body.remote).toBe('https://host/***');
+  });
+
+  it('cuts an error at a carriage return and at the Unicode line and paragraph separators', async () => {
+    const status = statusOf({
+      build: { state: 'failed', error: 'first\rsecond', failedCommit: null },
+      syncError: 'alpha beta',
+      publish: { state: 'failed', error: 'gamma delta' },
+    });
+    const body = await diagnosticsOf(
+      inputOf({ status: statusSource(status) }),
+      OS,
+    );
+    expect(body.errors.build).toBe('first');
+    expect(body.errors.sync).toBe('alpha');
+    expect(body.errors.publish).toBe('gamma');
+  });
+
+  it('removes a known secret that is itself a URL with a query, as one value', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        secrets: ['https://h.example/x?k=sekret-value'],
+        status: statusSource(
+          statusOf({
+            syncError: 'fetch https://h.example/x?k=sekret-value failed',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe('fetch *** failed');
+    expect(JSON.stringify(body)).not.toContain('h.example');
+    expect(JSON.stringify(body)).not.toContain('sekret');
   });
 
   it('shows a local remote outside the site and the home folder by its last name only', async () => {
