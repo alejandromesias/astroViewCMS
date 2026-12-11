@@ -368,6 +368,56 @@ describe('diagnosticsOf', () => {
     expect(JSON.stringify(body)).not.toContain('alice');
   });
 
+  it('removes a short query value with an apostrophe, where Git echoes the configured remote', async () => {
+    const gitEcho = redact(
+      "fatal: unable to access 'https://alice:s3cret-pw@host/repo?t=a'b': 403",
+    );
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: "https://alice:s3cret-pw@host/repo?t=a'b",
+        status: statusSource(statusOf({ syncError: gitEcho })),
+      }),
+      OS,
+    );
+    expect(JSON.stringify(body)).not.toContain("a'b");
+    expect(JSON.stringify(body)).not.toContain('alice');
+    expect(body.errors.sync).toBe(
+      "fatal: unable to access 'https://host/repo': 403",
+    );
+  });
+
+  it('cuts an error at a carriage return and at the Unicode line and paragraph separators', async () => {
+    const status = statusOf({
+      build: { state: 'failed', error: 'first\rsecond', failedCommit: null },
+      syncError: 'alpha beta',
+      publish: { state: 'failed', error: 'gamma delta' },
+    });
+    const body = await diagnosticsOf(
+      inputOf({ status: statusSource(status) }),
+      OS,
+    );
+    expect(body.errors.build).toBe('first');
+    expect(body.errors.sync).toBe('alpha');
+    expect(body.errors.publish).toBe('gamma');
+  });
+
+  it('removes a known secret that is itself a URL with a query, as one value', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        secrets: ['https://h.example/x?k=sekret-value'],
+        status: statusSource(
+          statusOf({
+            syncError: 'fetch https://h.example/x?k=sekret-value failed',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe('fetch *** failed');
+    expect(JSON.stringify(body)).not.toContain('h.example');
+    expect(JSON.stringify(body)).not.toContain('sekret');
+  });
+
   it('shows a local remote outside the site and the home folder by its last name only', async () => {
     const body = await diagnosticsOf(
       inputOf({ remote: '/srv/remotes/site.git' }),

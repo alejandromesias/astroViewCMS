@@ -8,7 +8,7 @@ const USER_INFO = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)@/i;
 /** The remote with its user info, query and fragment removed. */
 export function remoteForReport(remote: string): string {
   if (!SCHEME.test(remote)) return remote;
-  return remote.replace(USER_INFO, '$1').replace(/[?#].*$/, '');
+  return remote.replace(USER_INFO, '$1').replace(/[?#][\s\S]*$/, '');
 }
 
 /** The user name and the password of a remote URL: text that a report must not show. Empty for a remote without them. */

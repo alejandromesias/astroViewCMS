@@ -7,6 +7,12 @@ import {
 } from './remote.ts';
 
 describe('remoteForReport', () => {
+  it('removes a query that runs across a line break', () => {
+    expect(remoteForReport('https://host/repo?t=ab\nmore')).toBe(
+      'https://host/repo',
+    );
+  });
+
   it('removes the user, the password and the query string of a URL', () => {
     expect(remoteForReport('https://user:token@host/repo.git?x=1')).toBe(
       'https://host/repo.git',

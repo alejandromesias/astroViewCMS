@@ -61,24 +61,21 @@ export async function diagnosticsOf(
   });
   const shownRemote = remoteForReport(input.remote);
   /**
-   * Every URL in a text, without the punctuation that follows it (`...?t=ab: 403` ends at `ab`). Git's own redaction has
-   * already turned `user:secret@` into `***@` before the text gets here.
+   * Every URL in a text: from its scheme to the last character before the punctuation that follows it. An apostrophe
+   * inside a URL belongs to it (`'https://h/r?t=a'b': 403` is one URL, `a'b`). Git's own redaction has already turned
+   * `user:secret@` into `***@` before the text gets here.
    */
-  const URL_IN_TEXT = /[a-z][a-z0-9+.-]*:\/\/[^\s'"`<>]*[^\s'"`<>:.,;)]/gi;
+  const URL_IN_TEXT = /[a-z][a-z0-9+.-]*:\/\/[^\s"`<>]*[^\s"`<>:.,;')]/gi;
   /**
-   * An error as the report shows it. The remote's own URL, wherever the text echoes it, becomes the remote as the report
-   * shows it. Every other URL in the text gets the same treatment (user info, query and fragment removed), so a URL as
-   * Git redacted it is shown without its query at any length. Then the text is scrubbed, and only then cut to its first
-   * line: a secret that spans the line cut would otherwise leave its first part.
+   * An error as the report shows it, in this order. First the exact values are scrubbed from the original text, so a known
+   * secret is removed whole (even one that is itself a URL with a query). Then every URL left in the text loses its user
+   * info, query and fragment, which also hides a short query value that Git's redactor let through. Last, the text is cut
+   * to its first line. The remote's own URL becomes the remote as the report shows it; the scrub already covers its
+   * credentials and long query values.
    */
   const lineOf = (text: string): string =>
     firstLineOf(
-      scrub(
-        (input.remote === ''
-          ? text
-          : text.replaceAll(input.remote, shownRemote)
-        ).replace(URL_IN_TEXT, (url) => remoteForReport(url)),
-      ),
+      scrub(text).replace(URL_IN_TEXT, (url) => remoteForReport(url)),
     );
   const [status, bundle] = await Promise.all([
     input.status.snapshot(),
@@ -143,9 +140,8 @@ async function bundleOf(
 
 /** The first line of a text: a build's error can carry the content of a document after it. A CRLF line ends without its CR. */
 function firstLineOf(text: string): string {
-  const end = text.indexOf('\n');
-  const line = end === -1 ? text : text.slice(0, end);
-  return line.replace(/\r$/, '');
+  const end = text.search(/[\r\n\u2028\u2029]/);
+  return end === -1 ? text : text.slice(0, end);
 }
 
 function nullableOf(

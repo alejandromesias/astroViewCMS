@@ -57,6 +57,7 @@ The CMS writes its log as JSON lines in the same terminal. The first start also 
 
 Your own site works only if the workspace has its packages. This is the first step that is not yet automatic.
 
+- **Limits of `site:deps`.** It stops before installing anything when a package names a local folder or file (`file:`, `link:`, or a path), because npm would resolve it from the CMS root; move that package into the workspace yourself. It installs only the packages the workspace does not resolve by name, so a package that is present at another version is left as it is.
 - **Config.** Copy `cms.config.example.ts` to `cms.config.ts` and set `remote` to your site's repository. The remote needs sign-in that already works on this machine (see RUN-CMS-SERVER.md, section 3).
 - **Packages.** Run `npm run site:deps -- <site folder>`. It reads the site's `package.json` and installs, in one command, the packages the workspace lacks. The folder is relative to the repo root. `npm ci` removes what it installed, so run it again after an `npm ci`.
 - **Check.** `npm run doctor` checks that the site's packages resolve, once the CMS has cloned the site.

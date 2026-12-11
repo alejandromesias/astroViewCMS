@@ -247,7 +247,13 @@ describe('isLocalSpec', () => {
     '.x',
     'vendor/widgets/card',
     'vendor\\card',
+    'vendor/my package',
     'a/b/',
+    'file:///tmp/fixture.tgz',
+    'file://../fixture',
+    'file:///C:/vendor/pkg',
+    'git+file:///repo/x',
+    'C:vendor',
   ])('treats %s as local, as npm does', (spec) => {
     expect(isLocalSpec(spec)).toBe(true);
   });
@@ -257,6 +263,8 @@ describe('isLocalSpec', () => {
     'latest',
     '@scope/pkg',
     'npm:other@^1.0.0',
+    'NPM:@scope/pkg@1',
+    'git+https:example.com/owner/repo',
     'git+https://example.com/a/b.git#v1',
     'git+ssh://git@example.com/a/b.git',
     'git@github.com:u/r.git',

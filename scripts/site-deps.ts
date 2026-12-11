@@ -10,30 +10,36 @@ import { resolvesFrom } from './doctor.ts';
 
 const REPO = resolve(import.meta.dirname, '..');
 const USAGE = 'Usage: npm run site:deps -- <site folder>';
-/** A URL spec (`https:`, `git+ssh:`, ...): a remote, never local. */
-const URL_SPEC = /^[a-z][a-z0-9+.-]*:\/\//i;
-/** npm's hosted git prefixes. `github:example/demo.tgz` is a git spec to npm, whatever its suffix. */
-const HOSTED_SPEC = /^(?:github|gitlab|bitbucket|gist):/i;
+/** npm's local prefixes: a file, a link, a workspace, or a git repository on this disk. */
+const LOCAL_PREFIX = /^(?:file:|link:|workspace:|git\+file:)/i;
+/** A drive: `C:\x`, `c:/x`, or the drive-relative `C:vendor`. One letter, so not a URL scheme. */
+const DRIVE_SPEC = /^[a-z]:/i;
+/** A name that starts with `.`, `/`, `~`, or `\` (a UNC path). */
+const PATH_SPEC = /^[.\\/~]/;
+/** Any other `scheme:` (`https:`, `git+https:`, `github:`, `npm:`, `NPM:`): a remote, a hosted git repository, or an alias. */
+const SCHEME_SPEC = /^[a-z][a-z0-9+.-]+:/i;
 /** The scp-like form `user@host:path` (`git@github.com:u/r.git`), which is git. */
 const SCP_SPEC = /^[^/\\]+@[^/\\]+:/;
-/** A path: `file:`, `link:` or `workspace:`, or a name that starts with `.`, `/`, `~`, a drive (`C:\`) or `\\` (UNC). */
-const PATH_SPEC = /^(?:(?:file|link|workspace):|[.\\/~]|[a-z]:[\\/]|\\\\)/i;
-/** The GitHub shorthand `owner/repo`, with an optional `#ref`. npm reads it as git. */
-const SHORTHAND_SPEC = /^[^/\\]+\/[^/\\#]+(?:#.*)?$/;
+/** The GitHub shorthand `owner/repo` (or `@scope/name`), with an optional `#ref`. npm reads it as git, or as a registry name. */
+const SHORTHAND_SPEC = /^@?[a-z0-9._~-]+\/[a-z0-9._~-]+(?:#.*)?$/i;
 /** A bare tarball file name (no folder), which npm reads as a local file. */
 const BARE_TARBALL_SPEC = /^[^/\\:]+\.(?:tgz|tar|tar\.gz)$/i;
 
 /**
- * True when npm would resolve the spec from the repo root, not from the site: a path, a file, a link or a workspace, as
- * npm classifies them. A registry range or alias, a git spec (hosted prefix, scp-like, or `owner/repo`), and a remote
- * URL are not local. Checked against npm-package-arg's own classification in site-deps.test.ts.
+ * True when npm would resolve the spec from the repo root, not from the site, as npm-package-arg classifies it: a file, a
+ * link, a workspace or a path (relative, absolute, a drive, UNC), or a folder with a slash that is not `owner/repo`. Any
+ * other `scheme:`, a scp-like address, `owner/repo`, a registry range or an alias is not local. The explicit local prefixes
+ * come first, so a `file://` URL is local. site-deps.test.ts checks these cases against npm's own parser.
  */
 export function isLocalSpec(spec: string): boolean {
-  if (URL_SPEC.test(spec) || HOSTED_SPEC.test(spec) || SCP_SPEC.test(spec)) {
-    return false;
+  if (
+    LOCAL_PREFIX.test(spec) ||
+    DRIVE_SPEC.test(spec) ||
+    PATH_SPEC.test(spec)
+  ) {
+    return true;
   }
-  if (spec.startsWith('npm:')) return false;
-  if (PATH_SPEC.test(spec)) return true;
+  if (SCHEME_SPEC.test(spec) || SCP_SPEC.test(spec)) return false;
   if (SHORTHAND_SPEC.test(spec)) return false;
   if (/[\\/]/.test(spec)) return true;
   return BARE_TARBALL_SPEC.test(spec);
