@@ -34,6 +34,18 @@ describe('redactText', () => {
     );
   });
 
+  it('removes a query whose value ends in punctuation, so no part of the value shows', () => {
+    expect(redactText("fatal: 'https://h/r?t=ab.,;': 403", [])).toBe(
+      "fatal: 'https://h/r': 403",
+    );
+  });
+
+  it('keeps the sentence punctuation that follows a URL with a space', () => {
+    expect(
+      redactText('see https://h/r?t=abc. Next (https://h/s?k=1) end.', []),
+    ).toBe('see https://h/r. Next (https://h/s) end.');
+  });
+
   it('masks a known secret that is itself a URL with a query, as one value', () => {
     expect(
       redactText('fetch https://h.example/x?k=sekret-value failed', [

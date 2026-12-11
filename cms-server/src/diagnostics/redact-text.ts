@@ -4,9 +4,12 @@
 // URL's query, and a secret that is itself a URL with a query is removed whole. Scrubbing and path relativizing happen after
 // this (scrub.ts), and the first line is cut last (report.ts).
 
-/** Every URL in a text: from its scheme to the last character before the punctuation that follows it. An apostrophe inside a
- *  URL belongs to it (`'https://h/r?t=a'b': 403` is one URL). */
-const URL_IN_TEXT = /[a-z][a-z0-9+.-]*:\/\/[^\s"`<>]*[^\s"`<>:.,;')]/gi;
+/** Every URL token in a text: from its scheme to the end of the token. A token ends at a space, a double quote, a backtick, an
+ *  angle bracket or an apostrophe that is not followed by a letter or digit, so `'https://h/r?t=a'b': 403` is one token. */
+const URL_TOKEN = /[a-z][a-z0-9+.-]*:\/\/(?:[^\s"`<>']|'(?=[a-z0-9]))*/gi;
+
+/** Punctuation that ends a sentence or a list item after a URL, and is not part of it. */
+const TRAILING_PUNCTUATION = /[.,;:!)]+$/;
 
 interface Span {
   readonly start: number;
@@ -27,6 +30,16 @@ function secretSpansOf(text: string, secrets: readonly string[]): Span[] {
     }
   }
   return spans;
+}
+
+/** The URL of a token. A token that a space follows loses its trailing sentence punctuation. A token closed by a quote or a
+ *  bracket, or ending the text (a remote is a whole URL), keeps all of it, so a query value that ends in punctuation is
+ *  removed whole. */
+function urlOf(text: string, at: number, token: string): string {
+  const end = at + token.length;
+  return /\s/.test(text.charAt(end))
+    ? token.replace(TRAILING_PUNCTUATION, '')
+    : token;
 }
 
 /** The spans of one URL's user info (up to and including its `@`), query and fragment. `base` is the URL's offset in the text. */
@@ -57,8 +70,9 @@ function componentSpansOf(url: string, base: number): Span[] {
  */
 export function redactText(text: string, secrets: readonly string[]): string {
   const componentSpans: Span[] = [];
-  for (const match of text.matchAll(URL_IN_TEXT)) {
-    componentSpans.push(...componentSpansOf(match[0], match.index ?? 0));
+  for (const match of text.matchAll(URL_TOKEN)) {
+    const at = match.index ?? 0;
+    componentSpans.push(...componentSpansOf(urlOf(text, at, match[0]), at));
   }
   const secretSpans = secretSpansOf(text, secrets);
   const tagged = [

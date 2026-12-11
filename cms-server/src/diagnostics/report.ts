@@ -61,7 +61,7 @@ export async function diagnosticsOf(
     siteFolder: input.siteFolder,
     homeFolder: homedir(),
   });
-  const shownRemote = remoteForReport(input.remote);
+  const shownRemote = remoteForReport(redactText(input.remote, secrets));
   /**
    * An error as the report shows it: the secrets and the sensitive URL parts are removed from the original text in one
    * pass (redact-text.ts); then the paths are made relative (scrub.ts); last, the text is cut to its first line.

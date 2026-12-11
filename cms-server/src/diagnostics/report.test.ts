@@ -405,6 +405,35 @@ describe('diagnosticsOf', () => {
     );
   });
 
+  it('removes a query with a short punctuation-ending value where Git echoes the remote', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: "fatal: unable to access 'https://host/repo?t=.,;': 403",
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      "fatal: unable to access 'https://host/repo': 403",
+    );
+    expect(body.remote).toBe('https://host/repo');
+  });
+
+  it('masks a known secret that runs from the remote path into its query, in the remote field', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo.git?x=1',
+        secrets: ['repo.git?x=1'],
+      }),
+      OS,
+    );
+    expect(body.remote).toBe('https://host/***');
+  });
+
   it('cuts an error at a carriage return and at the Unicode line and paragraph separators', async () => {
     const status = statusOf({
       build: { state: 'failed', error: 'first\rsecond', failedCommit: null },
