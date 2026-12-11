@@ -35,6 +35,14 @@ export function queryValuesOf(remote: string): string[] {
     .filter((value) => value.length >= 4);
 }
 
+/** The query string of a remote URL with its `?`, as an error can echo it: removed wherever it occurs. Empty for a remote with
+ *  no query or no scheme. */
+export function queryTextOf(remote: string): string[] {
+  if (!SCHEME.test(remote)) return [];
+  const query = /\?[^#]*/.exec(remote)?.[0] ?? '';
+  return query.length > 1 ? [query] : [];
+}
+
 const ABSOLUTE_PATH = /^(?:\/|[a-z]:[\\/]|\\\\)/i;
 
 /** A remote that is a local absolute path and was not made relative by the scrubber: only its last name shows, since

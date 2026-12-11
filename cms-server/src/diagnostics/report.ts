@@ -19,6 +19,7 @@ import { redactText } from './redact-text.ts';
 import {
   credentialsOf,
   hideLocalPath,
+  queryTextOf,
   queryValuesOf,
   remoteForReport,
 } from './remote.ts';
@@ -61,13 +62,17 @@ export async function diagnosticsOf(
     siteFolder: input.siteFolder,
     homeFolder: homedir(),
   });
-  const shownRemote = remoteForReport(redactText(input.remote, secrets));
+  const queries = queryTextOf(input.remote);
+  const shownRemote = remoteForReport(
+    redactText(input.remote, secrets, queries),
+  );
   /**
-   * An error as the report shows it: the secrets and the sensitive URL parts are removed from the original text in one
-   * pass (redact-text.ts); then the paths are made relative (scrub.ts); last, the text is cut to its first line.
+   * An error as the report shows it: the secrets and the sensitive URL parts, the remote's query included, are removed from
+   * the original text in one pass (redact-text.ts); then the paths are made relative (scrub.ts); last, the text is cut to
+   * its first line.
    */
   const lineOf = (text: string): string =>
-    firstLineOf(scrub(redactText(text, secrets)));
+    firstLineOf(scrub(redactText(text, secrets, queries)));
   const [status, bundle] = await Promise.all([
     input.status.snapshot(),
     bundleOf(input.bundle),

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   credentialsOf,
   hideLocalPath,
+  queryTextOf,
   queryValuesOf,
   remoteForReport,
 } from './remote.ts';
@@ -134,6 +135,18 @@ describe('queryValuesOf', () => {
   it('gives nothing without a query, and nothing for a remote with no scheme', () => {
     expect(queryValuesOf('https://host/r.git')).toEqual([]);
     expect(queryValuesOf('git@host:org/r.git?x=abcdef')).toEqual([]);
+  });
+});
+
+describe('queryTextOf', () => {
+  it('gives the query string with its question mark, up to the fragment', () => {
+    expect(queryTextOf('https://host/repo?t=.,;#frag')).toEqual(['?t=.,;']);
+  });
+
+  it('gives nothing for a remote with no query, an empty query or no scheme', () => {
+    expect(queryTextOf('https://host/repo.git')).toEqual([]);
+    expect(queryTextOf('https://host/repo.git?')).toEqual([]);
+    expect(queryTextOf('git@host:org/r.git?x=1')).toEqual([]);
   });
 });
 

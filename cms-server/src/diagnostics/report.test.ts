@@ -423,6 +423,59 @@ describe('diagnosticsOf', () => {
     expect(body.remote).toBe('https://host/repo');
   });
 
+  it('removes the query of a configured remote that Git echoes unquoted, with a punctuation value', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://alice:s3cret-pw@host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: redact(
+              'fatal: unable to access https://alice:s3cret-pw@host/repo?t=.,; 403',
+            ),
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo 403',
+    );
+    expect(JSON.stringify(body)).not.toContain('.,;');
+    expect(JSON.stringify(body)).not.toContain('alice');
+  });
+
+  it('removes the query of a configured remote that an error echoes unquoted and verbatim', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: 'fatal: unable to access https://host/repo?t=.,; 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      'fatal: unable to access https://host/repo 403',
+    );
+  });
+
+  it('keeps the prose punctuation that follows an echoed query of the configured remote', async () => {
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://host/repo?t=.,;',
+        status: statusSource(
+          statusOf({
+            syncError: 'fatal: https://host/repo?t=.,;. Retrying 403',
+          }),
+        ),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe('fatal: https://host/repo. Retrying 403');
+  });
+
   it('masks a known secret that runs from the remote path into its query, in the remote field', async () => {
     const body = await diagnosticsOf(
       inputOf({

@@ -16,17 +16,17 @@ interface Span {
   readonly end: number;
 }
 
-/** The spans of every occurrence of each secret, overlapping occurrences included. An empty secret is skipped. */
-function secretSpansOf(text: string, secrets: readonly string[]): Span[] {
+/** The spans of every occurrence of each value, overlapping occurrences included. An empty value is skipped. */
+function occurrencesOf(text: string, values: readonly string[]): Span[] {
   const spans: Span[] = [];
-  for (const secret of secrets) {
-    if (secret === '') continue;
+  for (const value of values) {
+    if (value === '') continue;
     for (
-      let at = text.indexOf(secret);
+      let at = text.indexOf(value);
       at !== -1;
-      at = text.indexOf(secret, at + 1)
+      at = text.indexOf(value, at + 1)
     ) {
-      spans.push({ start: at, end: at + secret.length });
+      spans.push({ start: at, end: at + value.length });
     }
   }
   return spans;
@@ -65,16 +65,22 @@ function componentSpansOf(url: string, base: number): Span[] {
 }
 
 /**
- * The text with its secrets and the sensitive parts of its URLs removed. A run of overlapping spans is one piece: if it
- * lies inside one URL component, it is removed; if it holds a secret that is not inside a component, it becomes `***`.
+ * The text with its secrets and the sensitive parts of its URLs removed. `queries` are the query strings of the configured
+ * remote, with their `?`: each occurrence is removed as a URL component, whether Git masked the user info or not, and even
+ * where no URL token holds it. A run of overlapping spans is one piece: if it lies inside one component, it is removed; if
+ * it holds a secret that is not inside a component, it becomes `***`.
  */
-export function redactText(text: string, secrets: readonly string[]): string {
-  const componentSpans: Span[] = [];
+export function redactText(
+  text: string,
+  secrets: readonly string[],
+  queries: readonly string[] = [],
+): string {
+  const componentSpans = occurrencesOf(text, queries);
   for (const match of text.matchAll(URL_TOKEN)) {
     const at = match.index ?? 0;
     componentSpans.push(...componentSpansOf(urlOf(text, at, match[0]), at));
   }
-  const secretSpans = secretSpansOf(text, secrets);
+  const secretSpans = occurrencesOf(text, secrets);
   const tagged = [
     ...secretSpans.map((span) => ({ ...span, secret: true })),
     ...componentSpans.map((span) => ({ ...span, secret: false })),

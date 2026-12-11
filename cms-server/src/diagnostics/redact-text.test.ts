@@ -46,6 +46,12 @@ describe('redactText', () => {
     ).toBe('see https://h/r. Next (https://h/s) end.');
   });
 
+  it('removes each occurrence of the remote query, even where no URL token holds it', () => {
+    expect(redactText('https://h/r?t=.,; 403 and ?t=.,;', [], ['?t=.,;'])).toBe(
+      'https://h/r 403 and ',
+    );
+  });
+
   it('masks a known secret that is itself a URL with a query, as one value', () => {
     expect(
       redactText('fetch https://h.example/x?k=sekret-value failed', [
