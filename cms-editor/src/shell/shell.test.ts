@@ -678,6 +678,15 @@ describe('the shell and the frame', () => {
       expect(h.shell.view.value.draftErrors).toStrictEqual([newA, b]);
     });
 
+    it("a discarded draft takes its own Save refusal, and another document's mark stays", async () => {
+      const h = await started();
+      const a = saveError('blog/a', ['image']);
+      const b = saveError('blog/b', ['image']);
+      h.shell.saveRefused([a, b]);
+      h.shell.draftDiscarded('blog/a');
+      expect(h.shell.view.value.draftErrors).toStrictEqual([b]);
+    });
+
     it('a render refusal and a Save refusal are marked together, and a clean render clears only the render one', async () => {
       const h = await started();
       const renderRefusal = saveError('blog/a', ['title']);

@@ -59,6 +59,8 @@ export function createSaveWorkflow(deps: {
   readonly persist: (key: string) => void;
   readonly refresh: () => Promise<void>;
   readonly resolved?: (key: string) => void;
+  /** A conflicted draft was discarded: called when the discard commits, so writes made before it are dropped (3.5h). */
+  readonly discarded?: (key: string) => void;
 }): SaveWorkflow {
   const busy = signal(false);
   const messages = signal<readonly Message[]>([]);
@@ -124,7 +126,10 @@ export function createSaveWorkflow(deps: {
           value = answer.body.value;
         }
         deps.store.saved(key, revision, value);
-        if (choice === 'discard') deps.store.discard(key);
+        if (choice === 'discard') {
+          deps.store.discard(key);
+          deps.discarded?.(key);
+        }
         deps.persist(key);
         conflicts.value = conflicts.peek().filter((item) => item.key !== key);
         deps.resolved?.(key);

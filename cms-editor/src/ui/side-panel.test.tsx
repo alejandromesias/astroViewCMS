@@ -2,7 +2,27 @@
 import { render } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '../strings/en.ts';
-import { SidePanel } from './side-panel.tsx';
+import { SidePanel, sidePanelDocuments } from './side-panel.tsx';
+
+describe('sidePanelDocuments', () => {
+  it('lists a dirty document the failed render did not read', () => {
+    expect(sidePanelDocuments([], ['landing/product'])).toStrictEqual([
+      'landing/product',
+    ]);
+  });
+
+  it('keeps the render order and appends each unread dirty document once', () => {
+    expect(
+      sidePanelDocuments(['blog/a', 'blog/b'], ['blog/b', 'blog/c', 'blog/c']),
+    ).toStrictEqual(['blog/a', 'blog/b', 'blog/c']);
+  });
+
+  it('lists no document twice when the render read the dirty one', () => {
+    expect(sidePanelDocuments(['blog/a'], ['blog/a'])).toStrictEqual([
+      'blog/a',
+    ]);
+  });
+});
 
 describe('SidePanel', () => {
   it('says the page reads no documents when the render read none', () => {
@@ -54,5 +74,30 @@ describe('SidePanel', () => {
     expect(buttons).toHaveLength(2);
     (buttons[1] as HTMLButtonElement).click();
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('blog/blog-1');
+  });
+
+  it('shows a discard control on a dirty document that the render did not read', () => {
+    const root = document.createElement('div');
+    const onDiscardDraft = vi.fn();
+    render(
+      <SidePanel
+        documents={['blog/a']}
+        dirtyDocuments={['blog/b']}
+        strings={en}
+        onOpen={vi.fn()}
+        onDiscardDraft={onDiscardDraft}
+      />,
+      root,
+    );
+    const items = [...root.querySelectorAll('li')];
+    expect(items.map((item) => item.dataset.key)).toStrictEqual([
+      'blog/a',
+      'blog/b',
+    ]);
+    const discard = items[1]?.querySelector('button:last-child');
+    expect(discard?.textContent).toBe(en.discardDraft);
+    (discard as HTMLButtonElement).click();
+    expect(onDiscardDraft).toHaveBeenCalledExactlyOnceWith('blog/b');
+    expect(items[0]?.querySelectorAll('button')).toHaveLength(1);
   });
 });

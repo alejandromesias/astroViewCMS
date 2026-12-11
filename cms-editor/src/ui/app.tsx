@@ -4,6 +4,7 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { changeMessage } from '../api/messages.ts';
 import type { DocumentSession } from '../model/document-session.ts';
+import type { DraftStore } from '../model/draft-store.ts';
 import type { DraftPersister } from '../model/persist.ts';
 import type { DraftRestoration } from '../model/restore-drafts.ts';
 import type { SaveWorkflow } from '../model/save-workflow.ts';
@@ -25,6 +26,8 @@ export interface AppProps {
   readonly workflow?: SaveWorkflow;
   readonly restoration?: DraftRestoration;
   readonly persistence?: DraftPersister['status'];
+  /** The drafts of the documents: the side panel lists the dirty ones even when the render failed (3.5h). */
+  readonly drafts?: Pick<DraftStore, 'dirtyKeysChanged' | 'discard'>;
 }
 
 export function App({
@@ -36,6 +39,7 @@ export function App({
   workflow,
   restoration,
   persistence,
+  drafts,
 }: AppProps) {
   const view = shell.view.value;
   if (view.originOnly)
@@ -157,12 +161,33 @@ export function App({
       )}
       <SidePanel
         documents={view.documents}
+        dirtyDocuments={drafts?.dirtyKeysChanged().value ?? []}
         strings={strings}
         onOpen={(key) => {
           if (restoration === undefined || restoration.ready.value) {
             shell.noteOpened(key);
             void session.open(key);
           }
+        }}
+        onDiscardDraft={(key) => {
+          if (workflow?.busy.peek()) return;
+          // A conflicted draft is discarded by the save workflow, which also clears its conflict (3.5a).
+          if (workflow?.conflicts.peek().some((item) => item.key === key)) {
+            // The workflow drops the conflict only when the discard succeeds; its Save marks go only then (3.5h).
+            void workflow.resolve(key, 'discard').then(() => {
+              if (!workflow.conflicts.peek().some((item) => item.key === key))
+                shell.draftDiscarded(key);
+            });
+            return;
+          }
+          // Writes made for the open document before this discard, such as an upload in flight, are dropped (Codex P2, 3.5h).
+          session.discarded?.(key);
+          drafts?.discard(key);
+          restoration?.discard(key);
+          session.resolved?.(key);
+          shell.draftsChanged();
+          shell.draftDiscarded(key);
+          workflow?.changed();
         }}
       />
       <Frame view={view} shell={shell} strings={strings} />

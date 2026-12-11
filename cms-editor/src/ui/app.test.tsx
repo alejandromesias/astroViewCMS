@@ -38,6 +38,7 @@ function shellWith(view: ShellView) {
     saveRefused: vi.fn(),
     saveAccepted: vi.fn(),
     documentEdited: vi.fn(),
+    draftDiscarded: vi.fn(),
     noteOpened: vi.fn(),
     start: () => () => undefined,
     frameLoaded: vi.fn(),
@@ -522,6 +523,179 @@ describe('App', () => {
     });
     root.querySelector<HTMLButtonElement>('li button')?.click();
     expect(session.open).toHaveBeenCalledExactlyOnceWith('blog/a');
+  });
+
+  it('lists a dirty document the render did not read, and discards its draft from the side panel', () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const restoration = {
+      ready: signal(true),
+      pending: signal(false),
+      errors: signal([]),
+      missing: signal([]),
+      restore: vi.fn(async () => undefined),
+      discard: vi.fn(),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        restoration={restoration}
+        session={sessionStub()}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const item = root.querySelector('aside li[data-key="landing/product"]');
+    expect(item?.textContent).toBe(`landing/product${en.discardDraft}`);
+    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    expect(drafts.dirtyKeys()).toEqual([]);
+    expect(restoration.discard).toHaveBeenCalledExactlyOnceWith(
+      'landing/product',
+    );
+    expect(shell.draftsChanged).toHaveBeenCalledOnce();
+  });
+
+  it('lists a document that becomes dirty after the first render', async () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        session={sessionStub()}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    drafts.open('blog/a', { revision: 'r', value: { title: 'A' } });
+    drafts.set('blog/a', ['title'], 'B');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const item = root.querySelector('aside li[data-key="blog/a"]');
+    expect(item?.textContent).toBe(`blog/a${en.discardDraft}`);
+  });
+
+  it('discards a conflicted draft through the save workflow', () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const restoration = {
+      ready: signal(true),
+      pending: signal(false),
+      errors: signal([]),
+      missing: signal([]),
+      restore: vi.fn(async () => undefined),
+      discard: vi.fn(),
+    };
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: drafts,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const resolve = vi.fn(async () => undefined);
+    const workflow = {
+      ...base,
+      resolve,
+      conflicts: signal([{ key: 'landing/product', revision: 'r', value: {} }]),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        restoration={restoration}
+        workflow={workflow}
+        session={sessionStub()}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const item = root.querySelector('aside li[data-key="landing/product"]');
+    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    expect(resolve.mock.calls).toEqual([['landing/product', 'discard']]);
+    expect(restoration.discard).not.toHaveBeenCalled();
+    expect(shell.draftDiscarded).not.toHaveBeenCalled();
+  });
+
+  it("clears a conflicted draft's Save marks only once the discard succeeds", async () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const base = createSaveWorkflow({
+      fetchImpl: async () => Response.json({}),
+      store: drafts,
+      ready: signal(true),
+      persist: vi.fn(),
+      refresh: vi.fn(async () => undefined),
+    });
+    const conflicts = signal([
+      { key: 'landing/product', revision: 'r', value: {} },
+    ]);
+    const workflow = {
+      ...base,
+      conflicts,
+      resolve: vi.fn(async () => {
+        conflicts.value = [];
+      }),
+    };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        workflow={workflow}
+        session={sessionStub()}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const item = root.querySelector('aside li[data-key="landing/product"]');
+    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(workflow.resolve).toHaveBeenCalledWith('landing/product', 'discard');
+    expect(shell.draftDiscarded).toHaveBeenCalledWith('landing/product');
+  });
+
+  it('tells the session of a discard, so an upload started before it cannot write back', () => {
+    const drafts = createDraftStore();
+    drafts.open('landing/product', { revision: 'r', value: { title: 'A' } });
+    drafts.set('landing/product', ['title'], 'B');
+    const { shell } = shellWith(EMPTY);
+    const discarded = vi.fn();
+    const session = { ...sessionStub(), discarded };
+    const root = document.createElement('div');
+    render(
+      <App
+        shell={shell}
+        drafts={drafts}
+        session={session}
+        services={servicesStub()}
+        siteName={signal('site')}
+        strings={en}
+      />,
+      root,
+    );
+    const item = root.querySelector('aside li[data-key="landing/product"]');
+    [...(item?.querySelectorAll('button') ?? [])][1]?.click();
+    expect(discarded).toHaveBeenCalledWith('landing/product');
   });
 
   it('shows its one message alone on another origin', async () => {

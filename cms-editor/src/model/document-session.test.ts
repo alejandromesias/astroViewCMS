@@ -88,8 +88,14 @@ function fakeFetch(answers: Record<string, Response> = {}) {
 function sessionWith(fetchImpl: ReturnType<typeof fakeFetch>) {
   const store = createDraftStore();
   const changed = vi.fn();
-  const session = createDocumentSession({ fetchImpl, store, changed });
-  return { session, store, changed };
+  const persistDraft = vi.fn();
+  const session = createDocumentSession({
+    fetchImpl,
+    store,
+    changed,
+    persistDraft,
+  });
+  return { session, store, changed, persistDraft };
 }
 
 describe('createDocumentSession.write (3.5d)', () => {
@@ -380,5 +386,18 @@ describe('createDocumentSession.write', () => {
     await session.open('data:src/config.json');
     expect(session.write(['site'], 'changed', before)).toBe(false);
     expect(store.entry('data:src/config.json')?.peek().dirty).toBe(false);
+  });
+
+  it('keeps a deferred write made before the discard from dirtying or persisting the document (3.5h)', async () => {
+    const { session, store, changed, persistDraft } = sessionWith(fakeFetch());
+    await session.open('blog/a');
+    const started = session.current.peek()?.generation;
+    session.discarded?.('blog/a');
+    const persisted = persistDraft.mock.calls.length;
+    const changes = changed.mock.calls.length;
+    expect(session.write(['data', 'title'], 'Late', started)).toBe(false);
+    expect(store.entry('blog/a')?.peek().dirty).toBe(false);
+    expect(persistDraft.mock.calls.length).toBe(persisted);
+    expect(changed.mock.calls.length).toBe(changes);
   });
 });
