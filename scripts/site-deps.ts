@@ -20,8 +20,8 @@ const PATH_SPEC = /^[.\\/~]/;
 const SCHEME_SPEC = /^[a-z][a-z0-9+.-]+:/i;
 /** The scp-like form `user@host:path` (`git@github.com:u/r.git`), which is git. */
 const SCP_SPEC = /^[^/\\]+@[^/\\]+:/;
-/** The GitHub shorthand `owner/repo` (or `@scope/name`), with an optional `#ref`. npm reads it as git, or as a registry name. */
-const SHORTHAND_SPEC = /^@?[a-z0-9._~-]+\/[a-z0-9._~-]+(?:#.*)?$/i;
+/** The GitHub shorthand `owner/repo`, with an optional `#ref`. npm reads it as git. A leading `@` is not shorthand: `@scope/name` is a folder. */
+const SHORTHAND_SPEC = /^[a-z0-9._~-]+\/[a-z0-9._~-]+(?:#.*)?$/i;
 /** A bare tarball file name (no folder), which npm reads as a local file. */
 const BARE_TARBALL_SPEC = /^[^/\\:]+\.(?:tgz|tar|tar\.gz)$/i;
 

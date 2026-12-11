@@ -368,6 +368,25 @@ describe('diagnosticsOf', () => {
     expect(JSON.stringify(body)).not.toContain('alice');
   });
 
+  it('removes a URL query even when the configured user name is the scheme word (overlapping secrets)', async () => {
+    // The user name "https" occurs as the scheme of the echoed URL. Both the secret and the query must go.
+    const gitEcho = redact(
+      "fatal: unable to access 'https://https:secretpw@host/repo.git?t=abc': 403",
+    );
+    const body = await diagnosticsOf(
+      inputOf({
+        remote: 'https://https:secretpw@host/repo.git?t=abc',
+        status: statusSource(statusOf({ syncError: gitEcho })),
+      }),
+      OS,
+    );
+    expect(body.errors.sync).toBe(
+      "fatal: unable to access '***://host/repo.git': 403",
+    );
+    expect(JSON.stringify(body)).not.toContain('t=abc');
+    expect(JSON.stringify(body)).not.toContain('secretpw');
+  });
+
   it('removes a short query value with an apostrophe, where Git echoes the configured remote', async () => {
     const gitEcho = redact(
       "fatal: unable to access 'https://alice:s3cret-pw@host/repo?t=a'b': 403",

@@ -15,6 +15,7 @@ import type {
 } from 'cms-contract';
 import type { BundleRef, BundleSource } from '../bundle/source.ts';
 import type { StatusSource } from '../preview/status.ts';
+import { redactText } from './redact-text.ts';
 import {
   credentialsOf,
   hideLocalPath,
@@ -50,33 +51,23 @@ export async function diagnosticsOf(
   input: DiagnosticsInput,
   os: OsInfo = osInfoOf(),
 ): Promise<DiagnosticsBody> {
+  const secrets = [
+    ...input.secrets,
+    ...credentialsOf(input.remote),
+    ...queryValuesOf(input.remote),
+  ];
   const scrub = scrubberOf({
-    secrets: [
-      ...input.secrets,
-      ...credentialsOf(input.remote),
-      ...queryValuesOf(input.remote),
-    ],
+    secrets,
     siteFolder: input.siteFolder,
     homeFolder: homedir(),
   });
   const shownRemote = remoteForReport(input.remote);
   /**
-   * Every URL in a text: from its scheme to the last character before the punctuation that follows it. An apostrophe
-   * inside a URL belongs to it (`'https://h/r?t=a'b': 403` is one URL, `a'b`). Git's own redaction has already turned
-   * `user:secret@` into `***@` before the text gets here.
-   */
-  const URL_IN_TEXT = /[a-z][a-z0-9+.-]*:\/\/[^\s"`<>]*[^\s"`<>:.,;')]/gi;
-  /**
-   * An error as the report shows it, in this order. First the exact values are scrubbed from the original text, so a known
-   * secret is removed whole (even one that is itself a URL with a query). Then every URL left in the text loses its user
-   * info, query and fragment, which also hides a short query value that Git's redactor let through. Last, the text is cut
-   * to its first line. The remote's own URL becomes the remote as the report shows it; the scrub already covers its
-   * credentials and long query values.
+   * An error as the report shows it: the secrets and the sensitive URL parts are removed from the original text in one
+   * pass (redact-text.ts); then the paths are made relative (scrub.ts); last, the text is cut to its first line.
    */
   const lineOf = (text: string): string =>
-    firstLineOf(
-      scrub(text).replace(URL_IN_TEXT, (url) => remoteForReport(url)),
-    );
+    firstLineOf(scrub(redactText(text, secrets)));
   const [status, bundle] = await Promise.all([
     input.status.snapshot(),
     bundleOf(input.bundle),

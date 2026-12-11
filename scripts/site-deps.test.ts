@@ -254,6 +254,7 @@ describe('isLocalSpec', () => {
     'file:///C:/vendor/pkg',
     'git+file:///repo/x',
     'C:vendor',
+    '@scope/pkg',
   ])('treats %s as local, as npm does', (spec) => {
     expect(isLocalSpec(spec)).toBe(true);
   });
@@ -261,8 +262,8 @@ describe('isLocalSpec', () => {
   it.each([
     '^1.2.3',
     'latest',
-    '@scope/pkg',
     'npm:other@^1.0.0',
+    'npm:@scope/pkg',
     'NPM:@scope/pkg@1',
     'git+https:example.com/owner/repo',
     'git+https://example.com/a/b.git#v1',
