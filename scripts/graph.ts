@@ -55,7 +55,7 @@ const deps = dedupeEdges(cruise(`-T text ${PACKAGES}`), '→');
 
 const html = `<!doctype html>
 <meta charset="utf-8">
-<title>astroViewCMS module graph</title>
+<title>AnangkeCMS module graph</title>
 <style>
   body { font: 14px system-ui, sans-serif; margin: 2rem; }
   pre.mermaid { overflow: auto; }

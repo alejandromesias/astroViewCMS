@@ -2,7 +2,7 @@
 
 Written 2026-12-05 by the architect, after `phase-2-closed` (`684f65b`, record `4fc86a5`). It turns [PHASE-3-DESIGN.md](../Designs/PHASE-3-DESIGN.md) into tasks and waves.
 
-**Status: approved by the user, 2026-12-05,** with the decisions of section 3. Wave 15 is closed; wave 16 is next. **Review amendments (2026-12-05):** a review before wave 15 fixed gaps in the tasks below; each fixed place is marked *(review amendment)*. Task 3.8c is new (the license fields, D34).
+**Renamed 2026-12-11: the project is now AnangkeCMS (`github.com/alezias/AnangkeCMS`, task 3.9r); earlier records below keep the old name, astroViewCMS, where they say what was done at the time.** **Status: approved by the user, 2026-12-05,** with the decisions of section 3. Wave 15 is closed; wave 16 is next. **Review amendments (2026-12-05):** a review before wave 15 fixed gaps in the tasks below; each fixed place is marked *(review amendment)*. Task 3.8c is new (the license fields, D34).
 
 ## 1. Goal and done-when
 

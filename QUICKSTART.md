@@ -1,6 +1,6 @@
 # Quick start
 
-This runs the astroViewCMS editor on the sample site, on your machine, in one command. Then it shows how to use it on your own site, how to report a problem, and what is known to be missing.
+This runs the AnangkeCMS editor on the sample site, on your machine, in one command. Then it shows how to use it on your own site, how to report a problem, and what is known to be missing.
 
 The project is in an **alpha**: it runs, and it is missing things. Read [Known issues](#known-issues) before you judge it.
 

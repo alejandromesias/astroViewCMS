@@ -312,7 +312,7 @@ describe('run', () => {
           },
           cmsOrigin: CMS_ORIGIN,
           // The actor is git.author, and the report and the site answer the versions read at start (3.3b).
-          actor: { name: 'astroViewCMS', email: 'cms@localhost' },
+          actor: { name: 'AnangkeCMS', email: 'cms@localhost' },
           site: {
             site: 'sample-site',
             previewOrigin: PREVIEW_ORIGIN,

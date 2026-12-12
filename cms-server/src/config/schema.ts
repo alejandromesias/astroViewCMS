@@ -140,7 +140,7 @@ const CmsConfigSchema = z
     collections: collections.default({}),
     git: z
       .strictObject({
-        author: z.string().min(1).default('astroViewCMS <cms@localhost>'),
+        author: z.string().min(1).default('AnangkeCMS <cms@localhost>'),
       })
       .prefault({}),
   })

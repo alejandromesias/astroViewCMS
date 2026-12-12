@@ -1,6 +1,6 @@
 # gitleaks config: scanned by .githooks/pre-commit (staged changes) and by hand (`gitleaks git .`).
 # Default rules plus the allowlist below; see DOCS/Guidelines/QUALITY-TOOLING.md.
-title = "astroViewCMS"
+title = "AnangkeCMS"
 
 [extend]
 useDefault = true

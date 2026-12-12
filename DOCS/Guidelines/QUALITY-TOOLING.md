@@ -7,7 +7,7 @@ set up is in [QUALITY-TOOLING-PLAN.md](../Historic/QUALITY-TOOLING-PLAN.md).
 
 ## The project in one paragraph
 
-`astroViewCMS` is the preview side of a CMS built on Astro. A visual editor
+`AnangkeCMS` is the preview side of a CMS built on Astro. A visual editor
 sends a page's draft content to the **preview render server**, which renders
 the real site with that draft in memory (nothing is written to disk) and
 returns HTML. A small client script, the **bridge**, runs inside the previewed
@@ -28,7 +28,7 @@ whether the tests themselves are good enough.
 
 ## How to use this document
 
-Run everything from the repo root `astroViewCMS/` unless a command says
+Run everything from the repo root `AnangkeCMS/` unless a command says
 otherwise. Times are measured on the dev machine. To run every check at once,
 use `npm run check` (see [Running everything](#running-everything)). If an
 `npx` or `npm run` wrapper garbles output, call the binary directly

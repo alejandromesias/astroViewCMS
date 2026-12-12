@@ -45,7 +45,7 @@ describe('loadConfig', () => {
         media: { folder: 'src/assets/uploads' },
         syncIntervalSeconds: 60,
         collections: {},
-        git: { author: 'astroViewCMS <cms@localhost>' },
+        git: { author: 'AnangkeCMS <cms@localhost>' },
       });
     } finally {
       await rm(dir, { recursive: true, force: true });

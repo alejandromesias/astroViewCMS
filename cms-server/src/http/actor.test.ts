@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { type Actor, actorMiddleware } from './actor.ts';
 
-const AUTHOR: Actor = { name: 'astroViewCMS', email: 'cms@localhost' };
+const AUTHOR: Actor = { name: 'AnangkeCMS', email: 'cms@localhost' };
 
 /** An app whose only route answers the actor its handler reads. `middleware` is the seam, or none. */
 function appReading(middleware?: Actor): Hono {
@@ -17,7 +17,7 @@ describe('actorMiddleware', () => {
     const response = await appReading(AUTHOR).request('/who');
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({
-      actor: { name: 'astroViewCMS', email: 'cms@localhost' },
+      actor: { name: 'AnangkeCMS', email: 'cms@localhost' },
     });
   });
 

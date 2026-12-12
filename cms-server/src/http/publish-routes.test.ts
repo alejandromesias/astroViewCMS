@@ -35,7 +35,7 @@ describe('POST /api/publish', () => {
     expect((await post(app)).status).toBe(200);
     expect(publish).toHaveBeenCalledTimes(1);
     expect(publish).toHaveBeenCalledWith({
-      name: 'astroViewCMS',
+      name: 'AnangkeCMS',
       email: 'cms@localhost',
     });
   });
