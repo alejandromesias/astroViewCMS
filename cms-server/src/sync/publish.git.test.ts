@@ -342,7 +342,7 @@ describe('publish against a bare remote (R3)', () => {
           'origin/main',
         ])
       ).trim(),
-    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+    ).toBe('Ada Lovelace <ada@example.test>|AnangkeCMS <cms@localhost>');
   });
 
   it('makes one commit on the remote for two saves of two documents, and cms/work moves to it', async () => {
@@ -392,7 +392,7 @@ describe('publish against a bare remote (R3)', () => {
       (
         await git(rig.remote, ['log', '-1', '--format=%an <%ae>', 'main'])
       ).trim(),
-    ).toBe('astroViewCMS <cms@localhost>');
+    ).toBe('AnangkeCMS <cms@localhost>');
   });
 
   it('keeps a developer’s change to another document: the publish sits on top of it', async () => {

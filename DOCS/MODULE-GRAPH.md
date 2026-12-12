@@ -34,7 +34,7 @@ Run 2026-10-31 over `preview-render-server/src` and `preview-protocol/src`.
 
 ## How to re-run
 
-From `astroViewCMS/`:
+From `AnangkeCMS/`:
 
 ```sh
 npm run graph                                                # diagrams and edge list in reports/graph/

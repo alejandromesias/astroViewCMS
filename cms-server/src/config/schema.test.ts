@@ -53,7 +53,7 @@ describe('parseConfig defaults', () => {
       media: { folder: 'src/assets/uploads' },
       syncIntervalSeconds: 60,
       collections: {},
-      git: { author: 'astroViewCMS <cms@localhost>' },
+      git: { author: 'AnangkeCMS <cms@localhost>' },
     });
   });
 

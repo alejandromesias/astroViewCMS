@@ -34,7 +34,7 @@ function git(cwd: string, args: string[]): string {
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'avc-wt-'));
-  main = join(root, 'astroViewCMS');
+  main = join(root, 'AnangkeCMS');
   mkdirSync(join(main, 'node_modules', 'left-pad'), { recursive: true });
   writeFileSync(
     join(main, 'node_modules', 'left-pad', 'index.js'),

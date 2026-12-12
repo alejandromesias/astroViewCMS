@@ -1,6 +1,6 @@
 # Origin
 
-This is the sample site of astroViewCMS, a stand-in for a real customer site.
+This is the sample site of AnangkeCMS, a stand-in for a real customer site.
 It is a copy of [themefisher/bigspring-light-astro](https://github.com/themefisher/bigspring-light-astro)
 at commit `4b40e8e` (2026-06-27), MIT licensed (see `LICENSE`).
 

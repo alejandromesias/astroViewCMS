@@ -113,7 +113,7 @@ export const MEDIA: MediaFiles = {
 export const MEDIA_CONFIG = { folder: 'src/assets/uploads' } as const;
 
 /** The author of the test saves and publishes: the identity a test expects in a commit (3.3b). */
-export const AUTHOR = { name: 'astroViewCMS', email: 'cms@localhost' } as const;
+export const AUTHOR = { name: 'AnangkeCMS', email: 'cms@localhost' } as const;
 
 /** A SaveContext with spies and no changes. The overrides replace any field. */
 export function saveContext(overrides: Partial<SaveContext> = {}): SaveContext {

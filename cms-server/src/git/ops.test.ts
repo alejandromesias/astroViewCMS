@@ -184,7 +184,7 @@ describe('openRepo: the author of a commit (3.3b)', () => {
           sha ?? '',
         ])
       ).trim(),
-    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+    ).toBe('Ada Lovelace <ada@example.test>|AnangkeCMS <cms@localhost>');
   });
 
   it('builds a publish commit with the author it is given, and keeps the clone identity as the committer', async () => {
@@ -204,7 +204,7 @@ describe('openRepo: the author of a commit (3.3b)', () => {
           commit ?? '',
         ])
       ).trim(),
-    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+    ).toBe('Ada Lovelace <ada@example.test>|AnangkeCMS <cms@localhost>');
   });
 });
 
@@ -2343,7 +2343,7 @@ describe('openRepo: publish primitives (2.10d)', () => {
       await expect(
         git(dir, ['log', '-1', '--format=%an|%ae|%cn|%ce|%B', commit]),
       ).resolves.toBe(
-        `astroViewCMS|cms@localhost|astroViewCMS|cms@localhost|${MESSAGE}\n\n`,
+        `AnangkeCMS|cms@localhost|AnangkeCMS|cms@localhost|${MESSAGE}\n\n`,
       );
     });
 

@@ -505,7 +505,7 @@ limit.
 
 ## One shared copy of Astro
 
-`astroViewCMS/` is an npm workspace (`preview-protocol`,
+`AnangkeCMS/` is an npm workspace (`preview-protocol`,
 `preview-render-server`, `sample-site`). npm installs one `astro` in the root
 `node_modules`. `build.ts`, the site's components and the built server all use
 it, so there is never a second instance. Per-site copies and isolation
@@ -654,7 +654,7 @@ Logged with the follow-ups in WORKPLAN-PHASE-0-1.md, task 1.8a (loose ends table
 ## Running it
 
 ```sh
-cd astroViewCMS && npm install      # once: workspace install
+cd AnangkeCMS && npm install      # once: workspace install
 cd preview-render-server
 npm run build:sample                # preview build of sample-site (--dev: adds /__dev/memory)
 npm run start:sample                # http://localhost:4401 (PREVIEW_INSECURE=1: no gate, local only)

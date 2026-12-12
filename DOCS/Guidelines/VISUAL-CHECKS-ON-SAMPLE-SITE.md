@@ -8,7 +8,7 @@
 Working notes, written while doing WORKPLAN-PHASE-0-1.md task 0.3. Every addition was smoke-tested with
 `astro build` in `sample-site/` (page count noted per step).
 
-Start the site: `cd astroViewCMS/sample-site && npm run dev` (open the printed
+Start the site: `cd AnangkeCMS/sample-site && npm run dev` (open the printed
 URL, usually http://localhost:4321).
 
 ## 1. Authors collection, `reference('authors')`, `image()` avatars

@@ -89,7 +89,7 @@ the site.
 
 ## Run
 
-`astroViewCMS/` is an npm workspace: the site and this server share one copy
+`AnangkeCMS/` is an npm workspace: the site and this server share one copy
 of `astro`. Run `npm install` there first.
 
 ```sh

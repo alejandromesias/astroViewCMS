@@ -28,7 +28,7 @@ The file's default export is the config. Unknown keys are an error, so a typo fa
 | `media.folder` | no | `src/assets/uploads` | Where uploaded images go, inside the site. |
 | `syncIntervalSeconds` | no | `60` | Seconds between syncs with the remote, while an editor session is open (a session lasts five minutes). At most 299. |
 | `collections` | no | `{}` | Per collection: `{ newEntryFormat?: "json" \| "md" \| "mdx" \| "yaml" }`. |
-| `git.author` | no | `astroViewCMS <cms@localhost>` | The commit identity, in the form `Name <email>`. |
+| `git.author` | no | `AnangkeCMS <cms@localhost>` | The commit identity, in the form `Name <email>`. |
 
 ## 3. Git access
 

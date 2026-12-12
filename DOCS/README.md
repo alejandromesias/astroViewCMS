@@ -1,4 +1,4 @@
-# astroViewCMS docs
+# AnangkeCMS docs
 
 Start here. This page maps the documents, says which one is the authority,
 and holds the working rules and commands that apply to every phase.
@@ -188,7 +188,7 @@ only.
 ## 5. Running things
 
 ```sh
-cd astroViewCMS && npm install      # once: workspace install
+cd AnangkeCMS && npm install      # once: workspace install
 cd preview-render-server
 npm run build:sample   # preview build of sample-site (--dev adds /__dev/memory; ~10 s warm)
 npm run start:sample   # http://localhost:4401, no gate (PREVIEW_INSECURE=1): local only

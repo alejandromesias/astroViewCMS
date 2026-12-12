@@ -344,7 +344,7 @@ describe('PUT /api/changes', () => {
       (
         await git(state.repoDir, ['log', '-1', '--format=%an <%ae>|%cn <%ce>'])
       ).trim(),
-    ).toBe('Ada Lovelace <ada@example.test>|astroViewCMS <cms@localhost>');
+    ).toBe('Ada Lovelace <ada@example.test>|AnangkeCMS <cms@localhost>');
   });
 
   it('calls onCommit once for a committed save, and not for a refused one (2.12d-3)', async () => {

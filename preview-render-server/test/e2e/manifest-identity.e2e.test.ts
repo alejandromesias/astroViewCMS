@@ -19,7 +19,7 @@ describe('the sample-site manifests of a build', () => {
   it('writes a bundle.json the contract accepts, for the protocol this build speaks', () => {
     const bundle = bundleJsonSchema.parse(read('bundle.json'));
     expect(bundle.protocolVersion).toBe(PROTOCOL_VERSION);
-    // The site sits inside the astroViewCMS git checkout, so it has a commit.
+    // The site sits inside the AnangkeCMS git checkout, so it has a commit.
     expect(bundle.siteCommit).toMatch(/^[0-9a-f]{40}$/);
   });
 
