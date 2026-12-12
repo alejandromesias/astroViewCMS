@@ -4,9 +4,17 @@
   font-family: system-ui, sans-serif;
   /* One accent, for the everyday action and the focus ring. */
   --accent: #1d5c63;
+  /* The focus ring needs 3:1 against the page: the accent does on light (7.6:1) and not on dark (2.5:1). */
+  --focus: #1d5c63;
   /* A narrow desktop: the site is shown this wide, and a smaller window scrolls it rather than squeezing it. */
   --preview-width: 64rem;
   --rule: color-mix(in srgb, CanvasText 15%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --focus: #8fd0d8;
+  }
 }
 
 body {
@@ -33,6 +41,8 @@ main {
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
+  /* A focused field scrolls clear of the sticky Save bar above it. */
+  scroll-padding-top: 8rem;
   padding: 1rem;
   border-right: 1px solid var(--rule);
 }
@@ -178,7 +188,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -287,7 +297,8 @@ footer p[data-level="ok"] {
   object-fit: cover;
 }
 
-/* A narrow window: one column, the panes flow down the page and the page scrolls instead. */
+/* A narrow window: one column, the editing pane then the preview, and the page scrolls down. The preview keeps its own
+   height and scrolls sideways inside its pane, so panning the 1024 px site never moves the editor or the status bar. */
 @media (max-width: 60rem) {
   main {
     grid-template-columns: 1fr;
@@ -301,6 +312,8 @@ footer p[data-level="ok"] {
   }
 
   .preview-pane {
-    overflow: visible;
+    height: 80vh;
+    min-height: 24rem;
+    overflow: auto;
   }
 }
