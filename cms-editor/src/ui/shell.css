@@ -2,6 +2,11 @@
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
+  /* One accent, for the everyday action and the focus ring. */
+  --accent: #1d5c63;
+  /* A narrow desktop: the site is shown this wide, and a smaller window scrolls it rather than squeezing it. */
+  --preview-width: 64rem;
+  --rule: color-mix(in srgb, CanvasText 15%, transparent);
 }
 
 body {
@@ -10,29 +15,79 @@ body {
   color: CanvasText;
 }
 
+/* Two panes side by side, filling the window: the editing pane on the left, the preview on the right (3.9r layout). */
 main {
   display: grid;
-  grid-template-columns: minmax(12rem, 18rem) 1fr;
-  grid-template-rows: auto 1fr auto;
-  gap: 0.5rem 1rem;
-  min-height: 100vh;
-  padding: 1rem;
+  grid-template-columns: minmax(22rem, 26rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100vh;
   box-sizing: border-box;
 }
 
-main > h1 {
-  grid-column: 1 / -1;
+.editor-pane {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  /* Without this the sticky bar, a scroll container, is sized to nothing when the form is taller than the pane. */
+  grid-auto-rows: max-content;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 1rem;
+  border-right: 1px solid var(--rule);
+}
+
+.editor-pane h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.editor-pane aside h2 {
+  margin-bottom: 0.5rem;
+}
+
+.editor-pane > h1 {
   margin: 0;
   font-size: 1.25rem;
 }
 
-main > p[data-testid="site-name"] {
-  grid-column: 1 / -1;
+.editor-pane > p[data-testid="site-name"] {
   margin: 0;
 }
 
+/* Save and Publish stay in view while the form scrolls under them. */
+.editor-pane > section[aria-label] {
+  position: sticky;
+  top: -1rem;
+  z-index: 1;
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 0.5rem 0;
+  background: Canvas;
+}
+
+.editor-pane > section[aria-label] ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.save-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.save-actions > button {
+  flex: 1 1 0;
+}
+
+.save-actions > button:first-child {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
 aside {
-  overflow: auto;
+  min-width: 0;
 }
 
 aside h2 {
@@ -40,7 +95,24 @@ aside h2 {
 }
 
 aside ul {
-  padding-left: 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+aside li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+aside li > button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 section[aria-label] {
@@ -50,10 +122,64 @@ section[aria-label] {
   min-width: 0;
 }
 
+/* The preview pane: its messages and Reload on top, the site under them at a fixed desktop width. */
+.preview-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.preview-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+.preview-tools > p {
+  margin: 0;
+}
+
 iframe {
-  width: 100%;
-  min-height: 70vh;
-  border: 1px solid GrayText;
+  flex: 1 1 auto;
+  width: var(--preview-width);
+  min-width: var(--preview-width);
+  min-height: 0;
+  background: Canvas;
+  border: 1px solid var(--rule);
+}
+
+/* Controls: a clear target size, a visible focus ring, and a disabled state that is dimmed and not clickable. */
+button {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.9rem;
+  font: inherit;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: CanvasText;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 footer {
@@ -62,6 +188,8 @@ footer {
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
   align-items: baseline;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--rule);
 }
 
 footer ul {
@@ -82,9 +210,8 @@ footer p[data-level="ok"] {
   margin: 0;
 }
 
-/* The form of the open document (WORKPLAN 3.4a): under the frame, across both columns. */
-main > .form {
-  grid-column: 1 / -1;
+/* The form of the open document (WORKPLAN 3.4a): under the documents, in the editing pane. */
+.editor-pane > .form {
   display: grid;
   gap: 0.75rem;
   align-content: start;
@@ -113,11 +240,18 @@ main > .form {
   gap: 0.25rem;
 }
 
-.field input,
+.field input:not([type="checkbox"]):not([type="radio"]),
 .field textarea,
 .field select {
   font: inherit;
-  max-width: 40rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid color-mix(in srgb, CanvasText 40%, transparent);
+  border-radius: 6px;
+  background: Field;
+  color: FieldText;
 }
 
 .field textarea.markdown,
@@ -153,8 +287,20 @@ main > .form {
   object-fit: cover;
 }
 
-@media (max-width: 40rem) {
+/* A narrow window: one column, the panes flow down the page and the page scrolls instead. */
+@media (max-width: 60rem) {
   main {
     grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    height: auto;
+  }
+
+  .editor-pane {
+    overflow-y: visible;
+    border-right: 0;
+  }
+
+  .preview-pane {
+    overflow: visible;
   }
 }

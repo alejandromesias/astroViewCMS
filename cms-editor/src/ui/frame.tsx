@@ -11,19 +11,22 @@ export interface FrameProps {
 
 export function Frame({ view, shell, strings }: FrameProps) {
   return (
-    <section aria-label={strings.previewTitle}>
+    <section aria-label={strings.previewTitle} className="preview-pane">
+      {/* The reload and the messages sit above the site, where they are seen without scrolling past it. */}
+      <div className="preview-tools">
+        {view.frameText !== undefined && <p role="status">{view.frameText}</p>}
+        {view.unanswered && <p role="alert">{strings.previewUnanswered}</p>}
+        {view.lastValid && <p role="status">{strings.lastValidVersion}</p>}
+        <button type="button" onClick={() => shell.reload()}>
+          {strings.reloadPreview}
+        </button>
+      </div>
       <iframe
         id="preview"
         title={strings.previewTitle}
         src={view.frameSrc}
         onLoad={() => shell.frameLoaded()}
       />
-      {view.frameText !== undefined && <p role="status">{view.frameText}</p>}
-      {view.unanswered && <p role="alert">{strings.previewUnanswered}</p>}
-      {view.lastValid && <p role="status">{strings.lastValidVersion}</p>}
-      <button type="button" onClick={() => shell.reload()}>
-        {strings.reloadPreview}
-      </button>
     </section>
   );
 }
